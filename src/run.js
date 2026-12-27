@@ -5,6 +5,7 @@ import { Skis } from './skis.js';
 import { Tricks, num } from './tricks.js';
 import { Race, ordinal } from './race.js';
 import { Wild } from './wild.js';
+import { Snowballs } from './snow/balls.js';
 
 const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top
 const RECORDS = 'skicurmudgeon.records';
@@ -21,7 +22,7 @@ export const records = () => { try { return JSON.parse(localStorage.getItem(RECO
 export const clock = (t, digits = 1) => `${Math.floor(t / 60)}:${(t % 60).toFixed(digits).padStart(digits ? 3 + digits : 2, '0')}`;
 
 export class SkiRun {
-  // ctx: { L, scene, player, puffs, trail, sound, toast, fade, touch, makeHoo }
+  // ctx: { L, scene, player, puffs, trail, sound, toast, fade, touch, makeHoo, lite }
   constructor(ctx) {
     this.ctx = ctx;
     this.skis = new Skis(ctx);
@@ -36,7 +37,13 @@ export class SkiRun {
       ctx.onHit = (what, hoo) => { if (what === 'down') { const n = this.race.bowled(); ctx.toast(n === this.race.racers.length ? 'STRIKE! The whole lot of them!' : n > 1 ? `${n} Hoos bowled over!` : `${hoo.name} is down!`); } else if (what === 'bounce') ctx.toast(`BOING! Off ${hoo.name}!`); };
     }
     if (ctx.L.ravine?.lips) this.wild = new Wild(ctx, this);   // (snow that comes down on him)
-    this.skis.onLand = (a) => { this.wild?.landed(a); this.landed(a); };
+    // Deep snow clumps, and rolls (snow/balls.js).
+    if (ctx.L.course.powder.depth >= 0.5) {
+      const B = this.balls = new Snowballs(ctx.L, { trail: ctx.trail, many: ctx.lite ? 50 : 90, most: ctx.lite ? 3 : 6, big: this.wild ? 0.85 : 0.6, seeds: (ctx.L.course.balls ?? 1) * (ctx.lite ? 2.2 : 3.4) });
+      this.skis.onShove = (dt, load) => B.kicked(dt, this.skis.s, load);
+      B.on.hit = (b, sp) => { if (sp < 3) return; ctx.sound?.bump(Math.min(0.7, b.r * sp / 9)); const s = this.skis.s; if (this.skis.on) { const k = Math.min(0.2, b.r * b.r * 0.5); s.vx += (b.vx - s.vx) * k; s.vy += (b.vy - s.vy) * k; } if (b.r > 0.3) ctx.player.camShake = Math.max(ctx.player.camShake ?? 0, Math.min(0.5, b.r * sp / 16)); B.burst(b); };
+    }
+    this.skis.onLand = (a) => { this.wild?.landed(a); if (a.into < -4) this.balls?.landed(this.skis.s, Math.min(1, (-a.into - 4) / 11)); this.landed(a); };
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
     this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Steer to turn, but it tips him over: steer back before he falls!'); } };
     this.skis.onCrash = (c) => {
@@ -55,7 +62,7 @@ export class SkiRun {
     const go = () => {
       if (this.wipe && !this.wipe.told) this.tellWipe(true);
       player.cutTumble();
-      this.wild?.reset(); this.skis.unequip(); this.tricks?.reset(); this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
+      this.wild?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
       const [x, y] = R.at(R.top);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
       this.skis.equip(x, y, R.headingAt(R.top));
@@ -65,11 +72,19 @@ export class SkiRun {
     return true;
   }
 
+  // The lumps in the deep snow; and what he sends rolling as he tumbles.
+  roll(dt) {
+    const { player } = this.ctx, P = player.pos, v = this.skis.on ? this.skis.s : { vx: player.hv.x, vy: player.hv.y }, sp = Math.hypot(v.vx, v.vy);
+    if (player.tumble && sp > 4) this.balls.kicked(dt, { x: P.x, y: P.y, vx: v.vx, vy: v.vy, h: Math.atan2(v.vy, v.vx), lat: 0 }, 1.6);
+    if (player.tumble) this.balls.clumps.part(P.x, P.y, P.z, 0.8, dt);
+    this.balls.update(dt, { x: P.x, y: P.y, z: P.z, vx: v.vx, vy: v.vy, v: sp });
+  }
+
   update(dt) {
     const { player, L, toast, touch } = this.ctx, R = L.run;
     this.skis.updateLoose(dt);
     if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
-    this.race?.update(dt); this.wild?.update(dt);
+    this.race?.update(dt); this.wild?.update(dt); if (this.balls) this.roll(dt);
     // With an avalanche: a look back up at it before the off, and again from the far side of the crevasse, once he's slowed down.
     const A = this.race?.slide, me = this.race?.chuck;
     if (A) {

@@ -5,7 +5,6 @@ import { uniform, vec2, vec3, float, vec4, textureLevel, mix, smoothstep, mx_noi
 import { puffballs, U } from './cloud.js';
 import { Lips } from './lips.js';
 import { facing } from './clumps.js';
-import { boulderGeometry } from '../scenery.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
@@ -53,6 +52,21 @@ export function packed({ glow = 0.16, sieve = true } = {}) {
   return sieve ? seeThrough(m) : m;
 }
 
+// A piece broken off a slab: flat where it broke, its edges knocked off, and rough all over.
+function pieceGeometry(rand, fine) {
+  const cuts = Array.from({ length: 11 }, () => { const z = rand() * 2 - 1, a = rand() * 6.283, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), z, r * Math.sin(a), 0.62 + rand() * 0.24]; }), S = Math.sin;
+  const g = new THREE.IcosahedronGeometry(1, fine), P = g.attributes.position, at = new Map(), pos = [], idx = [], v = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i).normalize(); const key = `${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}`; let k = at.get(key);
+    if (k === undefined) {
+      let sum = 1; for (const [a, b, c, d] of cuts) { const q = v.x * a + v.y * b + v.z * c; if (q > 0) sum += (q / d) ** 18; }   // (the nearest cut, or just inside it where two meet)
+      const r = sum ** (-1 / 18) * (1 + 0.035 * S(v.x * 7 + 2 * S(v.y * 5)) * S(v.z * 6 + 1.5 * S(v.x * 4)) + 0.018 * S(v.x * 17 + v.y * 11) * S(v.z * 15 - v.y * 13)); k = pos.length / 3; at.set(key, k); pos.push(v.x * r, v.y * r, v.z * r);
+    }
+    idx.push(k);
+  }
+  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setIndex(idx); o.computeVertexNormals(); return o;
+}
+
 export class LipsLook {
   constructor(L, lips, slide, scene, { lite }) {
     Object.assign(this, { L, lips, slide, lite }); const g = this.group = new THREE.Group(); this.night = 0;
@@ -63,7 +77,7 @@ export class LipsLook {
     const G = this.geo = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage)); G.setIndex(idx);
     const mat = packed(); mat.side = THREE.DoubleSide; const m = new THREE.Mesh(G, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.name = 'lips'; g.add(m); this.was = S.map(() => ''); this.shape();
     // ---------- the blocks ----------
-    let seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, B = this.B = 96, bg = boulderGeometry(rand);
+    let seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, B = this.B = lips.clumps.max, bg = pieceGeometry(rand, lite ? 4 : 7);
     this.blocks = new THREE.InstancedMesh(bg, packed({ glow: 0.06 }), B); this.blocks.castShadow = this.blocks.receiveShadow = true; this.blocks.frustumCulled = false; this.blocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.blocks.count = 1; this.blocks.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0)); g.add(this.blocks);
     // ---------- the powder ----------
     const N = this.N = lite ? 80 : 150; this.map = new SlideMap(slide); this.ball = puffballs(N, lite); this.puffs = Array.from({ length: N }, () => ({ live: false, d: 0 })); this.order = this.puffs.slice(); this.next = 0; g.add(this.ball.mesh);
@@ -102,11 +116,12 @@ export class LipsLook {
     EYE.value.copy(camera.position); if (me) HIM.value.copy(me); HIM.value.y += 0.6;
     if (this.lips.changed) { this.lips.changed = false; this.shape(); }
     const B = this.lips.blocks; this.blocks.count = B.length;
-    B.forEach((b, i) => { this.blocks.setMatrixAt(i, this.mx.compose(this.w.set(b.x, b.z, -b.y), facing(b, this.qt), this.sc.set(b.r, b.r * (0.7 + 0.3 * ((b.seed * 0.37) % 1)), b.r * (0.8 + 0.4 * ((b.seed * 0.61) % 1))))); });
+    // (A piece of a slab to begin with; the rounder, the farther it's rolled.)
+    B.forEach((b, i) => { const k = Math.exp(-b.run / 30); this.blocks.setMatrixAt(i, this.mx.compose(this.w.set(b.x, b.z, -b.y), facing(b, this.qt), this.sc.set(b.r * (1 + 0.12 * k), b.r * (1 - 0.38 * k * ((b.seed * 0.37) % 1)), b.r * (1 + k * (0.4 * ((b.seed * 0.61) % 1) - 0.2))))); });
     if (B.length) this.blocks.instanceMatrix.needsUpdate = true;
     // Off the fast snow, powder boils up: the faster, the more.
-    const F = this.slide.fast; this.owed = Math.min(6, (this.owed ?? 0) + dt * Math.min(this.lite ? 34 : 62, F.length * 0.45));
-    while (this.owed >= 1 && F.length) { this.owed--; const k = F[Math.floor(Math.random() * F.length)], S = this.slide, [x, y] = S.where(k), u = S.u[k], v = S.v[k], s = Math.hypot(u, v), q = this.L.terrainHeight(x, y) + S.X[k] + S.h[k]; if (Math.random() * 14 < s) this.puff(x + Math.random() - 0.5, y + Math.random() - 0.5, q + 0.4, u * 0.85, v * 0.85, null, 1 + Math.min(3.4, s * 0.12 + S.h[k] * 0.9) * (0.5 + 0.7 * Math.random()), 1.1 + Math.random() * 1.3); }
+    const F = this.slide.fast; this.owed = Math.min(6, (this.owed ?? 0) + dt * Math.min(this.lite ? 16 : 28, F.length * 0.3));
+    while (this.owed >= 1 && F.length) { this.owed--; const k = F[Math.floor(Math.random() * F.length)], S = this.slide, [x, y] = S.where(k), u = S.u[k], v = S.v[k], s = Math.hypot(u, v), q = this.L.terrainHeight(x, y) + S.X[k] + S.h[k]; if (Math.random() * 14 < s) this.puff(x + Math.random() - 0.5, y + Math.random() - 0.5, q + 0.4, u * 0.85, v * 0.85, null, 0.7 + Math.min(2, s * 0.08 + S.h[k] * 0.9) * (0.5 + 0.7 * Math.random()), 1.1 + Math.random() * 1.3); }
     let any = false; const cam = camera.position;
     for (const b of this.puffs) {
       if (!b.live) { b.d = 1e12; continue; } if ((b.t += dt) > b.life) { b.live = false; b.d = 1e12; continue; } any = true;

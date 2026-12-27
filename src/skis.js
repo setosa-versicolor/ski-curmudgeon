@@ -687,6 +687,7 @@ export class Skis {
     const depth = L.snowDepthAt(s.x, s.y), powder = depth > 0.3;
     const load = (Math.abs(s.lat) + s.skid * 1.5 + s.plough * 0.6) * (1 - 0.75 * (s.ice ?? 0)) + 1.2 * (s.loose ?? 0) + 4 * (s.sunk ?? 0);   // (little comes off ice; loose snow flies)
     const deep = Math.max(1, depth / 0.4), top = s.z + Math.max(0, depth - 0.4) * 0.45;   // (the snow's top, over his sunk skis)
+    this.onShove?.(dt, load);
     const nSpray = Math.min(16, Math.round((load * (2 + sp / 6) + (powder ? (sp / 10) * deep : 0)) * (1 + Math.random())));
     const out = -Math.sign(s.lat || 1);   // (to his left +1: the outside of a right turn)
     for (let i = 0; i < nSpray; i++) {

@@ -525,8 +525,10 @@ export class Player {
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     cs.steep = (cs.steep ?? 0) + ((this.L.layers && hs > 3 ? Math.max(0, Math.min(0.8, -this.vz / hs)) * skiing : 0) - (cs.steep ?? 0)) * Math.min(1, dt * 1.5);
     this.pitch += 0.5 * cs.steep;
+    // (Down among snow that's come down with him: from higher up, or what's heaped round him hides him.)
+    cs.heaped = (cs.heaped ?? 0) + ((this.tumble && this.L.lyingAt ? 1 : 0) - (cs.heaped ?? 0)) * Math.min(1, dt * 2.5); this.pitch += 0.55 * cs.heaped; this.dist *= 1 - 0.12 * cs.heaped;
     if (back) { this.pitch += (-0.42 - this.pitch) * back; this.dist *= 1 + 0.3 * back; }
-    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep + 3 * back);
+    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep + 3 * back - 1.3 * cs.heaped);
     // Pull the camera in front of any ground between it and Chuck, or swing it up over that first,
     // so it doesn't end up in his fur.
     const tx0 = this.pos.x + cs.lx * 0.5, ty0 = this.pos.y + cs.ly * 0.5, tz0 = this.pos.z + lookH;
@@ -551,7 +553,7 @@ export class Player {
     const fx = tx0 + (cx - tx0) * f, fy = ty0 + (cy - ty0) * f;
     let fz = tz0 + (cz - tz0) * f;
     { const r = this.L.roofAt(fx, fy); if (r !== null && fz < r + 5) fz = Math.min(fz, r - 0.8); }
-    fz = Math.max(fz, (this.L.lyingAt ?? this.L.terrainHeight)(fx, fy) + 1.2);
+    fz = Math.max(fz, (this.L.lyingAt ?? this.L.terrainHeight)(fx, fy) + 1.2 + 1.3 * Math.min(1, Math.max(0, this.L.flowAt?.(fx, fy).up ?? 0) / 0.5));   // (over a slide's heaps, clear of the loose snow on top of them too: pack.js)
     const want = V(fx, fy, fz);
     // (camHold: it stays up here, at least this high, watching him drop out of reach.)
     if (this.camHold != null && !this.snapCamera) { want.copy(cs.held ??= this.camPos.clone()); want.y = Math.max(want.y, this.camHold); } else cs.held = null;

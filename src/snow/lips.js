@@ -7,14 +7,15 @@
 // it creeps it sags, and groans; then it cracks through, and the crack runs on along the row, or stops at a stronger slab.
 // A hard landing, or him tearing past underneath, shakes the ones hanging near.
 //
-// Broken off, a slab swings down on its root, comes away, and falls. Where it hits it smashes: most of it is loose snow
-// (slide.js takes that on from there), the rest is blocks, that bounce, roll, knock into each other and are carried along (clumps.js).
+// Broken off, a slab swings down on its root, comes away, and falls. Where it hits it smashes into pieces, that bounce, roll,
+// knock into each other, and break up smaller (clumps.js); what's crumbled runs down round them and heaps up (slide.js).
 //
 //   lips     { from, to (s), side: 1 his left, -1 his right, on: 'edge' (of a ridge, hanging outward) or 'rim' (of a wall,
 //            hanging in over him), out: how far, thick, near: how much of its strength it's bearing already (0 to 1) }
 //   bridges  { gap: which crevasse (0, 1, ...), across, half, thick, near }
 import { Clumps } from './clumps.js';
 
+const SLUFF = 0.8;   // (m3 of loose snow, for each of the slab: it's packed, and broken up it takes more room)
 const LONG = 1.6, RHO = 350, G = 20, FALL = 16, CREEP = 18, RATE = 0.55, WEIGHT = 1900;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
@@ -22,7 +23,7 @@ export class Lips {
   // rand: always the same lips on the same course; how each breaks is up to what he does.
   constructor(L, slide, rand) {
     Object.assign(this, { L, slide }); const V = L.ravine, R = L.run; this.slabs = []; this.rows = []; this.shakes = []; this.on = {};
-    this.clumps = new Clumps({ floor: (x, y) => this.floor(x, y), things: (x, y) => L.obstaclesNear?.(x, y) ?? [], push: (b, dt) => this.carry(b, dt), max: 96, big: 2.2 });
+    this.clumps = new Clumps({ floor: (x, y) => this.floor(x, y), things: (x, y) => L.obstaclesNear?.(x, y) ?? [], push: (b, dt) => this.carry(b, dt), max: 170, big: 2.2 }); this.fallen = 0;
     const skin = (x, y) => L.terrainHeight(x, y) + L.snowDepthAt(x, y);
     for (const c of V.lips ?? []) {
       const n = Math.round((c.to - c.from) / LONG), row = { kind: c.on, slabs: [], groaned: 0, conf: c }, line = [];
@@ -53,7 +54,7 @@ export class Lips {
     this.reset();
   }
   slab(row, q) { Object.assign(q, { row, i: this.slabs.length, n: row.slabs.length, x: (q.a.x + q.b.x) / 2, y: (q.a.y + q.b.y) / 2, z: (q.a.z + q.b.z) / 2, back: q.back ?? 0 }); q.volume = q.wide * q.out * q.thick * (row.kind === 'bridge' ? 0.85 : 0.6); row.slabs.push(q); this.slabs.push(q); }
-  reset() { for (const q of this.slabs) Object.assign(q, { state: 'up', crept: 0, load: q.near, lean: 0, spin: 0, t: 0, due: null, p: null, sag: 0 }); for (const r of this.rows) { r.groaned = 0; r.went = 0; } this.clumps.reset(); this.shakes = []; this.changed = true; this.broke = 0; }
+  reset() { for (const q of this.slabs) Object.assign(q, { state: 'up', crept: 0, load: q.near, lean: 0, spin: 0, t: 0, due: null, p: null, sag: 0 }); for (const r of this.rows) { r.groaned = 0; r.went = 0; } this.clumps.reset(); this.shakes = []; this.changed = true; this.broke = this.fallen = 0; }
 
   // How high a slab's top is, `a` metres out from where it joins on: near level, curling over at its end.
   static rise(q, a) { return q.row.kind === 'bridge' ? 0 : 0.05 + 0.05 * a - 0.35 * smooth(q.out * 0.7, q.out, a) ; }
@@ -117,8 +118,10 @@ export class Lips {
     q.state = 'gone'; const { x, y, z } = q.p, L = this.L, sp = Math.hypot(q.v.x, q.v.y, q.v.z), e = 1.5;
     // What its fall leaves it with, along the slope there.
     const gx = (L.terrainHeight(x + e, y) - L.terrainHeight(x - e, y)) / (2 * e), gy = (L.terrainHeight(x, y + e) - L.terrainHeight(x, y - e)) / (2 * e), n = Math.sqrt(1 + gx * gx + gy * gy), into = (q.v.z - gx * q.v.x - gy * q.v.y) / n;
-    const vx = q.v.x + (gx / n) * into, vy = q.v.y + (gy / n) * into; this.slide.pour(x, y, q.volume * 0.8, vx * 0.8, vy * 0.8, 1 + Math.sqrt(q.wide * q.out) * 0.6);
-    const count = 2 + Math.floor(Math.random() * 2 + q.volume * 0.12); for (let i = 0; i < count; i++) this.block(x + (Math.random() - 0.5) * q.out, y + (Math.random() - 0.5) * 2, z + Math.random(), vx + (Math.random() - 0.5) * 6, vy + (Math.random() - 0.5) * 6, 2 + Math.random() * 4, 0.28 + 0.75 * Math.random() ** 2 * Math.min(1, q.thick / 1.6) + (Math.random() < 0.14 && q.thick > 1 ? 0.6 + 0.5 * Math.random() : 0), q.row.kind);   // (now and then a really big one)
+    const vx = q.v.x + (gx / n) * into, vy = q.v.y + (gy / n) * into; this.fallen += q.volume; this.slide.pour(x, y, q.volume * SLUFF, vx * 0.8, vy * 0.8, 1 + Math.sqrt(q.wide * q.out) * 0.6);
+    // The pieces: as big as its thickness lets them be, till most of it's used up.
+    const R = Math.random; let left = q.volume * 0.62;
+    for (let i = 0; i < 6 && left > 0.04; i++) { const r = Math.min(Math.cbrt(left * 0.24), q.thick * (0.15 + 0.2 * R())); left -= 4.19 * r ** 3; this.block(x + (R() - 0.5) * q.out, y + (R() - 0.5) * 2.4, z + R() * 1.5, vx * (0.7 + 0.5 * R()) + (R() - 0.5) * 6, vy * (0.7 + 0.5 * R()) + (R() - 0.5) * 6, 1.5 + R() * 4, r, q.row.kind); }
     this.on.smash?.(q, x, y, z, sp);
   }
   block(x, y, z, vx, vy, vz, r, kind) { this.clumps.add({ x, y, z, vx, vy, vz, r, kind, grow: 0.004 }); }
@@ -142,7 +145,7 @@ export class Lips {
     if (b.z - b.r > this.floor(b.x, b.y) + 0.3) return; const k = Math.min(1, dt * 3.4 * Math.min(1, f.h / (b.r * 0.8))); b.vx += (u - b.vx) * k; b.vy += (v - b.vy) * k;
   }
   // How much has come down (tonnes).
-  get tonnes() { return this.slide.volume * RHO / 1000; }
+  get tonnes() { return (this.fallen + this.slide.volume - this.slide.poured) * RHO / 1000; }
 }
 
 // Everything that asks the mountain where its surface is, told of what's hanging over it and lying on it.

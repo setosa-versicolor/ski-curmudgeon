@@ -1,6 +1,6 @@
 // The snow's physics, as it runs on the graphics card (pack.js sets it going, and says what it's all for).
 // All in three.js's coordinates: x and z along the ground, y up; metres, seconds, kilograms.
-export const N = 512, CELL = 0.125, SIDE = 208, TOOLS = 14, PROBES = 27, BUCKETS = 16384, SLOTS = 4, LID = 0.9;   // (cells a side in all, how big each is, and how many a side are worked on round him; and no heap's ever higher than LID, m, over the snow as it lay)
+export const N = 512, CELL = 0.125, SIDE = 208, TOOLS = 14, PROBES = 27, BUCKETS = 16384, SLOTS = 4, LID = 1.8;   // (cells a side in all, how big each is, and how many a side are worked on round him; and no heap's ever higher than LID, m, over the snow as it lay)
 
 const COMMON = /* wgsl */`
 const N = ${N}; const CELL = ${CELL}; const SIDE = ${SIDE}u; const BUCKETS = ${BUCKETS}u; const SLOTS = ${SLOTS}u; const LID = ${LID};

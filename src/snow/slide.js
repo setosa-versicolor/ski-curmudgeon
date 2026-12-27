@@ -13,8 +13,9 @@ const B = 8, G = 20, STEP = 1 / 72;
 const RUB = 0.4, DRAG = 0.004, DIG = 0.005, STOP = 0.7, FAR = 125, MOST = 1500, STEEP = 1.3, PIT = 3.5, LID = 8;   // (friction; drag, for a metre's depth; how fast it digs, /m; slower than this (m/s) it may come to rest; farther from him than this, it's over; with this much of it moving (m3), it digs no more; a heap steeper than this (m/m) can't stand; and a crevasse never fills up more than this (m), nor anywhere else more than this)
 
 export class SnowSlide {
-  constructor(L) {
-    const V = L.ravine; this.L = L; this.x0 = V.x0; this.y0 = V.y0;
+  // dig, most, lid, rub: DIG, MOST, LID and RUB, if not as above.
+  constructor(L, { dig = DIG, most = MOST, lid = LID, rub = RUB } = {}) {
+    Object.assign(this, { digs: dig, most, lid, rub }); const V = L.ravine; this.L = L; this.x0 = V.x0; this.y0 = V.y0;
     const nx = this.nx = Math.ceil(((V.nx - 1) * V.s) / B) * B, ny = this.ny = Math.ceil(((V.ny - 1) * V.s) / B) * B, n = nx * ny, f = () => new Float32Array(n);
     this.bx = nx / B; this.by = ny / B;
     // Z: the snow as it lay (its top); X: how much higher (or lower) that is now; E: how much of it there is to dig up.
@@ -76,7 +77,7 @@ export class SnowSlide {
       const H = h[k]; if (H < 0.002 || i < 1 || j < 1 || i > nx - 2 || j > ny - 2) { nu[k] = nv[k] = 0; return; }
       let gx = (top(k + 1) - top(k - 1)) / 2, gy = (top(k + nx) - top(k - nx)) / 2; const g = Math.hypot(gx, gy); if (g > 2.2) { gx *= 2.2 / g; gy *= 2.2 / g; }
       const q = 1 + Math.min(g, 2.2) ** 2; let a = u[k] - (G * gx / q) * dt, c = v[k] - (G * gy / q) * dt; const s = Math.hypot(a, c);
-      const keep = Math.max(0, s - (RUB * G / Math.sqrt(q)) * dt) / Math.max(s, 1e-6) / (1 + (DRAG / Math.max(0.2, Math.min(1.4, H))) * s * dt);
+      const keep = Math.max(0, s - (this.rub * G / Math.sqrt(q)) * dt) / Math.max(s, 1e-6) / (1 + (DRAG / Math.max(0.2, Math.min(1.4, H))) * s * dt);
       a *= keep; c *= keep; nu[k] = Math.max(-lim, Math.min(lim, a)); nv[k] = Math.max(-lim, Math.min(lim, c));
     });
     // What crosses from each into the next.
@@ -85,7 +86,7 @@ export class SnowSlide {
       const both = h[k] + h[k + 1], a = both > 0.002 ? (nu[k] * h[k] + nu[k + 1] * h[k + 1]) / both : 0; fx[k] = a * dt * (a > 0 ? h[k] : h[k + 1]);
       const two = h[k] + h[k + nx], c = two > 0.002 ? (nv[k] * h[k] + nv[k + nx] * h[k + nx]) / two : 0; fy[k] = c * dt * (c > 0 ? h[k] : h[k + nx]);
     });
-    let moving = 0; const fast = [], dig = this.moving < MOST;
+    let moving = 0; const fast = [], dig = this.moving < this.most, DIGS = this.digs, HIGH = this.lid, RUBS = this.rub;
     for (const b of live) this.each(b, (k, i, j) => {
       if (i < 1 || j < 1) { nh[k] = 0; return; }
       const L = fx[k - 1], R = fx[k], D = fy[k - nx], U = fy[k], inL = L > 0 ? L : 0, inR = R < 0 ? -R : 0, inD = D > 0 ? D : 0, inU = U < 0 ? -U : 0, came = inL + inR + inD + inU;
@@ -95,11 +96,11 @@ export class SnowSlide {
     });
     for (const b of live) this.each(b, (k, i, j) => {
       let H = nh[k]; const s = Math.hypot(u[k], v[k]);
-      if (H > 0.05 && s > 3 && E[k] > 0 && dig) { const e = Math.min(E[k], DIG * s * s * dt * Math.min(1, H * 2)); E[k] -= e; X[k] -= e; H += e; u[k] *= nh[k] / H; v[k] *= nh[k] / H; this.volume += e; }
-      else if (H > 0 && s < STOP && i > 0 && j > 0 && i < nx - 1 && j < ny - 1) { const g = Math.hypot(Z[k + 1] + X[k + 1] - Z[k - 1] - X[k - 1], Z[k + nx] + X[k + nx] - Z[k - nx] - X[k - nx]) / 2; if (g < RUB * 2.2) { const e = H < 0.03 ? H : H * Math.min(1, dt * 1.6); X[k] += e; H -= e; } }
+      if (H > 0.05 && s > 3 && E[k] > 0 && dig) { const e = Math.min(E[k], DIGS * s * s * dt * Math.min(1, H * 2)); E[k] -= e; X[k] -= e; H += e; u[k] *= nh[k] / H; v[k] *= nh[k] / H; this.volume += e; }
+      else if (H > 0 && s < STOP && i > 0 && j > 0 && i < nx - 1 && j < ny - 1) { const g = Math.hypot(Z[k + 1] + X[k + 1] - Z[k - 1] - X[k - 1], Z[k + nx] + X[k + nx] - Z[k - nx] - X[k - nx]) / 2; if (g < RUBS * 2.2) { const e = H < 0.03 ? H : H * Math.min(1, dt * 1.6); X[k] += e; H -= e; } }
       // Lying steeper than snow can, it's off again.
       if (X[k] > 0.5 && i > 0 && j > 0 && i < nx - 1 && j < ny - 1) { const drop = Z[k] + X[k] - Math.min(Z[k + 1] + X[k + 1], Z[k - 1] + X[k - 1], Z[k + nx] + X[k + nx], Z[k - nx] + X[k - nx]) - STEEP; if (drop > 0) { const e = Math.min(X[k], drop * 0.5) * Math.min(1, dt * 6); X[k] -= e; H += e; } }
-      const lid = this.pit[k] ? PIT : LID; if (X[k] + H > lid) { X[k] = Math.min(X[k], lid); H = lid - X[k]; }
+      const lid = this.pit[k] ? Math.min(PIT, HIGH) : HIGH; if (X[k] + H > lid) { X[k] = Math.min(X[k], lid); H = lid - X[k]; }
       h[k] = H; if (s > 2) moving += H; if (s > 5 && H > 0.12) fast.push(k);
     });
     this.moving = moving; this.fast = fast;

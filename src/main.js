@@ -230,7 +230,7 @@ function fade(fn) {
 // (The Hoos he races, on a course with a race.)
 let hooGear = null, makeHoo = null;
 if (L.course.race) { const { Hoo, HooGear } = await import('./hoo.js'); hooGear = new HooGear(scene, L.course.race.field); makeHoo = (spec, i) => new Hoo(i, scene, hooGear); }
-const run = new SkiRun({ L, scene, player, puffs, trail, sound, toast, fade, touch, makeHoo, onRail: (on, r) => sound.rail(on, r?.box) });
+const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, onRail: (on, r) => sound.rail(on, r?.box) });
 
 
 // Keep touch and keyboard separate so releasing one finger can't cancel a key.
@@ -358,6 +358,7 @@ const breath = breathFx(scene);
 // (Snow that breaks off and comes down, where there's some; and the ice.)
 let wildLook = null, iceLook = null;
 if (run.wild) { wildLook = run.wild.look = new (await import('./snow/lipslook.js')).LipsLook(L, run.wild.lips, run.wild.slide, scene, { lite }); if (run.wild.ice) iceLook = new (await import('./cave.js')).IciclesLook(run.wild.ice, scene); }
+const ballsLook = run.balls ? new (await import('./snow/ballslook.js')).BallsLook(run.balls, scene, { lite, puffs }) : null;
 const snow = await gpuSnow(L, trail, scene, renderer, { lite, puffs, slide: wildLook?.map });
 weldStatic(scene);                        // (each distinct vertex stored once)
 if (lite) lightenShadows(scene, sun);
@@ -451,6 +452,7 @@ function step() {
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   slideLook?.update(paused ? 0 : dt, camera, night);
+  ballsLook?.update(camera);
   if (wildLook) { wildLook.update(paused ? 0 : dt, camera, player.model.position); wildLook.map.update(paused ? 0 : dt, player.pos.x, player.pos.y); iceLook?.update(); }
   sound.roar(paused ? null : run.race?.slide ?? run.wild?.roar);
   updatePage();
@@ -546,7 +548,7 @@ if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (⚙ Settings).');
 playing = true;
-window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook, wildLook, iceLook };
+window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook, wildLook, iceLook, ballsLook };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).
