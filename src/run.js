@@ -48,7 +48,7 @@ export class SkiRun {
     if (ctx.L.ravine?.lips) this.wild = new Wild(ctx, this);   // (snow that comes down on him)
     // Deep snow clumps, and rolls (snow/balls.js).
     if (ctx.L.course.powder.depth >= 0.5) {
-      const B = this.balls = new Snowballs(ctx.L, { trail: ctx.trail, many: ctx.lite ? 50 : 90, most: ctx.lite ? 3 : 6, big: this.wild ? 0.85 : 0.6, seeds: (ctx.L.course.balls ?? 1) * (ctx.lite ? 2.2 : 3.4) });
+      const B = this.balls = new Snowballs(ctx.L, { trail: ctx.trail, many: ctx.lite ? 50 : 90, most: ctx.lite ? 3 : 6, big: this.wild ? 0.85 : 0.6, seeds: (ctx.L.course.balls ?? 1) * (ctx.lite ? 1.6 : 2.4) });
       this.skis.onShove = (dt, load) => B.kicked(dt, this.skis.s, load);
       B.on.hit = (b, sp) => { if (sp < 3) return; ctx.sound?.bump(Math.min(0.7, b.r * sp / 9)); const s = this.skis.s; if (this.skis.on) { const k = Math.min(0.2, b.r * b.r * 0.5); s.vx += (b.vx - s.vx) * k; s.vy += (b.vy - s.vy) * k; } if (b.r > 0.3) ctx.player.camShake = Math.max(ctx.player.camShake ?? 0, Math.min(0.5, b.r * sp / 16)); B.burst(b); };
     }

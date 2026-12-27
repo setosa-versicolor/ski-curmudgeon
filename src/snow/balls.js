@@ -32,15 +32,16 @@ export class Snowballs {
   seed(x, y, vx, vy, vz, r, up = 0.1) { const [dx, dy, g] = this.fall(x, y); return this.clumps.add({ x, y, z: this.floor(x, y) + r + up, vx, vy, vz: vz - g * (dx * vx + dy * vy), r, sticky: 0.35 + 1.25 * this.rand() ** 1.5, life: 0 }); }
 
   // Off his skis: as they shove the snow aside, some of it comes away in lumps, going much as he is. (load: how hard they're shoving: skis.js.)
+  // A clean carve (a load of a half or less) hardly loosens any; a hard skid, or ploughing in, does.
   kicked(dt, s, load) {
     const sp = Math.hypot(s.vx, s.vy), k = this.sticks(s.x, s.y); if (sp < 4 || k < 0.2) return;
-    this.skied += dt * k * Math.min(9, 0.8 + load * 3.2) * clamp(sp / 14, 0.3, 1.2);
+    this.skied += dt * k * Math.min(8, 0.4 + load * 3.2 * smooth(0.1, 1.3, load)) * clamp(sp / 14, 0.3, 1.2);
     while (this.skied >= 1) { this.skied--; const fx = Math.cos(s.h), fy = Math.sin(s.h), out = -Math.sign(s.lat || this.rand() - 0.5), ahead = 0.3 + this.rand() * 0.9, side = out * (0.35 + this.rand() * 0.4), go = 0.55 + 0.5 * this.rand(), kick = out * (0.6 + load * 2.2) * (0.4 + this.rand());
       this.seed(s.x + fx * ahead - fy * side, s.y + fy * ahead + fx * side, s.vx * go - fy * kick, s.vy * go + fx * kick, 0.6 + this.rand() * (1 + load * 1.6), LEAST + 0.02 + 0.09 * this.rand() ** 2); }
   }
   // He's come down hard here: a ring of it. (k: 0 to 1.)
   landed(s, k) {
-    const q = this.sticks(s.x, s.y), n = Math.round((3 + 11 * k) * q);
+    const q = this.sticks(s.x, s.y), n = Math.round((2 + 8.5 * k) * q);
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + this.rand(), v = 1.5 + 4.5 * k * this.rand(); this.seed(s.x + Math.cos(a) * 0.8, s.y + Math.sin(a) * 0.8, s.vx * (0.5 + 0.4 * this.rand()) + Math.cos(a) * v, s.vy * (0.5 + 0.4 * this.rand()) + Math.sin(a) * v, 1.5 + 3 * k * this.rand(), LEAST + 0.03 + 0.14 * k * this.rand() ** 1.5, 0.3); }
   }
   // The banks round him, ready to go: steep, and deep in snow. Some let go as he comes tearing along.
