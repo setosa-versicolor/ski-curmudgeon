@@ -4,14 +4,14 @@
 import { medal } from './posters.js';
 import { MEDALS } from './story.js';
 
-const RUN = 4.2, OUT = 0.9, ZOOM = 2, WAIT = 25;   // (s: his line drawn, and the map drawing back to show all of it; how close it follows him; and how long till it goes on by itself)
+const RUN = 4.2, WAIT = 25;   // (s: his line drawn; and how long till it goes on by itself)
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), ease = (k) => { k = clamp(k, 0, 1); return k * k * (3 - 2 * k); };
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 export class Results {
   // on: { again(), courses() }.
   constructor({ sound, on }) {
-    Object.assign(this, { sound, on, el: $('results'), box: $('rMap'), cam: $('rCam'), tags: $('rTags'), rider: $('rRider') }); [this.land, this.way] = this.cam.children;
+    Object.assign(this, { sound, on, el: $('results'), box: $('rMap'), tags: $('rTags'), rider: $('rRider') }); [this.land, this.way] = $('rCam').children;
     // (Anywhere on the map: straight to the end. And anything at all: he's here, so it stays.)
     this.box.addEventListener('pointerdown', () => this.skip()); this.el.addEventListener('pointerdown', () => { this.stay = true; $('rPick').classList.remove('going'); }, true);
     addEventListener('resize', () => { if (this.open) { this.size(); this.map.work(); this.drawn = 0; this.ink(this.at ?? 0); this.place(); this.frame(); } });
@@ -48,7 +48,7 @@ export class Results {
     const go = () => { if (!this.open) return; const now = performance.now(), dt = Math.min(0.1, (now - this.last) / 1000); this.last = now; this.t += dt; this.frame(dt); requestAnimationFrame(go); }; requestAnimationFrame(go);
   }
   hide() { this.open = false; this.map = null; this.el.classList.remove('on', 'ready'); this.tags.replaceChildren(); for (const c of [this.land, this.way]) c.width = c.height = 1; }
-  skip() { if (this.t < RUN + 0.4) this.t = RUN + 0.4 + OUT; }
+  skip() { if (this.t < RUN + 0.4) this.t = RUN + 0.4; }
 
   // Where the words go: beside their marks, on the side with room, none on top of another.
   place() {
@@ -68,13 +68,12 @@ export class Results {
 
   frame(dt = 0) {
     const { w, h, n, when } = this, G = this.map.line, t = this.t - 0.4, k = clamp(t / RUN, 0, 1); if (!G?.length) return;
-    // How far he's got; and the map: close in and following him, then drawing back.
+    // How far he's got: a little figure on his way down it. (The map itself keeps still.)
     const q = 0.5 * k + 0.5 * ease(k); let i = this.at ?? 0; if (i > n || when[i] > q) i = 0; while (i < n && when[i + 1] <= q) i++; this.at = i; this.ink(i);
     const u = i < n ? clamp((q - when[i]) / Math.max(1e-6, when[i + 1] - when[i]), 0, 1) : 0, o = G[Math.min(n, i + 1)], x = G[i][0] + (o[0] - G[i][0]) * u, y = G[i][1] + (o[1] - G[i][1]) * u;
-    const z = 1 + (ZOOM - 1) * (1 - ease((t - RUN + 0.25) / OUT)), X = clamp(w / 2 - z * x * w, w - z * w, 0), Y = clamp(h * 0.48 - z * y * h, h - z * h, 0); this.cam.style.transform = `translate(${X.toFixed(1)}px,${Y.toFixed(1)}px) scale(${z.toFixed(4)})`;
-    this.rider.style.transform = `translate(${(X + z * x * w).toFixed(1)}px,${(Y + z * y * h).toFixed(1)}px)`; this.rider.classList.toggle('down', this.map.pts[i].how === 3 && k < 1);
+    this.rider.style.transform = `translate(${(x * w).toFixed(1)}px,${(y * h).toFixed(1)}px)`; this.rider.classList.toggle('down', this.map.pts[i].how === 3 && k < 1);
     for (const m of this.marks) {
-      m.el.style.transform = `translate(${(X + z * m.x).toFixed(1)}px,${(Y + z * m.y).toFixed(1)}px)`;
+      m.el.style.transform = `translate(${(m.x).toFixed(1)}px,${(m.y).toFixed(1)}px)`;
       if (!m.on && (i >= m.i || k >= 1)) { m.on = true; m.el.classList.add('on'); if (m.text || k < 1) this.sound?.mark(m.kind); }
     }
     if (k > 0 && k < 1 && (this.tick = (this.tick ?? 0) - dt) <= 0) { this.tick = 0.075; this.sound?.trace(this.map.pts[i].v / this.fastest); }

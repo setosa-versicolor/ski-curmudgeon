@@ -527,7 +527,7 @@ function updatePage() {
   // The jump button says what it would do: in the air (off his skis) it's a dive into a belly slide.
   const a = run.skis.on ? 'jump' : player.jumpAction;
   if (a !== jumpLabel) { jumpLabel = a; $('btnJump').textContent = a === 'slide' ? 'Slide' : a === 'up' ? 'Get up' : 'Jump'; $('btnJump').classList.toggle('alt', a !== 'jump'); }
-  const off = run.canClipIn; setText('topWord', run.end ? 'Results' : 'Top'); $('btnTop').classList.toggle('next', !!run.end); document.body.classList.toggle('home', !!run.end && !run.end.race);
+  const off = run.canClipIn; document.body.classList.toggle('home', !!run.end); document.body.classList.toggle('alone', !!run.end && !run.end.race);
   $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off); $('btnGrab').classList.toggle('on', run.skis.on && !L.run.pipe);
   { const s = run.skis.s, on = run.skis.on && !s.air && !s.rail; setText('btnGrab', on ? 'Pole' : 'Grab'); $('btnGrab').classList.toggle('idle', on && Math.hypot(s.vx, s.vy) > 24); }   // (idle: too fast for poles)
   const m = run.meter();

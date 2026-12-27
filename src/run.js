@@ -11,9 +11,8 @@ import { Story, medalFor, nextMedal, grumble, MEDALS, SKI, AIR, RAIL, FALL } fro
 
 const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top, or put his skis back on
 // Over the line: how slow time goes for a moment, and for how long (s, by the clock on the wall). Then he glides to a stop, and
-// the results come up. In a race he can ski on into the Hoos for as long as he likes: at least FUN, and MORE after each one he hits,
-// or who comes in; till he's done nothing for IDLE. (LONG: left alone, it's never more than that.)
-const SLOW = 0.32, SLOWED = 0.55, EASED = 1.3, FUN = 14, MORE = 7, IDLE = 5, LONG = 50;
+// the results come up. That's STAY after the line, whatever he's doing; in a race FUN, so there's time to ski on into the Hoos.
+const SLOW = 0.32, SLOWED = 0.55, EASED = 1.3, STAY = 4.5, FUN = 9;
 const RECORDS = 'skicurmudgeon.records';
 // How a crash is told: shouted as it happens, and afterwards.
 const CRASHES = {
@@ -43,7 +42,7 @@ export class SkiRun {
       ctx.onLight = (n) => { if (A) ctx.toast(['GO! GO! GO!', '…HOOOO!', '…hee…', `${this.race.yodeller.name}: Yo-de-lay…`][n]); else if (n) ctx.toast(`${n}…`); else ctx.toast('GO!'); };
       // (The avalanche: loose, or somebody's in it, or down the crevasse.)
       ctx.onSlide = (how, r) => { if (how === 'loose') ctx.toast('WHOOMPH!'); else if (r.chuck) this.swallowed(how); else if (!this.race.chuck.out) ctx.toast(how === 'gap' ? `${r.name} fell short!` : `${r.name} got swallowed!`); };
-      ctx.onHit = (what, hoo) => { if (what === 'down') { const n = this.race.bowled(); if (this.end) this.lastHit = this.homeT; else this.story.mark('hoo', n, n > 1 ? `${n} Hoos bowled over` : `${hoo.name} down`); ctx.toast(n === this.race.racers.length ? 'STRIKE! The whole lot of them!' : n > 1 ? `${n} Hoos bowled over!` : `${hoo.name} is down!`); } else if (what === 'bounce') ctx.toast(`BOING! Off ${hoo.name}!`); };
+      ctx.onHit = (what, hoo) => { if (what === 'down') { const n = this.race.bowled(); if (!this.end) this.story.mark('hoo', n, n > 1 ? `${n} Hoos bowled over` : `${hoo.name} down`); ctx.toast(n === this.race.racers.length ? 'STRIKE! The whole lot of them!' : n > 1 ? `${n} Hoos bowled over!` : `${hoo.name} is down!`); } else if (what === 'bounce') ctx.toast(`BOING! Off ${hoo.name}!`); };
     }
     // Walls and trees coming down (topple.js): shouted, the first few times. And his skis letting go on the ice.
     if (this.race?.falls) {
@@ -154,7 +153,7 @@ export class SkiRun {
   // Over the line: how it went. (say, notes, rows: for the results, results.js.)
   home() {
     const { L, toast, sound, goals } = this.ctx, race = this.race, id = L.course.id, kmh = Math.round(this.fastest * 3.6), cut = this.cut, rec = { ...this.rec };
-    this.done = true; this.homeT = this.quiet = this.lastHit = this.lastIn = this.homes = 0;
+    this.done = true; this.homeT = this.quiet = 0;
     const q = race?.result(), score = this.tricks ? (this.tricks.bank(), this.tricks.total) : null, time = this.tricks || cut ? null : race ? race.chuck.finished : this.time, place = q && !cut ? q.place : null, first = !(this.tricks ? rec[`score.${id}`] : rec[`time.${id}`]);
     const news = [!cut && place && this.record(`place.${id}`, place, 'best place', true), time && this.record(`time.${id}`, +time.toFixed(2), 'fastest time', true), score && this.record(`score.${id}`, score, 'best score'), this.record('speed', kmh, 'top speed'), this.lamp && this.record('torches', this.lamp.count, 'most torches'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
     const medal = cut ? 0 : medalFor(goals, { place, time, score }), next = cut || race ? null : nextMedal(goals, medal), was = rec[`time.${id}`], best = !first && !cut && (this.tricks ? score > rec[`score.${id}`] : time < was);
@@ -174,18 +173,16 @@ export class SkiRun {
   }
   // Since then: he glides to a stop by himself, if he's let; and when he's done, how it went.
   after(dt, real, s) {
-    if (this.shown) return; const { player, toast, touch } = this.ctx, k = this.skis.s, on = this.skis.on, st = player.stick, was = this.homeT; this.homeT += real;
+    if (this.shown) return; const { player, toast } = this.ctx, k = this.skis.s, on = this.skis.on, st = player.stick, was = this.homeT; this.homeT += real;
     const busy = Math.hypot(st.x, st.y) > 0.15 || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyJ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some((q) => player.keys.has(q)); this.quiet = busy ? 0 : this.quiet + real;
     const v = on ? Math.hypot(k.vx, k.vy) : Math.hypot(player.hv.x, player.hv.y), R = this.ctx.L.run, race = this.race;
     // (In a race, on into any Hoos who are down already; or else he pulls up short of where they gather, with all of them to aim at.)
-    if (race) { const n = race.racers.filter((r) => r.finished).length; if (n > this.homes) this.lastIn = this.homeT; this.homes = n; }
     const ahead = race?.racers.some((r) => r.finished && r.s > s + 1 && r.state !== 'down');
     if (on && !k.air && this.quiet > 0.6 && this.homeT > 1.2 && (!race || s > R.finish + 62 || (s > R.finish + 6 && !ahead))) { const slow = v < 1 ? Math.exp(-7 * dt) : Math.max(0, 1 - ((race ? 20 : 7.5) * dt) / v); k.vx *= slow; k.vy *= slow; k.plough = Math.min(1, k.plough + dt * 9); }
     // The camera comes round, to look back up at what he's skied.
-    player.proud = !race?.slide; if (!race?.slide) player.lookBack = on && this.quiet > 0.8 && (race ? v < 1.5 && this.homeT > 4 : v < 8 || this.homeT > 3) ? 1 : 0;
-    if (race && was < 5.2 && this.homeT >= 5.2) toast(`Mind the Hoos! Or don’t. ${touch ? 'Tap Results' : 'Press R'} when you’re done with them.`);
-    const lying = !player.tumble || player.rag?.stage === 'lie' || player.rag?.stage === 'getup';
-    if (race ? this.quiet > IDLE && ((this.homeT > FUN && this.homeT - Math.max(this.lastHit, this.lastIn) > MORE && v < 1.5) || this.homeT > LONG) : (v < 0.6 && lying && this.homeT > 4.8) || this.homeT > 8) this.results();
+    player.proud = !race?.slide; if (!race?.slide) player.lookBack = on && this.quiet > 0.8 && (race ? v < 1.5 && this.homeT > 3.5 : v < 8 || this.homeT > 3) ? 1 : 0;
+    if (race && was < 1.9 && this.homeT >= 1.9) toast('Mind the Hoos! Or don’t.');
+    if (this.homeT > (race ? FUN : STAY)) this.results();
   }
   // How slow time's going (1: as usual).
   get pace() { const t = this.homeT, slow = this.end && !this.shown && t < EASED ? (t < SLOWED ? SLOW : SLOW + (1 - SLOW) * ((t - SLOWED) / (EASED - SLOWED)) ** 2) : 1; return Math.min(slow, this.lamp?.pace ?? 1); }
