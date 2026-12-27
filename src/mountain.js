@@ -13,6 +13,8 @@
 //             a lip (metres out from the floor), all cut a little into the hill (sink); rolls,
 //             humps across the straights that throw him (at: s, long and high in metres)
 //             (full: a turn of this radius, or sharper, gets the whole wall)
+//             slicks: sheet ice, [{ from, to (s), across: [from, to] (w) }]; slippery: his skis can swing round and spin him on ice
+//   falls     what comes down across the track as he gets there: walls of snow, dead trees (topple.js)
 //   race      { field }: how many Hoos race him down it, side by side from a gate at the start (race.js)
 //   start     where he sets off (s), and finish, where the slope runs out onto the flat
 //   bounds    how far he may go before he's brought back to the top
@@ -36,6 +38,7 @@
 //             into, and a view kept open through it (from one point to another); and woods, thicker
 //             ones along the track (gap: about how far apart, deep: how far out they go)
 //   banner    the sign across the run
+//   light     what the day's like there, if it's not the usual clear one (main.js, MODES; shine: the sky as ice reflects it)
 //   camera    { tilt }: how far the camera rises with the slope as he skis (0 to 1), to see over the
 //             edge of it to what's in the way
 import { snowLayers } from './snow/layers.js';
@@ -410,7 +413,7 @@ function buildTrack(R, T, bare) {
     return { h, lip, out: 9 + 5 * e };
   };
   return {
-    floor: T.floor, bank,
+    floor: T.floor, bank, slicks: T.slicks, slippery: !!T.slippery,
     reach: T.floor + T.lip + 15,
     packed: (s, w) => { const a = Math.abs(w); if (a > T.floor + T.lip + 4 || s < 0 || s > n) return 0; return there(s) * (1 - smooth(1.4, 3.4, a - bank(s, w < 0 ? -1 : 1).lip)); },
     height: (x, y) => {

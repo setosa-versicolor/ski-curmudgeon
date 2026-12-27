@@ -2,12 +2,11 @@
 // the moving snow itself, for the snow cover to rise and churn by (SlideMap); and the powder that flies up off it.
 import * as THREE from 'three/webgpu';
 import { uniform, vec2, vec3, float, vec4, textureLevel, mix, smoothstep, mx_noise_float, positionWorld, normalWorldGeometry, cameraViewMatrix, normalize, bool, clamp as clampN, interleavedGradientNoise, screenCoordinate } from 'three/tsl';
-import { puffballs, U } from './cloud.js';
+import { Powder, U } from './cloud.js';
 import { Lips } from './lips.js';
 import { facing } from './clumps.js';
 import { chunkGeometry } from '../util3d.js';
 
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
 // The moving snow round him, as a picture for the graphics card: how much higher the snow stands than it did (m), how deep what's
 // moving is, and which way it's going. 128 m of it, a metre to a square, following him about.
@@ -38,7 +37,7 @@ export class SlideMap {
 
 // Nothing broken off hides Chuck: what's between him and the camera is seen through, in a fine sieve.
 const EYE = uniform(new THREE.Vector3()), HIM = uniform(new THREE.Vector3());
-function seeThrough(m) {
+export function seeThrough(m) {
   const d = HIM.sub(EYE), q = positionWorld.sub(EYE), t = q.dot(d).div(d.dot(d).max(0.01)), off = q.sub(d.mul(clampN(t, 0, 1))).length();
   const solid = smoothstep(0.9, 2.1, off).max(smoothstep(0.86, 0.97, t));
   m.maskNode = solid.greaterThan(interleavedGradientNoise(screenCoordinate.xy).mul(0.96).add(0.02)); m.maskShadowNode = bool(true); return m;
@@ -53,6 +52,24 @@ export function packed({ glow = 0.16, sieve = true } = {}) {
   return sieve ? seeThrough(m) : m;
 }
 
+// Nothing broken off hides Chuck: where the camera is, and where he is, this frame.
+export function mind(camera, me) { EYE.value.copy(camera.position); if (me) HIM.value.copy(me); HIM.value.y += 0.6; }
+
+// The blocks it all breaks into (clumps.js).
+export class Blocks {
+  constructor(clumps, lite) {
+    let seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    this.clumps = clumps; const m = this.mesh = new THREE.InstancedMesh(chunkGeometry(rand, { fine: lite ? 4 : 7 }), packed({ glow: 0.06 }), clumps.max); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 1; m.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
+    this.mx = new THREE.Matrix4(); this.qt = new THREE.Quaternion(); this.w = new THREE.Vector3(); this.sc = new THREE.Vector3();
+  }
+  update() {
+    const B = this.clumps.list; this.mesh.count = B.length;
+    // (A piece of a slab to begin with; the rounder, the farther it's rolled.)
+    B.forEach((b, i) => { const k = Math.exp(-b.run / 30); this.mesh.setMatrixAt(i, this.mx.compose(this.w.set(b.x, b.z, -b.y), facing(b, this.qt), this.sc.set(b.r * (1 + 0.12 * k), b.r * (1 - 0.38 * k * ((b.seed * 0.37) % 1)), b.r * (1 + k * (0.4 * ((b.seed * 0.61) % 1) - 0.2))))); });
+    if (B.length) this.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 export class LipsLook {
   constructor(L, lips, slide, scene, { lite }) {
     Object.assign(this, { L, lips, slide, lite }); const g = this.group = new THREE.Group(); this.night = 0;
@@ -63,11 +80,10 @@ export class LipsLook {
     const G = this.geo = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage)); G.setIndex(idx);
     const mat = packed(); mat.side = THREE.DoubleSide; const m = new THREE.Mesh(G, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.name = 'lips'; g.add(m); this.was = S.map(() => ''); this.shape();
     // ---------- the blocks ----------
-    let seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, B = this.B = lips.clumps.max, bg = chunkGeometry(rand, { fine: lite ? 4 : 7 });
-    this.blocks = new THREE.InstancedMesh(bg, packed({ glow: 0.06 }), B); this.blocks.castShadow = this.blocks.receiveShadow = true; this.blocks.frustumCulled = false; this.blocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.blocks.count = 1; this.blocks.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0)); g.add(this.blocks);
+    this.blocks = new Blocks(lips.clumps, lite); g.add(this.blocks.mesh);
     // ---------- the powder ----------
-    const N = this.N = lite ? 80 : 150; this.map = new SlideMap(slide); this.ball = puffballs(N, lite); this.puffs = Array.from({ length: N }, () => ({ live: false, d: 0 })); this.order = this.puffs.slice(); this.next = 0; g.add(this.ball.mesh);
-    this.mx = new THREE.Matrix4(); this.qt = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.w = new THREE.Vector3(); this.sc = new THREE.Vector3(); scene.add(g);
+    this.map = new SlideMap(slide); this.powder = new Powder(L, lite ? 80 : 150, lite); g.add(this.powder.mesh);
+    scene.add(g);
   }
   profile(q, o) {   // [metres out, up] round one end of it
     if (q.row.kind === 'bridge') { const h = o / 2, t = q.thick; return [[-h, -0.35], [-h * 0.9, -0.05], [-h * 0.5, 0], [0, 0], [h * 0.5, 0], [h * 0.9, -0.05], [h, -0.35], [h * 0.8, -t * 0.7], [h * 0.4, -t], [0, -t * 0.9], [-h * 0.4, -t], [-h * 0.8, -t * 0.7]]; }
@@ -94,30 +110,16 @@ export class LipsLook {
     });
     if (any) this.geo.attributes.position.needsUpdate = this.geo.attributes.normal.needsUpdate = true;
   }
-  // A lobe of powder: where (course coordinates), going how, how big it grows, for how long.
-  puff(x, y, z, vx, vy, vz, r, life) { const b = this.puffs[this.next = (this.next + 1) % this.N]; Object.assign(b, { live: true, x, y, z, vx, vy, vz, r, life, t: 0, seed: Math.random(), flat: 0.75 + Math.random() * 0.2 }); }
-  burst(x, y, z, k) { const n = Math.round((this.lite ? 3 : 6) * k + 2); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 2 + Math.random() * 5 * k; this.puff(x + Math.cos(a), y + Math.sin(a), z + 0.5, Math.cos(a) * v, Math.sin(a) * v, 1 + Math.random() * 3, 1.4 + 2.6 * k * Math.random(), 1.3 + Math.random() * 1.4); } }
+  puff(...a) { this.powder.puff(...a); }
+  burst(x, y, z, k) { this.powder.burst(x, y, z, k); }
 
   update(dt, camera, me = null) {   // (me: his place, three.js coordinates)
-    EYE.value.copy(camera.position); if (me) HIM.value.copy(me); HIM.value.y += 0.6;
+    mind(camera, me);
     if (this.lips.changed) { this.lips.changed = false; this.shape(); }
-    const B = this.lips.blocks; this.blocks.count = B.length;
-    // (A piece of a slab to begin with; the rounder, the farther it's rolled.)
-    B.forEach((b, i) => { const k = Math.exp(-b.run / 30); this.blocks.setMatrixAt(i, this.mx.compose(this.w.set(b.x, b.z, -b.y), facing(b, this.qt), this.sc.set(b.r * (1 + 0.12 * k), b.r * (1 - 0.38 * k * ((b.seed * 0.37) % 1)), b.r * (1 + k * (0.4 * ((b.seed * 0.61) % 1) - 0.2))))); });
-    if (B.length) this.blocks.instanceMatrix.needsUpdate = true;
+    this.blocks.update();
     // Off the fast snow, powder boils up: the faster, the more.
     const F = this.slide.fast; this.owed = Math.min(6, (this.owed ?? 0) + dt * Math.min(this.lite ? 16 : 28, F.length * 0.3));
     while (this.owed >= 1 && F.length) { this.owed--; const k = F[Math.floor(Math.random() * F.length)], S = this.slide, [x, y] = S.where(k), u = S.u[k], v = S.v[k], s = Math.hypot(u, v), q = this.L.terrainHeight(x, y) + S.X[k] + S.h[k]; if (Math.random() * 14 < s) this.puff(x + Math.random() - 0.5, y + Math.random() - 0.5, q + 0.4, u * 0.85, v * 0.85, null, 0.7 + Math.min(2, s * 0.08 + S.h[k] * 0.9) * (0.5 + 0.7 * Math.random()), 1.1 + Math.random() * 1.3); }
-    let any = false; const cam = camera.position;
-    for (const b of this.puffs) {
-      if (!b.live) { b.d = 1e12; continue; } if ((b.t += dt) > b.life) { b.live = false; b.d = 1e12; continue; } any = true;
-      const drag = Math.exp(-dt * 0.9); b.vx *= drag; b.vy *= drag; b.x += b.vx * dt; b.y += b.vy * dt; const k = b.t / b.life, g = this.L.terrainHeight(b.x, b.y);
-      if (b.vz === null) b.z = Math.max(b.z + ((g + 0.3 + b.r * (0.35 + 0.8 * k)) - b.z) * Math.min(1, dt * 6), g); else { b.vz *= drag; b.z = Math.max(b.z + (b.vz - 0.6) * dt, g + 0.2); }
-      b.d = (b.x - cam.x) ** 2 + (b.z - cam.y) ** 2 + (-b.y - cam.z) ** 2;
-    }
-    this.ball.mesh.visible = any; if (!any) return;
-    this.order.sort((a, b) => b.d - a.d); const P = this.ball.P.array, I = this.ball.I.array;
-    this.order.forEach((b, i) => { const k = b.live ? b.t / b.life : 0, o = i * 4; P[o] = b.live ? b.x : 0; P[o + 1] = b.live ? b.z : -1e4; P[o + 2] = b.live ? -b.y : 0; P[o + 3] = b.live ? b.r * (0.4 + 0.75 * smooth(0, 0.6, k)) : 0.001; I[o] = b.seed ?? 0; I[o + 1] = k; I[o + 2] = b.live ? 0.92 * (0.12 + 0.88 * smooth(25, 200, b.d)) * smooth(0, 0.08, k) * (1 - smooth(0.45, 1, k)) : 0; I[o + 3] = b.flat ?? 1; });
-    this.ball.P.needsUpdate = this.ball.I.needsUpdate = true;
+    this.powder.update(dt, camera);
   }
 }

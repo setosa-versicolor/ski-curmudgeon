@@ -70,8 +70,16 @@ const ART = {
     + shape('M60 250Q110 196 200 190V250Z', '#9be3d0') + shape('M60 250Q110 196 200 190V200Q130 206 96 250Z', '#d8fff0') + torch(160, 208, 0.45) + torch(140, 220, 0.6) + torch(170, 238, 0.8)
     + shape('M0 172Q34 166 62 178L70 186L62 192L66 206L56 214L60 250H0Z', '#10183c') + shape('M0 172Q34 166 62 178L70 186Q36 180 0 188Z', '#ffc27a') + torch(16, 172, 0.95) + torch(50, 175, 0.95)
     + shape('M104 176L196 140V216Z', '#fff1bd', 'opacity=".34"') + him(94, 200, 46, 10) + '<circle cx="103" cy="163" r="4.2" fill="#fff6cf"/>'; },
+  // A wall of snow coming over on one side of him, a dead tree on the other.
+  tumbledown: () => { const block = (x, y, r, a) => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${r})">` + shape('M-1-.6L.3-1L1-.2L.7.8L-.6 1Z', '#fff') + shape('M-1-.6L-.6 1L.7.8L.1.1Z', '#c9bdf0') + '</g>';
+    const branch = (x, y, dx, dy) => line(`M${x} ${y}l${dx} ${dy}`, '#3c2a45', 2.6);
+    return shape('M0-30H200V250H0Z', '#8d63d2') + '<circle cx="118" cy="112" r="25" fill="#ffd98a"/>' + peak(104, 122, 64, 62, 210, '#6a45b0', '#7f59c6', '#fff', '#d9cdf7')
+    + shape('M0 188Q100 170 200 190V250H0Z', '#fff') + shape('M0 188Q60 176 100 178Q60 205 50 250H0Z', '#dcd2f8')
+    + '<g transform="translate(6 236) rotate(24)">' + shape('M-34-128L-22-136L-6-131L10-138L26-132V0H-34Z', '#fff') + shape('M-34-128L-22-136L-20 0H-34Z', '#c9bdf0') + ['M-20-104Q4-110 26-102', 'M-20-82Q4-76 26-84', 'M-20-56Q4-62 26-54'].map((d) => line(d, '#c9bdf0', 3)).join('') + line('M-20-24L-8-30L0-20L10-29L18-19L26-25', '#4b2f8f', 3.4) + '</g>'
+    + '<g transform="translate(196 214) rotate(-40)">' + shape('M-8 0L-3-128L3-128L8 0Z', '#5a4163') + shape('M-6.6-34L6.6-34L6-46L-6-46Z', '#ff7a1a') + branch(-3, -62, -18, -12) + branch(4, -74, 19, -13) + branch(-2, -90, -14, -10) + branch(3, -100, 13, -9) + '</g>'
+    + block(72, 190, 7, 20) + block(56, 206, 5, 60) + block(82, 214, 4, -30) + block(66, 224, 8, 10) + him(112, 214, 50, 8); },
 };
 // The picture for a course (one it doesn't know gets Curmudgeon Run's).
 export const poster = (id) => `<svg viewBox="0 -30 200 280" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${(ART[id] ?? ART['curmudgeon-run'])()}</svg>`;
 // Those with a sky so dark that the name on it has to be white.
-export const dark = new Set(['the-groaner', 'neon-gully', 'the-big-whoomph', 'last-light']);
+export const dark = new Set(['the-groaner', 'neon-gully', 'the-big-whoomph', 'last-light', 'tumbledown']);

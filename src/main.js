@@ -88,6 +88,7 @@ const MODES = {
   // Night: dark and blue, so the town's warm windows stand out.
   night: { sky: '#0a1330', fog: 0.0006, hemi: ['#3d5488', '#161c31', 0.5], sun: ['#9db4ff', 0.5], dir: [-0.3, 0.9, 0.4], exposure: 1.2 },
 };
+if (L.course.light) MODES.day = L.course.light;   // (a course with a time of day of its own)
 let night = false;
 function setNight(on) {
   night = on;
@@ -97,7 +98,7 @@ function setNight(on) {
   sun.color.set(m.sun[0]); sun.intensity = m.sun[1];
   renderer.toneMappingExposure = m.exposure;
   SNOW_UNIFORMS.uNight.value = on ? 1 : 0;
-  SNOW_UNIFORMS.uSky.value.set(m.sky); SNOW_UNIFORMS.uSunCol.value.set(m.sun[0]).multiplyScalar(m.sun[1]); SNOW_UNIFORMS.uSunDir.value.set(...m.dir).normalize();
+  SNOW_UNIFORMS.uSky.value.set(m.shine ?? m.sky); SNOW_UNIFORMS.uSunCol.value.set(m.sun[0]).multiplyScalar(m.sun[1]); SNOW_UNIFORMS.uSunDir.value.set(...m.dir).normalize();
   scenery.sky.visible = on;
   town.setNight(on); player.rig.setNight(on); post.setNight(on);
   shadowAt = -1e9;
@@ -379,6 +380,7 @@ const breath = breathFx(scene);
 // (Snow that breaks off and comes down, where there's some; and the ice.)
 let wildLook = null, iceLook = null;
 if (run.wild) { wildLook = run.wild.look = new (await import('./snow/lipslook.js')).LipsLook(L, run.wild.lips, run.wild.slide, scene, { lite }); if (run.wild.ice) iceLook = new (await import('./cave.js')).IciclesLook(run.wild.ice, scene); }
+const fallsLook = run.race?.falls ? run.race.look = new (await import('./topplelook.js')).FallsLook(L, run.race.falls, scene, { lite }) : null;
 const ballsLook = run.balls ? new (await import('./snow/ballslook.js')).BallsLook(run.balls, scene, { lite, puffs }) : null;
 const snow = await gpuSnow(L, trail, scene, renderer, { lite, puffs, slide: wildLook?.map });
 weldStatic(scene);                        // (each distinct vertex stored once)
@@ -475,6 +477,7 @@ function step() {
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   slideLook?.update(paused ? 0 : dt, camera, night);
   ballsLook?.update(camera);
+  fallsLook?.update(paused ? 0 : dt, camera, player.model.position);
   if (wildLook) { wildLook.update(paused ? 0 : dt, camera, player.model.position); wildLook.map.update(paused ? 0 : dt, player.pos.x, player.pos.y); iceLook?.update(); }
   sound.over(paused || !run.lamp ? 0 : run.lamp.hear);
   sound.roar(paused ? null : run.race?.slide ?? run.wild?.roar);

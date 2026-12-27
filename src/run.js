@@ -16,6 +16,7 @@ const CRASHES = {
   hard: ['SPLAT!', 'Landed too hard'], flip: ['Upside down!', 'Landed upside down'], grab: ['Let go!', 'Landed holding his skis'], across: ['Sideways!', 'Landed sideways'],
   hoo: ['OOF!', 'Into a Hoo'], avalanche: ['SWALLOWED!', 'Swallowed by the avalanche'],
   ice: ['CLONK!', 'Into a tower of ice'], slide: ['SWEPT AWAY!', 'Swept away by the snow'], block: ['BONK!', 'Flattened by mountain'], icicle: ['TINKLE!', 'Under a falling icicle'],
+  slab: ['SMASHED!', 'Flattened by a wall'], timber: ['TIMBER!', 'Flattened by a tree'], trunk: ['THWACK!', 'Into a fallen tree'],
   edge: ['Caught an edge!', 'Caught an edge'],
 };
 const crashOf = (c) => CRASHES[c.ice ? 'ice' : c.why] ?? CRASHES[c.air?.crash] ?? CRASHES.edge;
@@ -36,6 +37,12 @@ export class SkiRun {
       // (The avalanche: loose, or somebody's in it, or down the crevasse.)
       ctx.onSlide = (how, r) => { if (how === 'loose') ctx.toast('WHOOMPH!'); else if (r.chuck) this.swallowed(how); else if (!this.race.chuck.out) ctx.toast(how === 'gap' ? `${r.name} fell short!` : `${r.name} got swallowed!`); };
       ctx.onHit = (what, hoo) => { if (what === 'down') { const n = this.race.bowled(); ctx.toast(n === this.race.racers.length ? 'STRIKE! The whole lot of them!' : n > 1 ? `${n} Hoos bowled over!` : `${hoo.name} is down!`); } else if (what === 'bounce') ctx.toast(`BOING! Off ${hoo.name}!`); };
+    }
+    // Walls and trees coming down (topple.js): shouted, the first few times. And his skis letting go on the ice.
+    if (this.race?.falls) {
+      this.told = {}; const say = (k, ...lines) => { const n = this.told[k] = (this.told[k] ?? 0) + 1; if (n <= lines.length && this.skis.on) ctx.toast(lines[n - 1]); };
+      ctx.onFall = (how, g) => { const d = g.from - this.race.chuck.s; if (d < -5 || d > 90) return; if (how === 'go') g.kind === 'canyon' ? say('canyon', 'It’s all coming down! GO!') : g.kind === 'tree' ? say('tree', 'TIMBER!', 'TIMBER!', 'TIMBER!') : say('wall', `Wall coming down! Keep ${g.side > 0 ? 'right' : 'left'}!`, `Keep ${g.side > 0 ? 'right' : 'left'}!`, 'Look out!'); };
+      this.skis.onSpin = () => { ctx.sound?.scrape(1); say('spin', 'WHOA! Round he goes!', 'WHOA!', 'WHOA!'); }; this.say = say;
     }
     if (ctx.L.course.night) this.lamp = new Lamp(ctx);   // (in the dark)
     if (ctx.L.ravine?.lips) this.wild = new Wild(ctx, this);   // (snow that comes down on him)
@@ -68,7 +75,7 @@ export class SkiRun {
       const [x, y] = R.at(R.top);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
       this.skis.equip(x, y, R.headingAt(R.top));
-      this.race?.line();
+      this.race?.line(); if (this.told) this.told = this.told.slip ? { slip: 1 } : {};
     };
     if (quiet) go(); else fade(go);
     return true;
@@ -87,6 +94,7 @@ export class SkiRun {
     const { player, L, toast, touch } = this.ctx, R = L.run;
     this.skis.updateLoose(dt);
     if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
+    if (this.say && this.skis.on && this.skis.s.slip > 0.4 && !this.skis.s.spun) this.say('slip', 'He’s sliding! Steer the other way!');
     this.race?.update(dt); this.wild?.update(dt); if (this.balls) this.roll(dt);
     // With an avalanche: a look back up at it before the off, and again from the far side of the crevasse, once he's slowed down.
     const A = this.race?.slide, me = this.race?.chuck;
@@ -226,6 +234,7 @@ export class SkiRun {
       if (m) return { label: `${m.r.kind.toUpperCase()} ${Math.abs(m.u - m.from).toFixed(0)} m · balance`, value: 0, tip: -m.bal, warn: Math.abs(m.bal) > 0.6 };
       if (this.tricks) return { label: `${this.tricks.label} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 30, warn: false };
       if (s.grab?.k === 1) return { label: `${s.grab.g.name.toUpperCase()} GRAB ${s.grab.t.toFixed(1)} s`, value: sp / 30, warn: false };
+      if (s.slip > 0.3 && this.race) return { label: `${ordinal(this.race.place)} of ${this.race.all.length} · ${s.spun ? 'SPINNING!' : 'SLIDING!'}`, value: 0, tip: s.spun ? 0 : Math.sign(s.yaw || 1) * -s.slip, warn: s.slip > 0.55 };
       if (this.race) { const n = this.race; return { label: this.cut ? 'Cut through the woods: no place' : `${ordinal(n.place)} of ${n.all.length}${this.time !== null ? ' · ' + clock(this.time, this.done ? 1 : 0) : ''} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 32, warn: false }; }
       if (this.lamp && !this.lamp.lights) { const k = this.lamp.level; return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h · ${k < 0.3 ? 'FIND A TORCH!' : `LAMP ${Math.round(k * 100)}%`}`, value: k, warn: k < 0.3, alarm: k < 0.3 }; }
       return { label: `${this.time !== null ? clock(this.time, this.done ? 1 : 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h${s.air ? ` · AIRBORNE ${s.airT.toFixed(1)} s` : s.sliding > 0.8 ? ' · SLIDE!' : s.ice > 0.5 ? ' · ICE' : ''}`, value: sp / (L.run.track ? 36 : 30), warn: L.run.track ? s.ice > 0.5 || s.sliding > 0.8 : sp > 22 };

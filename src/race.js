@@ -15,7 +15,8 @@ import { Vector3 } from 'three';
 import { Skis } from './skis.js';
 import { HooRag } from './hoorag.js';
 import { Avalanche } from './avalanche.js';
-import { clamp, wrap } from './util3d.js';
+import { Falls } from './topple.js';
+import { clamp, wrap, rng } from './util3d.js';
 
 const LATE = 1.5;               // with an avalanche: how long before the off it breaks loose (s)
 const COUNT = 0.75;            // (seconds between the lights at the start)
@@ -85,6 +86,7 @@ export class Race {
     });
     this.all = [this.chuck, ...this.racers];
     this.slide = ctx.L.course.avalanche ? new Avalanche(ctx.L, ctx.L.course.avalanche) : null;
+    this.falls = ctx.L.course.falls ? this.tumbling(new Falls(ctx.L, rng(`${ctx.L.course.id} falls`), ctx.lite ? { many: 84, coarse: true } : {})) : null;
     this.v = new Vector3(); this.w = new Vector3();
   }
 
@@ -98,6 +100,8 @@ export class Race {
       r.out = null; r.route = 0; r.seekT = 0; if (r.hoo) r.hoo.root.visible = true; r.hoo?.reset();
     });
     Object.assign(this.chuck, { wobble: 0, s: R.top, kept: R.top, finished: null, downed: 0, cool: 0, out: null, outT: 0 });
+    // (Nobody sees everything coming.)
+    this.falls?.reset(); for (const r of this.racers) r.blind = this.falls ? new Set(this.falls.groups.filter(() => Math.random() < 0.05 + 0.4 * (1.15 - r.skill)).map((g) => g.i)) : null;
     this.slide?.reset(); this.yodeller = this.slide ? this.racers[Math.floor(Math.random() * n)] : null; if (this.yodeller?.hoo) this.yodeller.hoo.yodel = 0; this.lost = 0;
     this.late = this.slide ? LATE : 0; this.t = -COUNT * 3 - 0.4 - this.late; this.lit = 0; this.place = Math.ceil((n + 1) / 2); this.done = 0; this.hold(true);
   }
@@ -118,6 +122,7 @@ export class Race {
     if (me.up || tumbling) me.kept = Math.max(me.kept, Math.min(me.s, me.kept + 60 * dt + 1));
     if (this.slide) this.sweep(dt);
     for (const r of this.racers) this.racer(r, dt);
+    if (this.falls && this.t > 0) this.falls.update(dt, this.all, me);
     if (!this.held) this.collide();
     this.mark();
     // Who's over the line, and who's in front.
@@ -163,6 +168,35 @@ export class Race {
   popUp(r) {
     const A = this.slide, R = this.L.run, n = this.racers.filter((o) => o.perch !== undefined && o.out).length, w = R.centre(A.stop) + (n % 2 ? 1 : -1) * (2 + 2.2 * Math.floor(n / 2)), s = A.stop - 5 - (n % 3), [x, y] = R.at(s, w), z = this.L.terrainHeight(x, y) + 1;
     r.perch = n; r.state = 'hop'; r.t = 0; r.from = { x, y, z: z - 2.4 }; r.hopTo = { x, y, z, h: R.headingAt(s) + (w > 0 ? 0.5 : -0.5) }; r.hopFor = 0.8; if (r.hoo) { r.hoo.root.visible = true; r.hoo.sit(x, y, this.L); } r.skis.clearLoose(); this.ctx.puffs.burst(x, -y, z + 0.3, 30, 1); this.shout(r, 'oi');
+  }
+
+  // ---------- walls and trees coming down (topple.js) ----------
+  tumbling(F) {
+    const { ctx } = this, P = ctx.player, me = this.chuck, L = this.L, near = (q) => clamp(1.15 - Math.hypot(q.x - me.x, q.y - me.y) / 75, 0, 1), shake = (k) => { P.camShake = Math.max(P.camShake ?? 0, k); };
+    // (Over he goes, whoever he is. For him it counts how he went; a Hoo yelps.)
+    const down = (r, why) => { if (r.chuck ? !r.up || !r.skis.on : r.state !== 'ski') return; r.skis.crash(why); if (r.chuck) { r.up = false; shake(1); } };
+    F.on.warn = (g) => { const q = g.slabs[0] ?? g.trees[0]; ctx.sound?.groan(near(q)); ctx.onFall?.('warn', g); };
+    F.on.go = (g) => ctx.onFall?.('go', g);
+    F.on.crack = (q) => { const k = near(q); ctx.sound?.crack(k); shake(0.4 * k); };
+    F.on.smash = (q, x, y, z, sp) => { const k = near({ x, y }); ctx.sound?.crump(k * Math.min(1, sp / 12)); shake(0.9 * k * k); this.look?.burst(x, y, z, 1.1); };
+    F.on.land = (q, x, y, sp) => { const k = near({ x, y }); ctx.sound?.thud(k); ctx.sound?.crump(k * 0.8); shake(0.8 * k * k); this.look?.landed(q, sp); };
+    F.on.split = (q, x, y, z) => { ctx.sound?.crack(near({ x, y })); this.look?.split(q, x, y, z); };
+    F.on.crumble = (b) => { if (near(b) > 0.4) ctx.puffs.burst(b.x, -b.y, b.z, 6, 0.6); };
+    F.on.push = (r, dx, dy, nx, ny) => { this.shift(r, dx, dy); if (r.chuck ? r.up : r.state === 'ski') { const s = r.skis.s, v = s.vx * nx + s.vy * ny; if (v < 0) { s.vx -= nx * v * 1.2; s.vy -= ny * v * 1.2; } } };
+    F.on.hit = (r, what, q, sp) => {
+      if (what === 'slab') { if (r.chuck ? !r.up : r.state !== 'ski') { this.push(r, q.nx, q.ny, 1.5, 4); return; } down(r, 'slab'); }
+      else if (sp > (what === 'wall' ? 7 : 5)) down(r, what === 'wall' ? 'slab' : sp === 99 ? 'timber' : 'trunk');
+      else if (r.chuck && sp > 2) { ctx.sound?.bump(sp / 8); shake(sp / 10); }
+    };
+    // (True: he's gone through it, and it's in bits.)
+    F.on.block = (r, b, sp) => {
+      if (r.chuck ? !r.up : r.state !== 'ski') return false;
+      if (r.chuck) { ctx.sound?.bump(Math.min(1, sp / 14)); shake(Math.min(1, (sp * b.r) / 12)); }
+      // (A big one in front of him has him over; one that comes up behind only shoves him along.)
+      if (b.r > 0.8 && sp > 10 && (b.x - r.x) * r.vx + (b.y - r.y) * r.vy > 0) { down(r, 'block'); return true; }
+      const s = r.skis.s, k = Math.min(0.4, b.r * b.r * 0.5); s.vx += (b.vx - s.vx) * k; s.vy += (b.vy - s.vy) * k; r.wobble += 0.2; if ((r.near ?? 0) < 60) { ctx.puffs.burst(b.x, -b.y, b.z, Math.round(16 + b.r * 40), 0.8 + b.r); this.look?.burst(b.x, b.y, b.z - 0.5, b.r * 0.4); } return true;
+    };
+    return F;
   }
 
   // One Hoo, this frame.
@@ -244,6 +278,8 @@ export class Race {
       const side = Math.abs(o.w) > out - 1.4 ? -Math.sign(o.w) : dw === 0 ? (r.i % 2 ? 1 : -1) : -Math.sign(dw);
       to = o.w + side * 2; break;
     }
+    // Something coming down across the way, or lying there? The way round it; or over it, at the last moment.
+    const see = this.falls && !shove ? this.falls.ahead(at, w, 9 + v * 1.7, r.blind) : null; if (see) { to = see.to; r.dash = !!see.dash; if (see.jump && see.now < 1.2 + v * 0.3 && !s.air) r.skis.popReq = true; } else r.dash = false;
     to = clamp(to, -out - (sharp > 0.4 ? 2.5 : 0), out + (sharp > 0.4 ? 2.5 : 0));
     r.to += (to - r.to) * Math.min(1, dt * (shove ? 7 : 3));
     const [px, py] = R.at(at + look, r.to), want = Math.atan2(py - s.y, px - s.x), off = wrap(want - Math.atan2(s.vy, s.vx || 1e-3)), offH = wrap(want - s.h);
@@ -252,7 +288,9 @@ export class Race {
     let most = 0; for (let d = 4; d < 8 + v * 1.1; d += 4) most = Math.max(most, Math.abs(R.bendAt?.(at + d) ?? 0) * (1 - 0.25 * d / (8 + v * 1.1)));
     // (They pull themselves together when he's well ahead, and look round for him when they are: the race stays a race.)
     const push = clamp((this.chuck.s - at) / 45, -1.7, 1.5) + (r.chasing > 0 ? 0.3 : 0), dare = DARE[0] + DARE[1] * r.skill * r.form + DARE[2] * push;
+    if (T?.slippery) for (const q of T.slicks) if (at > q.from - 8 - v && at < q.to && r.to > q.across[0] - 1 && r.to < q.across[1] + 1) most = Math.max(most * 1.5, 0.012);   // (gently, over the ice)
     const can = Math.min(dare + 1.5, (BEND[0] + BEND[1] * r.skill * r.form + BEND[2] * push) * Math.sqrt(0.03 / Math.max(most, 1e-4)));
+    if (r.dash) { st.y = v < 27 ? 1 : 0; return; }
     st.y = v > can + 5 ? -1 : v > can + 2 ? -0.6 : v < Math.min(can, dare) && r.nerve > 0.4 + 0.5 * Math.abs(st.x) ? 1 : 0;
     if (v < 11 && Math.abs(st.x) < 0.5) { k.add('KeyJ'); st.y = 0; }
   }

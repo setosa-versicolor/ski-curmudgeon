@@ -37,3 +37,25 @@ export function puffballs(N, lite, { rolling = false } = {}) {
   const mesh = new THREE.Mesh(g, mat); mesh.count = N; mesh.frustumCulled = false; mesh.renderOrder = 4;
   return { mesh, P, I, Q };
 }
+
+// Powder thrown up: so many lobes of it, each going its own way, growing and thinning out.
+const smooth = (a, b, v) => { const k = Math.max(0, Math.min(1, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+export class Powder {
+  constructor(L, N, lite) { Object.assign(this, { L, N, lite, next: 0 }); this.ball = puffballs(N, lite); this.mesh = this.ball.mesh; this.puffs = Array.from({ length: N }, () => ({ live: false, d: 0 })); this.order = this.puffs.slice(); }
+  // A lobe: where (course coordinates), going how (vz null: it keeps to the ground), how big it grows, for how long.
+  puff(x, y, z, vx, vy, vz, r, life) { const b = this.puffs[this.next = (this.next + 1) % this.N]; Object.assign(b, { live: true, x, y, z, vx, vy, vz, r, life, t: 0, seed: Math.random(), flat: 0.75 + Math.random() * 0.2 }); }
+  burst(x, y, z, k) { const n = Math.round((this.lite ? 3 : 6) * k + 2); for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, v = 2 + Math.random() * 5 * k; this.puff(x + Math.cos(a), y + Math.sin(a), z + 0.5, Math.cos(a) * v, Math.sin(a) * v, 1 + Math.random() * 3, 1.4 + 2.6 * k * Math.random(), 1.3 + Math.random() * 1.4); } }
+  update(dt, camera) {
+    let any = false; const cam = camera.position;
+    for (const b of this.puffs) {
+      if (!b.live) { b.d = 1e12; continue; } if ((b.t += dt) > b.life) { b.live = false; b.d = 1e12; continue; } any = true;
+      const drag = Math.exp(-dt * 0.9); b.vx *= drag; b.vy *= drag; b.x += b.vx * dt; b.y += b.vy * dt; const k = b.t / b.life, g = this.L.terrainHeight(b.x, b.y);
+      if (b.vz === null) b.z = Math.max(b.z + ((g + 0.3 + b.r * (0.35 + 0.8 * k)) - b.z) * Math.min(1, dt * 6), g); else { b.vz *= drag; b.z = Math.max(b.z + (b.vz - 0.6) * dt, g + 0.2); }
+      b.d = (b.x - cam.x) ** 2 + (b.z - cam.y) ** 2 + (-b.y - cam.z) ** 2;
+    }
+    this.mesh.visible = any; if (!any) return;
+    this.order.sort((a, b) => b.d - a.d); const P = this.ball.P.array, I = this.ball.I.array;
+    this.order.forEach((b, i) => { const k = b.live ? b.t / b.life : 0, o = i * 4; P[o] = b.live ? b.x : 0; P[o + 1] = b.live ? b.z : -1e4; P[o + 2] = b.live ? -b.y : 0; P[o + 3] = b.live ? b.r * (0.4 + 0.75 * smooth(0, 0.6, k)) : 0.001; I[o] = b.seed ?? 0; I[o + 1] = k; I[o + 2] = b.live ? 0.92 * (0.12 + 0.88 * smooth(25, 200, b.d)) * smooth(0, 0.08, k) * (1 - smooth(0.45, 1, k)) : 0; I[o + 3] = b.flat ?? 1; });
+    this.ball.P.needsUpdate = this.ball.I.needsUpdate = true;
+  }
+}

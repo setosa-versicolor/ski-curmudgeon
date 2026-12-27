@@ -52,5 +52,11 @@
     "name": "Last Light",
     "kind": "Night run",
     "about": "Pitch dark, but for your lamp and a line of torches. Ski close to each one to keep your light alive, listen for the drops, and wait for the sky."
+  },
+  {
+    "id": "tumbledown",
+    "name": "Tumbledown",
+    "kind": "Obstacle race",
+    "about": "A race where the course fights back: snow walls that topple across the track, dead trees that crack and fall, and bends of sheer ice that spin you round."
   }
 ]

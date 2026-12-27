@@ -94,6 +94,11 @@ export function snowLayers(L) {
     P[k] += FRESH * bump[k] * 2 * (1 - icy);
     if (T) U[k] += SLAB_DEEP * smooth(0.55, 0.7, here + (bump[k] - 0.5) * 0.2) * smooth(0.95, 1.2, Math.abs(lean[k]));
   }
+  // Where the course has it polished right down (track.slicks: [{ from, to (s), across: [w, w] }]): sheet ice, with an uneven edge.
+  for (const q of T?.slicks ?? []) for (let i = Math.max(0, q.from - 4); i < Math.min(ns, q.to + 4); i++) for (let j = 0; j < nw; j++) {
+    const k = i * nw + j, w = (j - mid) * DW, e = (bump[k] - 0.5) * 2.4, on = inside[k] * smooth(-1, 0.6, i - q.from + e) * smooth(-1, 0.6, q.to - i + e) * smooth(-0.5, 0.5, w - q.across[0] + e * 0.6) * smooth(-0.5, 0.5, q.across[1] - w + e * 0.6);
+    if (on) { C[k] = Math.max(C[k], 0.24 * on); P[k] *= 1 - on; U[k] *= 1 - on; }
+  }
   const show = (k) => {
     const cover = P[k] + U[k];
     loose[k] = inside[k] * smooth(0.035, 0.13, cover * (0.7 + 0.6 * bump[k]));

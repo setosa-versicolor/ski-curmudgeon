@@ -1,0 +1,45 @@
+{
+  "id": "tumbledown",
+  "name": "Tumbledown",
+  "mountain": { "peak": [0, 1740], "height": 900, "radius": 1180, "steepness": 1.14 },
+  "line": {
+    "from": [0, 1720], "heading": -90,
+    "legs": [
+      [150], [42, 52], [52], [40, -96], [72], [40, 94], [84], [34, -112],
+      [62], [36, 112], [78], [46, -50], [260], [240]
+    ]
+  },
+  "track": {
+    "floor": 7.5, "wall": 6.5, "lip": 9, "sink": 1.0, "full": 34, "slippery": true,
+    "slicks": [
+      { "from": 154, "to": 186, "across": [-6.5, 1] },
+      { "from": 246, "to": 300, "across": [-2, 12] },
+      { "from": 380, "to": 440, "across": [-14, -1.5] },
+      { "from": 526, "to": 590, "across": [-3, 14] },
+      { "from": 656, "to": 722, "across": [-14, 3.5] },
+      { "from": 806, "to": 840, "across": [-1, 9] }
+    ]
+  },
+  "race": { "field": 7 },
+  "light": { "sky": "#efd2b4", "shine": "#94b8dc", "fog": 0.0005, "hemi": ["#c3d2f4", "#e9d8e2", 1.15], "sun": ["#ffcb91", 3.1], "dir": [0.66, 0.44, 0.24], "exposure": 1.04 },
+  "start": 34,
+  "finish": 1095,
+  "bounds": { "bottom": 1230, "side": 85 },
+  "powder": { "depth": 0.8, "from": [0, 30], "to": [1110, 1190], "side": [80, 110] },
+  "falls": [
+    { "kind": "wall", "from": 114, "to": 134, "side": 1, "high": 8.5, "out": 10.5, "when": 0.5 },
+    { "kind": "tree", "at": 212, "side": -1, "out": 11, "len": 15, "turn": 12, "when": 0.55 },
+    { "kind": "wall", "from": 316, "to": 340, "side": -1, "high": 9, "out": 10.5, "when": 0.35, "first": true },
+    { "kind": "tree", "at": 356, "side": 1, "out": 11, "len": 16, "turn": -10, "when": 0.5 },
+    { "kind": "wall", "from": 458, "to": 478, "side": 1, "high": 9.5, "out": 10.5, "when": 0.3 },
+    { "kind": "wall", "from": 490, "to": 510, "side": -1, "high": 9.5, "out": 10.5, "when": 0.3 },
+    { "kind": "tree", "at": 606, "side": 1, "out": 11, "len": 17, "turn": 14, "when": 0.4, "first": true },
+    { "kind": "tree", "at": 628, "side": -1, "out": 11, "len": 16, "turn": 8, "when": 0.3 },
+    { "kind": "wall", "from": 738, "to": 762, "side": -1, "high": 9, "out": 10.5, "when": 0.25, "order": -1 },
+    { "kind": "tree", "at": 786, "side": 1, "out": 11, "len": 17, "turn": -14, "when": 0.4 },
+    { "kind": "canyon", "from": 866, "to": 1062, "high": 8.2, "out": 10.8, "speed": [15, 21.5], "lead": 11 }
+  ],
+  "kickers": [],
+  "trees": { "count": 5500, "clear": 24, "band": [0, 1180], "side": 85, "seed": "tumbledown", "view": [[0, 640], [0, 0]], "woods": { "gap": 8, "deep": 40 } },
+  "banner": { "at": 44, "text": "TUMBLEDOWN" }
+}

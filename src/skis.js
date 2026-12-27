@@ -40,6 +40,10 @@ const CUSHION = 0.8, SOFTER = 9, PLOP = 0.75;
 // strokes running, each by so much; and just holding the button, a steady plod.
 const REACH = 0.1, PUSH = 0.34, STROKE = 0.62, SHOVE = 2.4, POLE_FADE = [6, 26], RHYTHM = 0.12, PLOD = 0.85;
 const GAP = 0.16;   // each ski this far out from his middle
+// Letting go on ice (on a course whose track is slippery): once his skis point off the way he's going, his tails want to come
+// round, the harder the farther off they are (SWING, /s2) against what steadies them (HOLD, /s). Past LOST (rad) they're gone,
+// and round he spins (TWIRL, rad/s) till he's facing down the run again; or off the ice sideways, onto snow that grips, and over.
+const SWING = 8.5, HOLD = 2.6, LOST = 1.15, TWIRL = 6.8;
 const LIFT = 1.0;   // he rides this far up the snow's depth (at speed skis plane on top, so you can see them)
 // Into a cliff faster than this (m/s, square on) and he's over; slower, he's turned aside.
 const WALL = 7;
@@ -181,6 +185,7 @@ export class Skis {
   // Off the ground (or a rail) and into the air.
   takeOff() {
     const s = this.s;
+    s.yaw = 0; s.spun = null; s.slip = 0;
     s.air = true; s.takeoff = { x: s.x, y: s.y, z: s.z, sp: Math.hypot(s.vx, s.vy) };
     s.airT = 0; s.spinAcc = 0; s.flipAcc = 0; s.grabs = []; s.vg = undefined; s.bent = 0;
   }
@@ -314,8 +319,10 @@ export class Skis {
       // Steering: the skis bend into an arc, tighter slow than fast; tucked, wider; in powder, slower.
       const sp = Math.abs(v), R = R_CARVE * (1 + 0.6 * s.tuck);
       const own = Math.max(PIVOT, Math.min(sp / R, TURN_MAX)) * (powder ? 0.85 : 1), wall = clamp((G * side) / Math.max(7, sp), -2, 2) * WALL_TURN * Math.sign(v || 1);
+      const slippery = this.ctx.L.run.track?.slippery;
       const w = s.steer * lerp(1, ICE_STEER, ice) * lerp(own, lerp(Math.min(own, TRACK_STEER), WALL_STEER, berm), lane) + wall * berm + (this.ctx.L.run.park ? lane * TRACK_EASE * (1 - Math.abs(s.steer)) * Math.sin(s.h - this.ctx.L.run.headingAt(this.ctx.L.run.frame(s.x, s.y).s)) : 0);
-      s.h -= w * dt; s.w = w;
+      if (slippery) this.swing(s, dt, ice, Math.atan2(-u, v), Math.hypot(u, v)); if (!this.on) return;
+      s.h -= (s.spun ? 0 : w) * dt; s.w = w;
       // Along the skis: the slope, the air (less tucked), and friction (more in powder, much more
       // ploughing), which only ever slows them, down to a stop.
       const fric = (lerp(MU, ICE_MU, ice) + (powder ? POWDER_MU : 0) + LOOSE_MU * loose + s.plough * PLOUGH * lerp(1, 0.4, ice)) * Math.min(N, 2 * G);
@@ -388,6 +395,21 @@ export class Skis {
       else { if (!edge) s.vz = (s.vz * 0.5 + ((g - s.z) / dt) * 0.5); s.z = g; }
       if (this.park && this.ctx.L.run.rails.length && this.grind.blocks(s, x0, y0)) this.crash('rail');
     }
+  }
+
+  // His tails coming round on ice. off: how far his skis point to the left of the way he's going.
+  // (slip: how far gone he is, 0 to 1, for his arms and what's told him.)
+  swing(s, dt, ice, off, sp) {
+    const slick = smoothstep(0.25, 0.7, ice); s.yaw ??= 0;
+    if (s.spun) {
+      s.yaw += (s.spun.way * TWIRL - s.yaw) * Math.min(1, dt * 6); s.spun.turned += Math.abs(s.yaw) * dt; s.h += s.yaw * dt; s.slip = 1;
+      if (slick < 0.3 && sp > 17 && Math.abs(Math.sin(off)) > 0.85) { s.spun = null; s.yaw = 0; this.crash('edge'); return; }
+      if (sp < 3 || (s.spun.turned > 3.6 && Math.abs(off) < 0.35)) { s.spun = null; s.yaw = 0; s.steer = 0; }
+      return;
+    }
+    s.yaw += SWING * slick * Math.sin(off) * Math.min(1, sp / 15) * dt; s.yaw *= Math.exp(-lerp(12, HOLD, slick) * dt); s.h += s.yaw * dt;
+    s.slip = slick * Math.min(1, Math.abs(off) / LOST) * Math.min(1, sp / 8);
+    if (slick > 0.5 && sp > 7 && Math.abs(off) > LOST && Math.abs(off) < 2.4) { s.spun = { way: Math.sign(off), turned: Math.abs(off) }; this.onSpin?.(); }
   }
 
   // How far his skis are from lying along dir, forwards or backwards (whichever's nearer), as a turn.
@@ -783,7 +805,7 @@ export class Skis {
       moving: false, run: false, onGround: !s.air && !grinding, slide: 0, speed: sp, vx: s.vx, vy: s.vy, vz: s.vz, heading: s.h, pos: player.pos, rootZ: m.position.y, depth: 0,
       look: s.steer * 0.45, accF, accL: -s.lat * G * 0.5, crouch: s.air ? 0.35 - 0.3 * (reach?.k ?? 0) : grinding ? 0.6 : rail ? 0.75 : 0.4 + 0.5 * s.tuck + 0.15 * Math.abs(s.lat), tuck: s.tuck,
       ground: player.footGround, mood: {}, belly: 0, grip: 0, onIce: false, throwT: -1, skiFeet: feet, bodyPitch, reach,
-      balance: this.balK = (this.balK ?? 0) + ((s.rail ? 1 : 0) - (this.balK ?? 0)) * Math.min(1, dt * 8), tip: s.rail ? s.rail.bal * Math.cos(s.rail.rel) : 0,
+      balance: this.balK = (this.balK ?? 0) + ((s.rail ? 1 : smoothstep(0.3, 0.7, s.slip ?? 0)) - (this.balK ?? 0)) * Math.min(1, dt * 8), tip: s.rail ? s.rail.bal * Math.cos(s.rail.rel) : (s.slip ?? 0) > 0.3 ? clamp((s.yaw ?? 0) * 0.35, -0.8, 0.8) : 0,
     });
     if (run.pipe) {
       player.rig.poseGrab(dt, s, this.skis);
