@@ -20,14 +20,14 @@ import { settleSnow } from './snow/settle.js';
 // ---------- the snow map ----------
 // A coarse map (2 m; 1 m where there's a banked track to draw) over everywhere he can ski to, and a fine
 // patch (0.5 m) over each jump, so its lip stays sharp, and over a ravine. All in one texture, one above
-// the other: ground height, snow depth, and in a ravine, bare rock (0 to 1).
+// the other: ground height, snow depth, and in a ravine, bare rock (0 to 1) or ice (0 to -1).
 function bake(L, { x0, y0, s, nx, ny }, data, row0, W) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * s, y = y0 + j * s, k = ((row0 + j) * W + i) * 4;
     data[k] = L.groundSurface(x, y);
     data[k + 1] = L.snowDepthAt(x, y);
     if (L.layers) { const f = L.run.frame(x, y); data[k + 2] = f.s; data[k + 3] = f.w; }   // (where that is along the run, for looking up its layers)
-    else { data[k + 2] = L.rockAt(x, y); data[k + 3] = L.ravine?.inside(x, y) ? 1 : 0; }   // (a ravine's snow lies as it is: see settle.js)
+    else { data[k + 2] = L.rockAt(x, y) - L.iceAt(x, y); data[k + 3] = L.ravine?.inside(x, y) ? 1 : 0; }   // (a ravine's snow lies as it is: see settle.js)
   }
   return { x0, y0, s, nx, ny, row0 };
 }
@@ -48,7 +48,7 @@ export function bakeSnowMap(L) {
   const parts = [{ x0, y0, s: S, nx, ny }, ...(R.park ? [parkPatch(R)] : R.kickers.map((k) => ({ x0: Math.round(k.x) - 16, y0: Math.round(k.y) - 16, s: 0.5, nx: PATCH, ny: PATCH }))), ...(L.ravine ? [(({ x0, y0, s, nx, ny }) => ({ x0, y0, s, nx, ny }))(L.ravine)] : [])];
   const W = Math.max(...parts.map((p) => p.nx)), H = parts.reduce((n, p) => n + p.ny, 0), data = new Float32Array(W * H * 4);
   // (On a mountain steeper than loose snow would lie on, it's stuck there all the same, or it would all come down.)
-  const { height, radius, steepness } = L.course.mountain, repose = Math.max(0.7, L.layers ? (height * steepness) / radius + 0.3 : 0);
+  const { height, radius, steepness } = L.course.mountain, repose = Math.max(0.7, L.layers || L.ravine ? (height * steepness) / radius + 0.3 : 0);
   let row = 0, ms = 0;
   const [coarse, ...fine] = parts.map((p) => {
     const sec = bake(L, p, data, row, W); row += p.ny;
@@ -335,7 +335,7 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   }
   const vN = vec3(vNS.x, float(1).sub(vNS.x.mul(vNS.x)).sub(vNS.y.mul(vNS.y)).max(0.04).sqrt(), vNS.y);
   // (Bare rock, on a course that has some.)
-  const rock = rocky ? rockLook(positionWorld, vN, vRock) : null;
+  const rock = rocky ? rockLook(positionWorld, vN, vRock.max(0)) : null;
   const objNormal = normalize(vN.div(vN.y.max(0.2)).sub(vec3(gx, 0, gz)));
   mat.normalNode = transformNormalToView(rock ? normalize(mix(objNormal, vN.add(rock.bump), rock.k)) : objNormal);
   // The cut sides of prints and trenches: snow seen side-on, a little bluer and dimmer than the top.
@@ -350,9 +350,9 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   if (rock) col = mix(col, rock.color, rock.k);
   mat.roughnessNode = float(0.9);
   let glint = float(1);
-  if (map.layers) {
+  if (map.layers || rocky) {
     // Ice: blue, glassy, scraped along its length; loose snow: soft, white and lumpy.
-    const sw = varying(m0.zw), far = map.layers.at(sw.x, sw.y), y = pack ? mix(far, packAt(wq).yz, fadePack(wq)) : far, streak = mx_noise_float(vec3(sw.x.mul(0.35), sw.y.mul(5), 0)), grain = mx_noise_float(vec3(wp.x.mul(1.1), wp.z.mul(1.1), 3)), lumps = mx_noise_float(vec3(wp.x.mul(4.5), wp.z.mul(4.5), 7));
+    const sw = map.layers ? varying(m0.zw) : vec2(wp.z, wp.x), far = map.layers ? map.layers.at(sw.x, sw.y) : vec4(clamp(vRock.negate(), 0, 1), 0, 0, 0), y = pack ? mix(far.xy, packAt(wq).yz, fadePack(wq)) : far.xy, streak = mx_noise_float(vec3(sw.x.mul(0.35), sw.y.mul(5), 0)), grain = mx_noise_float(vec3(wp.x.mul(1.1), wp.z.mul(1.1), 3)), lumps = mx_noise_float(vec3(wp.x.mul(4.5), wp.z.mul(4.5), 7));
     const ice = smoothstep(0.25, 0.75, y.r.add(streak.mul(0.22)).add(grain.mul(0.12))), loose = smoothstep(0.2, 0.8, y.g.add(grain.mul(0.25)));
     const blue = mix(vec3(0.2, 0.48, 0.8), vec3(0.5, 0.76, 0.95), clamp(streak.mul(0.9).add(0.5), 0, 1));
     col = mix(col, vec3(1.0, 1.0, 1.0).mul(lumps.mul(0.1).add(0.96)), loose.mul(float(1).sub(pr)));

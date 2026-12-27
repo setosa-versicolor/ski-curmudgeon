@@ -53,13 +53,13 @@ export function rockLook(wp, n, amount) {
   const bump = vec3(mid.add(fine.mul(0.7)), layers.mul(0.5), mx_noise_float(wp.mul(2.3).add(17)).add(fine.mul(-0.6))).mul(near.mul(0.42));
   return { color: c, k, bump };
 }
-// The ravine seen from beyond the snow cover's reach (attribute aRock: how much of it is rock), and
+// The ravine seen from beyond the snow cover's reach (attribute aRock: how much of it is rock; below 0, ice), and
 // boulders (rock all over).
 export function rockNodeMaterial(src) {
   const m = new THREE.MeshStandardNodeMaterial();
   copyBasics(m, src);
-  const N = normalWorldGeometry, r = rockLook(positionWorld, N, src.userData.rock === 'ground' ? varying(attribute('aRock', 'float')) : float(1));
-  m.colorNode = mix(vec3(0.95, 0.97, 1.0), r.color, r.k);
+  const N = normalWorldGeometry, kind = src.userData.rock === 'ground' ? varying(attribute('aRock', 'float')) : float(1), r = rockLook(positionWorld, N, kind.max(0));
+  m.colorNode = mix(mix(vec3(0.95, 0.97, 1.0), vec3(0.38, 0.64, 0.88), smoothstep(0.25, 0.8, kind.negate()).mul(0.85)), r.color, r.k);
   m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.add(r.bump.mul(r.k))), 0)).xyz;
   m.emissiveNode = sparkle(positionWorld, r.k.oneMinus().mul(mix(float(1), float(0.25), uNight)));
   m.roughnessNode = float(0.93);

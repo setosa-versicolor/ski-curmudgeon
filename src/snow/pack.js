@@ -46,12 +46,13 @@ export async function makePack(renderer, map, L, { lite = false } = {}) {
     tally: buffer(16), felt: buffer((PROBES * 2 + 1) * 16),
   };
   // The course's own snow, by its layers (powder, settled, firm, ice), a little uneven, as snow is.
-  const Y = L.layers, lay = new Float32Array(Y.ns * Y.nw * 4);
+  // (A ravine has no such grid: its snow is as deep as the snow map says, and icy where that does.)
+  const Y = L.layers ?? { ns: 2, nw: 2, dw: 1, P: [0, 0, 0, 0], U: [0, 0, 0, 0], S: [0, 0, 0, 0], C: [0, 0, 0, 0], bump: [0, 0, 0, 0] }, lay = new Float32Array(Y.ns * Y.nw * 4);
   const fill = (a, b) => { for (let k = a; k < b; k++) { const u = 0.7 + 0.6 * Y.bump[k]; lay[k * 4] = Y.P[k] * u; lay[k * 4 + 1] = Y.U[k] * u; lay[k * 4 + 2] = Y.S[k]; lay[k * 4 + 3] = Y.C[k] * u; } };
   fill(0, Y.ns * Y.nw);
   B.layers = buffer(lay.byteLength); device.queue.writeBuffer(B.layers, 0, lay);
   const course = new Float32Array(8 + 24 * 8), patches = [map.coarse, ...map.fine].slice(0, 24);
-  course.set([patches.length, 0, 0, 0, Y.ns, Y.nw, Y.dw, 1]);
+  course.set([patches.length, L.layers ? 0 : 1, 0, 0, Y.ns, Y.nw, Y.dw, L.layers ? 1 : 0]);
   patches.forEach((p, i) => course.set([p.x0, p.y0, p.s, p.row0, p.nx, p.ny, 0, 0], 8 + i * 8));
   B.course = buffer(course.byteLength, UNIFORM); device.queue.writeBuffer(B.course, 0, course);
 
@@ -155,6 +156,8 @@ export function packTools() {
         const edge = Math.min(1, s.skid * 0.8 + Math.abs(s.lat) * 0.35 + s.plough * 0.5), P = 6.5 * Math.min(3, s.N ?? 1) * (1 + 7 * edge);
         out.push([a.x, a.y - 0.15, a.z, 0.085 + 0.05 * edge, b.x, b.y - 0.15, b.z, 1, s.vx, s.vz, -s.vy, P]);
       }
+      // Just come down hard: the whole of him goes into it.
+      if (s.plop > 0) out.push([s.x, m.position.y + 0.12, -s.y, 0.3 + 0.35 * s.plopK, s.x + 0.01, m.position.y + 0.12, -s.y, 2, s.vx * 0.7, s.vz * 0.7, -s.vy * 0.7, 6 + 16 * s.plopK]);
       a.set(0, 0.35, 0).applyQuaternion(m.quaternion).add(m.position); b.set(0, 1.35, 0.1).applyQuaternion(m.quaternion).add(m.position);
       out.push([a.x, a.y, a.z, 0.27, b.x, b.y, b.z, 3, s.vx, s.vz, -s.vy, 0]);
       return out;

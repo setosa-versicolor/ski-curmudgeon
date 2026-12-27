@@ -95,7 +95,7 @@ function cliffs(L, lite) {
   const R = L.run, b = ravineBox(L), st = lite ? 2 : 1, nw = Math.round((2 * b.side) / st), ns = Math.round((b.to - b.from) / st), pos = [], rock = [], idx = [];
   for (let j = 0; j <= ns; j++) for (let i = 0; i <= nw; i++) {
     const [x, y] = R.at(b.from + j * st, -b.side + i * st), k = L.rockAt(x, y);
-    pos.push(x, L.terrainHeight(x, y) - 0.03 - 0.25 * k, -y); rock.push(k);   // (its rock sunk a little, or it would show in patches through the finer cover)
+    pos.push(x, L.terrainHeight(x, y) - 0.03 - 0.25 * k, -y); rock.push(k - L.iceAt(x, y));   // (its rock sunk a little, or it would show in patches through the finer cover)
   }
   for (let j = 0; j < ns; j++) for (let i = 0; i < nw; i++) { const q = j * (nw + 1) + i; idx.push(q, q + nw + 1, q + 1, q + 1, q + nw + 1, q + nw + 2); }
   const g = new THREE.BufferGeometry();
@@ -444,7 +444,7 @@ export function treePlan(L, rand, lite) {
   const [[vx, vy], [tx, ty]] = T.view, vl = Math.hypot(tx - vx, ty - vy), ux = (tx - vx) / vl, uy = (ty - vy) / vl;
   const list = [], near = [];
   const add = (x, y, sc, k, s, w) => {
-    const z = L.landHeight(x, y);
+    const z = L.ravine?.inside(x, y) ? L.terrainHeight(x, y) : L.landHeight(x, y);
     list.push([x, y, z, sc, k]);
     if (s > T.band[0] && s < T.band[1] && Math.abs(w) < R.bounds.side) {
       near.push([x, -y, z, sc]);   // (for the clumps of snow the wind shakes off them)
@@ -464,6 +464,18 @@ export function treePlan(L, rand, lite) {
       if ((!R.pipe && Math.abs(w) < R.edgeAt(s, Math.sign(w)) + 3.5 + KINDS[k].canopy * sc) || s < T.band[0] || s > T.band[1]) continue;
       if (list.some((t) => Math.abs(t[0] - x) < gap * 0.6 && Math.abs(t[1] - y) < gap * 0.6)) continue;
       add(x, y, sc, k, s, w);
+    }
+  }
+  // Glades: firs standing about on a ravine's floor, with room to turn between them, but no way straight through.
+  // (Not on rock or ice, nor in the way of a log, nor just over, or just under, a drop or a rock to jump off.)
+  if (T.glades) {
+    const V = L.ravine, own = rng(T.seed + ' glades');
+    for (const { from, to, gap } of T.glades) for (let s0 = from, row = 0; s0 < to; s0 += gap, row++) for (let w0 = -V.half(s0) + (row % 2) * gap / 2; w0 < V.half(s0); w0 += gap) {
+      const s = s0 + (own() - 0.5) * gap * 0.5, w = w0 + (own() - 0.5) * gap * 0.5, [x, y] = R.at(s, R.centre(s) + w), k = own() < 0.6 ? 0 : own() < 0.6 ? 1 : 2, sc = 0.55 + own() * 0.5;
+      if (own() < 0.12 || L.rockAt(x, y) > 0.1 || L.iceAt(x, y) > 0.1 || V.drops.some((d) => s > d.at - 16 && s < d.at + 34)) continue;
+      if ((V.ledges ?? []).some((l) => s > l.at - l.run - 5 && s < l.at + 24 && Math.abs(w - l.across) < l.half + 2.4) || V.rocks.some(([a, b, r]) => Math.hypot(s - a, w - b) < r + 2)) continue;
+      if (R.rails.some((r) => { const u = (x - r.x) * r.dx + (y - r.y) * r.dy; return u > -14 && u < r.len + 12 && Math.abs(-(x - r.x) * r.dy + (y - r.y) * r.dx) < 3; })) continue;
+      add(x, y, sc, k, s, R.centre(s) + w);
     }
   }
   const woods = T.woods ? T.woods.deep + 14 : 0;

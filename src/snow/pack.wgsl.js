@@ -33,7 +33,7 @@ fn alongIt(p: vec2f, a: vec2f, b: vec2f) -> f32 { let d = b - a; return clamp(do
 // what's coming up, with the snow as it lies there, from the course (snow/layers.js) or, off it, as deep as it is.
 export const RENEW = COMMON + /* wgsl */`
 struct Patch { o: vec4f, n: vec4f }
-struct Course { count: vec4f, grid: vec4f, patches: array<Patch, 24> }   // (patches of the snow map; the layers' grid: along, across, cell across, on or not)
+struct Course { count: vec4f, grid: vec4f, patches: array<Patch, 24> }   // (patches of the snow map, and is it a ravine; the layers' grid: along, across, cell across, on or not)
 @group(0) @binding(1) var<storage, read_write> mass: array<vec4f>;
 @group(0) @binding(2) var<storage, read_write> velA: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> base: array<vec4f>;
@@ -60,13 +60,14 @@ fn layerAt(s: f32, w: f32) -> vec4f {
   let k = id.y * u32(N) + id.x; if (tile[k] == key) { return; }
   let p = (vec2f(c) + 0.5) * CELL; let g = ground(vec2f(p.x, -p.y));
   let packed = C.grid.w * (1. - smoothstep(0.11, 0.3, g.y));
-  let lay = mix(vec4f(0.4, 0.3, 0.3, 0.) * g.y, layerAt(g.z, g.w), packed);
+  let iced = C.count.y * clamp(-g.z, 0., 1.);   // (in a ravine the map says where it's ice)
+  let lay = mix(mix(vec4f(0.4, 0.3, 0.3, 0.) * g.y, layerAt(g.z, g.w), packed), vec4f(0.006, 0.004, 0.02, max(0.14, g.y)), iced);
   let m = lay * RHO;
   tile[k] = key; mass[k] = m; velA[k] = vec4f(0., 0., 1., 0.); drop[k] = vec2u(0u);
   // (The surface as it's drawn; and how thick the snow is for that. On a packed course the loose snow lies on top of what's drawn.)
   let over = packed * (lay.x + lay.y);
-  base[k] = vec4f(g.x + g.y, thick(m) - over, packed, 0.);
-  textureStore(out, id.xy, vec4f(over, icy(m) * (1. - smoothstep(0.012, 0.05, over)) * packed, smoothstep(0.035, 0.13, over) * packed, 0.));
+  base[k] = vec4f(g.x + g.y, thick(m) - over, max(packed, iced), 0.);
+  textureStore(out, id.xy, vec4f(over, icy(m) * (1. - smoothstep(0.012, 0.05, over)) * max(packed, iced), smoothstep(0.035, 0.13, over) * packed, 0.));
 }`;
 
 // ---------- skis and falling grains meet the snow that's lying ----------

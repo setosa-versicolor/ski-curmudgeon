@@ -142,9 +142,9 @@ export async function convertMaterials(scene) {
 export async function gpuSnow(L, trail, scene, renderer, { lite, puffs }) {
   const S = await import('./gpusnow.js');
   const map = S.bakeSnowMap(L);
-  // On a course with its snow in layers, with WebGPU: the snow's own physics (snow/pack.js).
+  // On a course with its snow in layers, or in a ravine's deep snow, with WebGPU: the snow's own physics (snow/pack.js).
   let pack = null, tools = null;
-  if (L.layers && renderer.backend.isWebGPUBackend && !new URLSearchParams(location.search).has('nopack')) {
+  if ((L.layers || L.ravine) && renderer.backend.isWebGPUBackend && !new URLSearchParams(location.search).has('nopack')) {
     try {
       const K = await import('./snow/pack.js');
       pack = L.pack = await K.makePack(renderer, map, L, { lite }); tools = K.packTools();

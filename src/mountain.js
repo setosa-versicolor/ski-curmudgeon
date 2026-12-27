@@ -14,7 +14,8 @@
 //             humps across the straights that throw him (at: s, long and high in metres)
 //   start     where he sets off (s), and finish, where the slope runs out onto the flat
 //   bounds    how far he may go before he's brought back to the top
-//   powder    how deep the deep snow is, and where it fades in and out
+//   powder    how deep the deep snow is, and where it fades in and out; drag: how hard it is to plough through
+//             (/m, for each metre deeper than 0.4), if it is
 //   park      a wide lane packed hard for tricks (half: metres each side of the line); a course with
 //             one is scored
 //   pipe      a halfpipe in a park: floor and lip are distances from the centre; the walls rise
@@ -28,7 +29,7 @@
 //             long a ramp up to it (0: none), box: a wide flat one
 //   ravine    a gorge cut into the mountain, see carve() below. Down it, `across` is measured from
 //             the middle of its winding floor. (Not together with a track or a park.)
-//   trees     the forest: how many, how wide a way it leaves for the run (clear: metres each side
+//   trees     the forest: glades, trees standing on a ravine's floor ({ from, to, gap: about how far apart }); how many, how wide a way it leaves for the run (clear: metres each side
 //             of the line), the band of it (from s to s, side: metres out) whose trees he can ski
 //             into, and a view kept open through it (from one point to another); and woods, thicker
 //             ones along the track (gap: about how far apart, deep: how far out they go)
@@ -57,30 +58,46 @@ const noise = (x, y) => {
 //   path     its floor's middle, [s, w] points: it swings from one to the next
 //   depth    how deep the floor lies under the mountainside, [s, metres] points (0: open slope)
 //   half     how far the floor reaches each side of its middle, [s, metres] points
-//   drops    cliffs across the floor: { at, height, run: how long the ground flattens out before it }.
-//            The floor stands a little proud before each one and lies low after it
+//   drops    cliffs across the floor: { at, height, run: how long the ground flattens out before it, deep: how
+//            much more snow has drifted in below it }. The floor stands a little proud before each one and lies low
+//            after it. (height: a number; or [across, metres] points, higher in one place than another)
+//   ledges   rocks to jump off, a few metres wide: { at, across, half, height, run }: snow banked up behind each, and
+//            a face in front
+//   rolls    how high the snow lies in pillows, soft lumps some 11 m apart, [s, metres] points
+//   snow     how deep the snow on the floor is, [s, metres] points (0.4 all the way down, if it's not given)
+//   ice      where it's blown and frozen hard: { from, to }, in patches across the floor
 //   rocks    boulders on the floor: [s, across, radius]
 //   band     how much of the mountain is worked out finely: { from, to (s), side (metres) }
 //
 // The floor curls up at its edges into banks he can ride; above them it's cliff, in ledges, to the rim.
 // All of it is worked out once, on a grid CELL apart, and read back from there between the points: so
-// what he skis on is exactly what the snow map (gpusnow.js) draws. Returns { inside, height, snow, rock }.
+// what he skis on is exactly what the snow map (gpusnow.js) draws. Returns { inside, height, snow, rock, ice }.
 const CELL = 0.5, BANK = 3, BANK_UP = 0.2, CLIFF = 2.6;
-function carve(V, R, land) {
-  const depth = through(V.depth), half = through(V.half), B = V.band;
+function carve(V, R, land, logs) {
+  const depth = through(V.depth), half = through(V.half), B = V.band, rolls = through(V.rolls ?? [[0, 0]]), lies = through(V.snow ?? [[0, 0.4]]);
   const drops = V.drops.map((d) => {
     const w = R.centre(d.at), t = (R.centre(d.at + 0.5) - R.centre(d.at - 0.5)), n = Math.hypot(1, t);
-    return { ...d, u: (s, a) => ((s - d.at) + (a - w) * t) / n };   // (metres past its lip, which lies square across the way down)
+    return { ...d, high: typeof d.height === 'number' ? () => d.height : through(d.height), u: (s, a) => ((s - d.at) + (a - w) * t) / n };   // (metres past its lip, which lies square across the way down)
   });
   // How each drop shifts the floor: up to 40% of it by the lip, all of it down the face, and what's
   // left made good further on, well after he has landed on the slope below.
-  const step = (d, u) => (u < -d.run ? 0 : u <= 0 ? 0.4 * d.height * ((u + d.run) / d.run) ** 2 : u < 1 ? d.height * (0.4 - u) : -0.6 * d.height * (1 - smooth(30, 80, u)));
+  const step = (d, u, h) => (u < -d.run ? 0 : u <= 0 ? 0.4 * h * ((u + d.run) / d.run) ** 2 : u < 1 ? h * (0.4 - u) : -0.6 * h * (1 - smooth(30, 80, u)));
+  const ledges = (V.ledges ?? []).map((l) => ({ ...l, w: R.centre(l.at) + l.across }));
+  const ledge = (l, s, w) => { const u = s - l.at, a = Math.abs(w - l.w); return u < -l.run || u > 0.8 || a > l.half + 1.2 ? 0 : l.height * (u <= 0 ? ((u + l.run) / l.run) ** 2 : 1 - u / 0.8) * (1 - smooth(l.half, l.half + 1.2, a)); };
+  const pillow = (x, y) => noise(x / 5.6 + 11, y / 5.6) + 0.5 * noise(x / 3.1, y / 3.1 + 23) - 0.75;
+  // (No pillows along a log, nor on the way to it, or he'd be thrown over it.)
+  const calm = logs.map((r) => { const [x, y] = R.at(r.at, R.centre(r.at) + r.across), dir = R.headingAt(r.at) + ((r.turn ?? 0) * Math.PI) / 180; return { x, y, dx: Math.cos(dir), dy: Math.sin(dir), len: r.len }; });
+  const smoothBy = (x, y) => { let k = 1; for (const r of calm) { const u = (x - r.x) * r.dx + (y - r.y) * r.dy, a = Math.abs((y - r.y) * r.dx - (x - r.x) * r.dy); if (a < 6 && u > -24 && u < r.len + 14) k = Math.min(k, Math.max(smooth(2, 6, a), 1 - smooth(-24, -14, u) * (1 - smooth(r.len + 4, r.len + 14, u)))); } return k; };
+  // How icy it is, 0 to 1.
+  const frozen = (x, y, s, a) => { let k = 0; for (const z of V.ice ?? []) k = Math.max(k, smooth(z.from, z.from + 12, s) * (1 - smooth(z.to - 10, z.to, s))); return k && k * (1 - smooth(half(s) - 1, half(s) + 2, a)) * smooth(0.18, 0.42, 0.7 * noise(x / 4.5, y / 11) + 0.3 * noise(x / 1.6 + 9, y / 4)); };
   const shape = (x, y) => {
     const { s, w } = R.frame(x, y), D = depth(s), top = land(x, y);
     if (D <= 0.01) return top;
     const c = R.centre(s), tilt = Math.hypot(1, R.centre(s + 0.5) - R.centre(s - 0.5));
     let floor = land(...R.at(s, c)) - D;
-    for (const d of drops) floor += step(d, d.u(s, w));
+    for (const d of drops) { const u = d.u(s, w); if (u > -d.run && u < 80) floor += step(d, u, d.high(w - c)); }
+    for (const l of ledges) floor += ledge(l, s, w);
+    const soft = rolls(s); if (soft) floor += soft * pillow(x, y) * smoothBy(x, y);
     // Out from the edge of the floor (which wanders): the bank, then the cliff.
     const t = Math.abs(w - c) / tilt - half(s) - 2.4 * noise(x / 9, y / 9);
     let up = 0;
@@ -92,7 +109,7 @@ function carve(V, R, land) {
   const ends = [B.from, B.to].flatMap((s) => [-B.side, B.side].map((w) => R.at(s, w)));
   const lo = (k) => Math.floor(Math.min(...ends.map((p) => p[k]))), hi = (k) => Math.ceil(Math.max(...ends.map((p) => p[k])));
   const x0 = lo(0), y0 = lo(1), nx = (hi(0) - x0) / CELL + 1, ny = (hi(1) - y0) / CELL + 1;
-  const H = new Float32Array(nx * ny), D = new Float32Array(nx * ny), K = new Float32Array(nx * ny);
+  const H = new Float32Array(nx * ny), D = new Float32Array(nx * ny), K = new Float32Array(nx * ny), I = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) H[j * nx + i] = shape(x0 + i * CELL, y0 + j * CELL);
   // Snow lies where it isn't too steep to (deep below each drop, where it has drifted; thin at its
   // lip); the rest is bare rock.
@@ -101,17 +118,19 @@ function carve(V, R, land) {
     const at = (a, b) => H[Math.min(ny - 1, Math.max(0, j + b)) * nx + Math.min(nx - 1, Math.max(0, i + a))];
     const steep = Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1)) / (2 * CELL);
     K[k] = depth(s) > 0.01 ? smooth(1.25, 1.7, steep + (noise(x / 1.7, y / 1.7) - 0.5) * 0.3) : 0;
-    let deep = 0.4;
     const a = Math.abs(w - R.centre(s));
-    for (const d of drops) { const u = d.u(s, w); if (a < half(s) + 4) deep += 0.55 * smooth(2, 7, u) * (1 - smooth(34, 48, u)); }
-    D[k] = deep * (1 - K[k]);
+    let deep = 0.4 + (lies(s) - 0.4) * (1 - smooth(half(s) + 1, half(s) + 5, a));
+    for (const d of drops) { const u = d.u(s, w); if (a < half(s) + 4) deep += (d.deep ?? 0.55) * smooth(2, 7, u) * (1 - smooth(34, 48, u)); }
+    for (const l of ledges) { const u = s - l.at; if (Math.abs(w - l.w) < l.half + 2) deep += 0.4 * smooth(1, 4, u) * (1 - smooth(14, 22, u)) - (deep - 0.35) * smooth(-4, -1, u) * (1 - smooth(0, 1, u)); }
+    I[k] = depth(s) > 0.01 ? frozen(x, y, s, a) * (1 - K[k]) : 0;
+    D[k] = (deep + (0.14 - deep) * I[k]) * (1 - K[k]);
   }
   const read = (A) => (x, y) => {
     const u = (x - x0) / CELL, v = (y - y0) / CELL, i = Math.min(nx - 2, Math.floor(u)), j = Math.min(ny - 2, Math.floor(v)), a = u - i, b = v - j, q = j * nx + i;
     return (A[q] * (1 - a) + A[q + 1] * a) * (1 - b) + (A[q + nx] * (1 - a) + A[q + nx + 1] * a) * b;
   };
   const x1 = x0 + (nx - 1) * CELL, y1 = y0 + (ny - 1) * CELL;
-  return { x0, y0, s: CELL, nx, ny, half, depth, inside: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1, height: read(H), snow: read(D), rock: read(K) };
+  return { x0, y0, s: CELL, nx, ny, half, depth, inside: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1, height: read(H), snow: read(D), rock: read(K), ice: read(I) };
 }
 
 export function buildMountain(course) {
@@ -183,12 +202,13 @@ export function buildMountain(course) {
 
   // ---------- what everything else asks of it ----------
   L.landHeight = land;                                           // (without the jumps, or the ravine)
-  const cut = L.ravine = V ? { ...V, ...carve(V, R, land) } : null;
+  const cut = L.ravine = V ? { ...V, ...carve(V, R, land, L.course.rails ?? []) } : null;
   L.packedAt = packed ? (x, y) => { const { s, w } = R.frame(x, y); return packed(s, w); } : () => 0;
   // How far he's in a banked track (0 to 1): there the wall itself turns him (skis.js).
   L.bermAt = track ? (x, y) => { const { s, w } = R.frame(x, y); return track.packed(s, w); } : () => 0;
   L.terrainHeight = (x, y) => (cut?.inside(x, y) ? cut.height(x, y) : land(x, y)) + R.bump(x, y);
   L.rockAt = (x, y) => (cut?.inside(x, y) ? cut.rock(x, y) : 0);   // (bare rock underfoot: 0 to 1)
+  L.iceAt = (x, y) => (cut?.inside(x, y) ? cut.ice(x, y) : 0);      // (a ravine's: hard blue ice)
   L.groundSurface = L.topSurface = L.terrainHeight;
   L.surfaces = (x, y) => [L.terrainHeight(x, y)];
   // What stands in the way, by 8 m squares: each { x, y, z, r: how near is a hit, h: how tall,
@@ -212,12 +232,13 @@ export function buildMountain(course) {
     if (!packed) return d;
     const { s, w } = R.frame(x, y); return d + (PACKED - d) * packed(s, w);   // (jumps and all)
   };
-  // What kind of snow it is, on a packed course (snow/layers.js): { ice, loose }, each 0 to 1.
+  // What kind of snow it is, on a packed course (snow/layers.js) or in a ravine: { ice, loose }, each 0 to 1.
   const PLAIN = { ice: 0, loose: 0 };
   L.layers = packed ? snowLayers(L) : null;
   // (On the graphics card, it's as he's really left it, once that comes back: snow/pack.js.)
   L.pack = null;
-  L.snowAt = L.layers ? (x, y) => L.pack?.at(x, y) ?? L.layers.at(x, y) : () => PLAIN;
+  const still = { ice: 0, loose: 0 };
+  L.snowAt = L.layers ? (x, y) => L.pack?.at(x, y) ?? L.layers.at(x, y) : cut ? (x, y) => { const p = L.pack?.at(x, y); if (p) return p; still.ice = cut.ice(x, y); return still; } : () => PLAIN;
   // The rails, but for a park's: each a straight line from (x, y, z) at its upper end, along (dx, dy), falling `slope` a
   // metre over its `len`. z is its top, where the skis go.
   if (!park) R.rails = (course.rails ?? []).map((r) => {
