@@ -11,8 +11,8 @@ import { Story, medalFor, nextMedal, grumble, MEDALS, SKI, AIR, RAIL, FALL } fro
 
 const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top, or put his skis back on
 // Over the line: how slow time goes for a moment, and for how long (s, by the clock on the wall). Then he glides to a stop, and
-// the results come up. That's STAY after the line, whatever he's doing; in a race FUN, so there's time to ski on into the Hoos.
-const SLOW = 0.32, SLOWED = 0.55, EASED = 1.3, STAY = 4.5, FUN = 9;
+// the results come up. That's STAY after the line, whatever he's doing; in a race FUN: time to ski on into some Hoos.
+const SLOW = 0.32, SLOWED = 0.55, EASED = 1.3, STAY = 4.5, FUN = 5;
 const RECORDS = 'skicurmudgeon.records';
 // How a crash is told: shouted as it happens, and afterwards.
 const CRASHES = {
