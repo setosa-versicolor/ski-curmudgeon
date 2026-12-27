@@ -28,6 +28,10 @@ every skier for himself down an open face, any line you like. The avalanche neve
 hem him in: a fall costs most of his lead, a slow one the race. Hoos you knock down may not get up in time. At the
 bottom, jump the crevasse (from 60 km/h or so): the avalanche can't.
 
+**Last Light:** pitch dark, but for the lamp on his head and a line of torches. The lamp burns down, and its light draws in; ski
+close by a torch to light it afresh. Read the ice by its glint, and listen: the wind howls over a drop. Where the torches come to
+an end, jump. (It's always night there, so there's no button for it.)
+
 ## Running it
 
     npm run serve        # then open http://localhost:8000
@@ -56,6 +60,7 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/avalanche.js`, `src/avalanchelook.js` | The avalanche in a race: where its front is and how fast it comes, and the lumps of snow it drives along; and the cloud and mist it's drawn as. |
 | `src/snow/clumps.js` | Lumps of snow as real things: they fall, roll, spin, knock into each other, grow and break up. The avalanche's lumps and the billows of its cloud, and the blocks on The Groaner. Each of those only nudges them to keep up. |
 | `src/snow/balls.js`, `src/snow/ballslook.js` | Deep snow clumping: lumps come off his skis, off a hard landing, and off steep banks as he goes by, roll down as real things, pick up snow as they go, leave a groove, and burst on whatever they hit hard. |
+| `src/lamp.js`, `src/lamplook.js` | Last Light: his lamp, the torches and the northern lights; and how they look. |
 | `src/wild.js` | The back country (The Groaner): snow that breaks off and comes down, and what it does to Chuck: rides under him, sweeps him away, flattens him. |
 | `src/snow/lips.js`, `src/snow/slide.js`, `src/snow/lipslook.js`, `src/snow/cloud.js` | Its physics: lips and bridges of snow, each slab breaking when it bears more than it can, the crack running on along the row; then the slide, an avalanche model (friction and drag after Voellmy) worked out in 1 m squares over the whole ravine, on the processor. It digs up snow, finds its own way down and comes to rest in heaps. Near Chuck it drives the graphics card's snow (`pack.js`). And how all that's drawn. |
 | `src/cave.js` | The ice tunnel, its icicles, and the towers of ice on the glacier. |
@@ -91,6 +96,8 @@ one with a `race` (`field`: how many) has Hoos to beat. For an open face with an
 `pace`, and how much of a lead it allows him by how far down he is: `gap`). For a ridge with a drop either side, spines, a glacier,
 a tunnel, and snow that breaks off, see `courses/the-groaner.json`: `lips` hang from a ridge's `edge` or a wall's `rim`, `bridges` cross the
 `gaps`; `near` is how close to breaking each is (0.84: a hard landing nearby, or him on it for a second or two).
+For a run in the dark, see `courses/last-light.json`: `night` has the `torches` (how far down, how far left of the middle; no trees grow on the
+line between them) and where the northern `lights` come out, just over the edge of a drop.
 
 Settings on the address: `?course=the-bobbin`, `?play` skips the how-to card, `?mode=night`, `?wind=0..1`, `?snow=0..1`,
 `?lite` / `?full` for the phone or the desktop version, `?dpr=1` to fix the sharpness, `?timing` for

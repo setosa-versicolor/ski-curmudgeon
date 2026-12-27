@@ -1,0 +1,71 @@
+// Last Light: a run skied in the dark, by the lamp on his head. A line of torches marks the way. The lamp burns down,
+// and its light draws in, till he skis close by a torch: that lights it afresh. A drop he hears before he can see it.
+// Where the torches come to an end he jumps, and the northern lights come out. (How it all looks: lamplook.js.)
+//
+// A course has it with `night`:
+//   torches  [s, metres left of the middle of the way down, big: how much bigger than the others, if it is]
+//   lights   how far down the northern lights come out (s): just over the edge of a drop, so he's in the air; time slows a little for it
+//   banner   where the lamp starts to burn down (s)
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
+export const REACH = 5.5, BURN = 1 / 7.5, KNOCK = 0.55;   // (how near lights the lamp, m; how much of it burns away each second; how near knocks a torch over)
+const HEAR = 85, SLOW = 0.45, SLOWED = 1.5;            // (from how far off he hears a drop, m; how slow time goes at the leap, and for how long)
+
+// How far (s, a: across) lies from the line the torches make: nothing grows there (scenery.js).
+export function offTheLine(torches, s, a) {
+  let best = Infinity;
+  for (let i = 1; i < torches.length; i++) {
+    const [s0, a0] = torches[i - 1], [s1, a1] = torches[i], u = clamp(((s - s0) * (s1 - s0) + (a - a0) * (a1 - a0)) / ((s1 - s0) ** 2 + (a1 - a0) ** 2 || 1), 0, 1);
+    best = Math.min(best, Math.hypot(s - s0 - u * (s1 - s0), a - a0 - u * (a1 - a0)));
+  }
+  return best;
+}
+
+export class Lamp {
+  // ctx: SkiRun's.
+  constructor(ctx) {
+    this.ctx = ctx; const { L } = ctx, R = L.run, N = this.N = L.course.night;
+    this.torches = N.torches.map(([s, a, big = 1]) => { const [x, y] = R.at(s, R.centre(s) + a); return { s, a, big, x, y, z: L.terrainHeight(x, y) + L.snowDepthAt(x, y), lit: false, flare: 0, lean: 0, leanV: 0, way: 0 }; });
+    const V = L.ravine; this.drops = V.drops.map((d) => ({ at: d.at, high: typeof d.height === 'number' ? d.height : Math.max(...d.height.map((h) => h[1])) }));
+    this.reset();
+  }
+  reset() {
+    this.level = 1; this.count = 0; this.lights = false; this.aurora = 0; this.slowT = 0; this.leapt = false; this.hear = 0; this.told = {};
+    for (const t of this.torches) { t.lit = false; t.flare = 0; t.lean = 0; t.leanV = 0; }
+  }
+  // How much slower than usual time goes (1: not).
+  get pace() { return this.slowT > 0 ? 1 - (1 - SLOW) * Math.min(1, this.slowT / 0.4, (SLOWED - this.slowT) / 0.12 + 0.1) : 1; }
+  // How well he can see by it (0 to 1): most of it till it's nearly out, then a flicker.
+  get bright() { const k = this.level; return 0.16 + 0.84 * smooth(0, 0.65, k); }
+
+  say(key, what) { if (!this.told[key]) { this.told[key] = true; this.ctx.toast(what); } }
+
+  // p: where he is, and how fast { x, y, z, v, vx, vy, air }; s: how far down; real: seconds as the clock on the wall has them.
+  update(dt, p, s, real = dt) {
+    const { sound } = this.ctx;
+    if (s > (this.N.banner ?? 0) && !this.lights) this.level = Math.max(0, this.level - BURN * dt);
+    for (const t of this.torches) {
+      t.flare = Math.max(0, t.flare - dt * 1.1);
+      if (t.lean || t.leanV) { t.leanV += (-60 * t.lean - 3.2 * t.leanV) * dt; t.lean += t.leanV * dt; if (Math.abs(t.lean) + Math.abs(t.leanV) < 0.01) t.lean = t.leanV = 0; }
+      if (Math.abs(t.s - s) > 14) continue;
+      const d = Math.hypot(t.x - p.x, t.y - p.y), up = p.z - t.z;
+      if (d < REACH && up < 6 && up > -4) {
+        if (!t.lit) { t.lit = true; t.flare = 1; this.count++; sound?.flare(this.lights ? 0.5 : 1); this.onFlare?.(t); }
+        if (!this.lights) this.level = Math.min(1, this.level + dt * 5);
+      }
+      // (Skied into, it bends over and springs back.)
+      if (d < KNOCK && up < 2 && !t.lean && p.v > 2) { t.way = Math.atan2(p.vy, p.vx); t.leanV = Math.min(11, 3 + p.v * 0.4); sound?.bump(0.3); }
+    }
+    if (this.level < 0.3 && !this.lights) this.say('low', 'Your lamp’s going out! Find a torch!');
+    // The wind over the next drop: louder the nearer, and the higher it is.
+    let hear = 0; for (const d of this.drops) { const to = d.at - s; if (to > -1 && to < HEAR && !(p.air && to < 3)) hear = Math.max(hear, (1 - to / HEAR) ** 1.6 * clamp(d.high / 9, 0.35, 1)); }
+    this.hear = this.lights ? hear * 0.3 : hear; if (this.hear > 0.12) this.say('hear', 'Hear that howl? There’s a drop ahead.');
+    // And there they are.
+    if (!this.lights && s > this.N.lights) {
+      this.lights = true; this.level = 1; sound?.aurora(); this.ctx.toast('The northern lights!');
+    }
+    if (this.lights && !this.leapt && p.air && s < this.N.lights + 25) { this.leapt = true; this.slowT = SLOWED; }
+    if (this.slowT > 0) this.slowT = p.air ? Math.max(0, this.slowT - real) : Math.min(this.slowT, Math.max(0, this.slowT - real * 4));
+    this.ctx.player.lookUp = this.lights ? (this.slowT > 0 || (p.air && s < this.N.lights + 60) ? 1 : 0.4) : 0;   // (the camera takes in the sky)
+    if (this.lights) this.aurora = Math.min(1, this.aurora + real / 2.6);
+  }
+}

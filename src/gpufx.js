@@ -5,8 +5,11 @@ import * as THREE from 'three/webgpu';
 import {
   reference, instancedBufferAttribute, vec3, vec4, float, uv, sin, cos, pow, mod, fract, step, smoothstep, abs, max, min, length, mix, positionView, cameraViewMatrix, varying,
 } from 'three/tsl';
+import { SNOW_LIGHT } from './snow/look.js';
 
 const R = (U, name, type = 'float') => reference('value', type, U[name]);
+// A flake's colour, in whatever light there is where it is (where: world), if this course says.
+export const lit = (colour, where) => (SNOW_LIGHT.at ? colour.mul(varying(SNOW_LIGHT.at(where))) : colour);
 const instAttr = (a) => { const ia = new THREE.InstancedBufferAttribute(a.array, a.itemSize); ia.setUsage(THREE.DynamicDrawUsage); return ia; };
 
 function sprite(mat, count) {
@@ -58,7 +61,7 @@ function flakes(pts) {
   const d = length(uv().sub(0.5));
   const a = mix(smoothstep(0.5, 0.12, d), smoothstep(0.5, 0, d).mul(smoothstep(0.5, 0.3, d).mul(0.4).add(0.6)), vS)
     .mul(vA).mul(smoothstep(0.25, 1.2, varying(depth)));
-  mat.colorNode = R(U, 'uColor', 'color');
+  mat.colorNode = lit(R(U, 'uColor', 'color'), wp);
   mat.opacityNode = a;
   return sprite(mat, pts.geometry.attributes.aSeed.count);
 }
@@ -73,7 +76,7 @@ function puffs(pts) {
   mat.scaleNode = size;
   const depth = positionView.z.negate();
   const d = length(uv().sub(0.5));
-  mat.colorNode = R(U, 'uColor', 'color');
+  mat.colorNode = lit(R(U, 'uColor', 'color'), pos);
   // Big puffs of thin powder are soft all through, not discs, and any
   // puff fades away as it comes close enough to fill the view. (See particles.js.)
   const round = smoothstep(0.5, 0.1, d), veil = smoothstep(0.25, 0.5, size).mul(smoothstep(0.8, 0.5, alpha));
@@ -118,7 +121,7 @@ export function breathFx(scene) {
   mat.positionNode = instancedBufferAttribute(P);
   mat.scaleNode = a.y.mul(a.x.mul(2.2).add(0.4));
   const d = length(uv().sub(0.5)).mul(2);
-  mat.colorNode = vec3(0.93, 0.96, 1.0);
+  mat.colorNode = lit(vec3(0.93, 0.96, 1.0), instancedBufferAttribute(P));
   mat.opacityNode = float(1).sub(smoothstep(0.2, 1.0, d)).mul(smoothstep(0, 0.12, a.x)).mul(float(1).sub(smoothstep(0.35, 1.0, a.x))).mul(0.5);
   const sp = sprite(mat, N); sp.renderOrder = 3;
   scene.add(sp);

@@ -62,8 +62,16 @@ const ART = {
   'the-big-whoomph': () => { const puff = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`, under = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#f3b9a4"/>`, P = [[14, 146, 30], [44, 118, 30], [84, 100, 30], [122, 106, 28], [158, 122, 30], [190, 146, 28], [60, 148, 32], [108, 140, 34], [150, 158, 26], [26, 176, 24], [84, 176, 24], [126, 180, 20]];
     return shape('M0-30H200V250H0Z', '#cf2f33') + peak(150, 74, 80, 70, 190, '#8e1c2f', '#a92734', '#ffd9c4', '#d9796a') + shape('M0 250V178Q60 160 200 214V250Z', '#ffeadb') + P.map(([x, y, r]) => under(x - 3, y + 6, r)).join('') + P.map(([x, y, r]) => puff(x, y, r)).join('') + [[44, 126, 24, 28], [104, 118, 26, 26], [158, 132, 22, 24], [72, 158, 22, 22], [122, 162, 20, 20]].map(([x, y, r]) => `<path d="M${x - r} ${y}A${r} ${r} 0 0 0 ${x + r} ${y}A${r * 1.25} ${r * 1.25} 0 0 1 ${x - r} ${y}Z" fill="#f8d0bf" transform="rotate(38 ${x} ${y})"/>`).join('')
     + shape('M0 250V196Q50 190 90 200Q150 214 200 244V250Z', '#fff7ef') + [[70, 214, 7], [112, 206, 5], [40, 220, 5], [96, 226, 4]].map(([x, y, r]) => under(x, y + 2, r) + puff(x, y, r)).join('') + line('M96 222L122 229M90 232L118 239', '#f3b9a4', 2.5) + him(148, 238, 48, 18); },
+  // Off the end of the torches, into the dark; and the sky comes alive.
+  'last-light': () => { const veil = (x, y, w, h, c, o) => shape(`M${x} ${y}Q${x + w * 0.25} ${y - 9} ${x + w * 0.5} ${y}T${x + w} ${y - 4}L${x + w * 1.06} ${y - h * 0.8}Q${x + w * 0.75} ${y - h * 1.05} ${x + w * 0.52} ${y - h * 0.86}T${x + w * 0.04} ${y - h}Z`, c, `opacity="${o}"`);
+    const torch = (x, y, k) => line(`M${x} ${y}V${y - 15 * k}`, '#3a2018', 2.2 * k) + `<circle cx="${x}" cy="${y - 20 * k}" r="${11 * k}" fill="#ff9a2e" opacity=".28"/>` + shape(`M${x - 4 * k} ${y - 16 * k}Q${x - 6 * k} ${y - 22 * k} ${x} ${y - 30 * k}Q${x + 6 * k} ${y - 22 * k} ${x + 4 * k} ${y - 16 * k}Z`, '#ff8a1f') + shape(`M${x - 2 * k} ${y - 16 * k}Q${x - 3 * k} ${y - 20 * k} ${x} ${y - 24 * k}Q${x + 3 * k} ${y - 20 * k} ${x + 2 * k} ${y - 16 * k}Z`, '#ffe08a');
+    return shape('M0-30H200V250H0Z', '#0b1033') + veil(-8, 128, 150, 62, '#6a35c9', 0.75) + veil(-4, 130, 140, 34, '#23c48e', 0.9) + veil(70, 108, 150, 52, '#8a44dd', 0.6) + veil(78, 110, 140, 27, '#4be3a4', 0.85) + stars([[22, 82, 1.1], [60, 72, 0.9], [118, 74, 1.2], [182, 70, 1], [150, 84, 0.8]])
+    + peak(46, 118, 60, 56, 200, '#152a55', '#1d3b6b', '#7fd9c0', '#3c7f96') + peak(150, 108, 66, 66, 200, '#152a55', '#1d3b6b', '#7fd9c0', '#3c7f96')
+    + shape('M60 250Q110 196 200 190V250Z', '#9be3d0') + shape('M60 250Q110 196 200 190V200Q130 206 96 250Z', '#d8fff0') + torch(160, 208, 0.45) + torch(140, 220, 0.6) + torch(170, 238, 0.8)
+    + shape('M0 172Q34 166 62 178L70 186L62 192L66 206L56 214L60 250H0Z', '#10183c') + shape('M0 172Q34 166 62 178L70 186Q36 180 0 188Z', '#ffc27a') + torch(16, 172, 0.95) + torch(50, 175, 0.95)
+    + shape('M104 176L196 140V216Z', '#fff1bd', 'opacity=".34"') + him(94, 200, 46, 10) + '<circle cx="103" cy="163" r="4.2" fill="#fff6cf"/>'; },
 };
 // The picture for a course (one it doesn't know gets Curmudgeon Run's).
 export const poster = (id) => `<svg viewBox="0 -30 200 280" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${(ART[id] ?? ART['curmudgeon-run'])()}</svg>`;
 // Those with a sky so dark that the name on it has to be white.
-export const dark = new Set(['the-groaner', 'neon-gully', 'the-big-whoomph']);
+export const dark = new Set(['the-groaner', 'neon-gully', 'the-big-whoomph', 'last-light']);

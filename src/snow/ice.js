@@ -84,11 +84,15 @@ export function iceLook(tex, { p, dx, dz, n, patchy }) {
     rough: mix(float(0.17), float(0.5), smoothstep(8, 70, far)).add(frost.mul(0.4)),
   };
 }
+// Anything else that shines on it, on a course that has it (lamplook.js, before anything's made): given which way it faces (N), its little
+// edges (facet), the way to the eye, what it mirrors (R) and how frosted it is, the light to add.
+export const ICE_LIGHT = { add: null };
 // What it mirrors, seen here with its surface facing N (world): as light, to add: the sky, and
 // (where no shadow falls) the sun. frost: how dull it is; facet: which
 // way its sharpest little edges face there, that flash as they turn the sun his way.
 const uSky = reference('value', 'color', SNOW_UNIFORMS.uSky), uSunCol = reference('value', 'color', SNOW_UNIFORMS.uSunCol), uSunDir = reference('value', 'vec3', SNOW_UNIFORMS.uSunDir);
-export function iceShine(N, frost, facet = null) {
+// (smooth: which way it faces without its grain.)
+export function iceShine(N, frost, facet = null, smooth = N) {
   const eye = normalize(cameraPosition.sub(positionWorld)), R = reflect(eye.negate(), N);
   const haze = mix(uSky, vec3(length(uSky).mul(0.62)), 0.6).mul(1.25), sky = mix(haze, uSky.mul(0.55), smoothstep(0.05, 0.6, R.y)), all = mix(sky, haze.mul(0.42), smoothstep(-0.05, -0.5, R.y));
   const glare = max(dot(R, uSunDir), 0), sun = uSunCol.mul(pow(glare, 12).mul(0.35).add(pow(glare, 90).mul(1.6)));
@@ -96,5 +100,6 @@ export function iceShine(N, frost, facet = null) {
   const dull = float(1).sub(frost.mul(0.75));
   let flash = sun.mul(much);
   if (facet) flash = flash.add(uSunCol.mul(pow(max(dot(facet, normalize(eye.add(uSunDir))), 0), 90).mul(1.8)));
+  const more = ICE_LIGHT.add?.({ N, facet: facet ?? N, eye, R: reflect(eye.negate(), normalize(mix(N, smooth, 0.8))), frost }); if (more) return { sky: all.mul(much).add(more.mul(much.mul(1.2).add(0.12))).mul(dull), sun: flash.mul(dull).mul(smoothstep(0, 0.2, dot(N, uSunDir))) };
   return { sky: all.mul(much).mul(dull), sun: flash.mul(dull).mul(smoothstep(0, 0.2, dot(N, uSunDir))) };
 }

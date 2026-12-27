@@ -514,7 +514,9 @@ export class Player {
     cs.focus = (cs.focus ?? 0) + ((this.ride && this.grabFocus ? 1 : 0) - (cs.focus ?? 0)) * (1 - Math.exp(-8 * dt));
     const lookH = 2.2 - 0.64 * cs.focus - 0.3 * cs.rest, baseDist = this.dist, basePitch = this.pitch;
     this.dist = baseDist * (1 + 0.15 * cs.rest - 0.38 * cs.ski);
-    this.pitch = basePitch - 0.08 * cs.rest - 0.1 * cs.ski + cs.tilt;
+    // (lookUp: something to see in the sky.)
+    cs.up = this.snapCamera ? this.lookUp ?? 0 : (cs.up ?? 0) + ((this.lookUp ?? 0) - (cs.up ?? 0)) * Math.min(1, dt * 2.2);
+    this.pitch = basePitch - 0.08 * cs.rest - 0.1 * cs.ski + cs.tilt - 0.3 * cs.up;
     // The faster he skis, the wider the view (and the nearer the camera, to match); on a wall, it leans
     // with him; down a steep place it looks down the hill, not out over it.
     const skiing = cs.ski * (this.ride ? 1 : 0), fast = Math.max(0, Math.min(1, (hs - 9) / 23));
@@ -528,7 +530,7 @@ export class Player {
     // (Down among snow that's come down with him: from higher up, or what's heaped round him hides him.)
     cs.heaped = (cs.heaped ?? 0) + ((this.tumble && this.L.lyingAt ? 1 : 0) - (cs.heaped ?? 0)) * Math.min(1, dt * 2.5); this.pitch += 0.55 * cs.heaped; this.dist *= 1 - 0.12 * cs.heaped;
     if (back) { this.pitch += (-0.42 - this.pitch) * back; this.dist *= 1 + 0.3 * back; }
-    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep + 3 * back - 1.3 * cs.heaped);
+    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep + 3 * back - 1.3 * cs.heaped + 1.5 * cs.up);
     // Pull the camera in front of any ground between it and Chuck, or swing it up over that first,
     // so it doesn't end up in his fur.
     const tx0 = this.pos.x + cs.lx * 0.5, ty0 = this.pos.y + cs.ly * 0.5, tz0 = this.pos.z + lookH;

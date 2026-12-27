@@ -35,7 +35,7 @@ export class Sound {
       // On skis: the air rushing past, and the edges on the snow.
       const loop = (type, f, Q, rate) => { const n = c.createBufferSource(), F = c.createBiquadFilter(), G = c.createGain(); n.buffer = buf; n.loop = true; n.playbackRate.value = rate; F.type = type; F.frequency.value = f; F.Q.value = Q; G.gain.value = 0; n.connect(F).connect(G).connect(this.master); n.start(0, Math.random()); return { F, G }; };
       this.rush = loop('bandpass', 400, 0.5, 0.9); this.edge = loop('bandpass', 1500, 0.8, 1);
-      this.rumble = loop('lowpass', 130, 0.8, 0.5); this.hiss = loop('bandpass', 900, 0.4, 0.8);
+      this.rumble = loop('lowpass', 130, 0.8, 0.5); this.hiss = loop('bandpass', 900, 0.4, 0.8); this.howl = loop('bandpass', 260, 9, 0.8);
     }
     if (this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {});
   }
@@ -118,6 +118,18 @@ export class Sound {
     if (!this.ctx || this.ctx.state !== 'running' || !this.rumble) return;
     const now = this.ctx.currentTime, k = A?.on ? Math.max(0, 1 - Math.max(0, A.near) / 95) * Math.max(0, 1 - A.poured / 7) * Math.min(1, A.t * 1.5) : 0;
     this.rumble.G.gain.setTargetAtTime(0.18 * Math.min(1, k * 4) + 0.75 * k * k, now, 0.15); this.rumble.F.frequency.setTargetAtTime(90 + 170 * k, now, 0.2); this.hiss.G.gain.setTargetAtTime(0.16 * k * k * k, now, 0.15);
+  }
+  // Wind howling over the edge of a drop he can't see yet (k: how near).
+  over(k) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.howl) return;
+    const now = this.ctx.currentTime, t = now * 1.7; this.howl.G.gain.setTargetAtTime(k > 0.02 ? 0.25 + 1.6 * k : 0, now, 0.12); this.howl.F.frequency.setTargetAtTime(210 + 190 * k + 45 * Math.sin(t) + 25 * Math.sin(t * 2.7), now, 0.12);
+  }
+  // A torch flaring up as he goes by; and the northern lights coming out, a great soft chord opening up.
+  flare(k) { if (this.ready) { this.burst({ dur: 0.45, f: 300, to: 1500, q: 0.6, gain: 0.24 * k, attack: 0.05 }); this.burst({ t: 0.08, dur: 0.6, f: 2400, to: 700, q: 0.5, gain: 0.06 * k, attack: 0.03 }); this.tone({ f: 392, to: 523, dur: 0.22, type: 'triangle', gain: 0.05 * k, attack: 0.02 }); } }
+  aurora() {
+    if (!this.ready) return;
+    [[0, 130.8], [0.15, 196], [0.35, 261.6], [0.6, 329.6], [0.9, 392], [1.25, 587.3], [1.6, 784]].forEach(([t, f], i) => { for (const d of [0.997, 1.004]) this.tone({ t, f: f * d, dur: 6.5 - t, type: i < 3 ? 'triangle' : 'sine', gain: 0.055, attack: 1.1 }); });
+    for (let i = 0; i < 9; i++) this.bell(1 + i * 0.27 + Math.random() * 0.1, [1046.5, 1174.7, 1318.5, 1568, 2093][Math.floor(Math.random() * 5)], 0.022, 1.6);
   }
   // Skiers knocking into each other, how hard (0 to 1); somebody thrown down in the snow; somebody landed on.
   bump(k) { if (!this.ready || this.ctx.currentTime < (this.bumpAt ?? 0)) return; this.bumpAt = this.ctx.currentTime + 0.09; this.tone({ f: 150 + 40 * Math.random(), to: 60, dur: 0.12 + 0.1 * k, gain: 0.12 + 0.4 * k, attack: 0.002 }); this.burst({ dur: 0.1, f: 900, to: 400, q: 0.7, gain: 0.05 + 0.16 * k, attack: 0.002 }); }

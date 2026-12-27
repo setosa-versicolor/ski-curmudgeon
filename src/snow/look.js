@@ -7,6 +7,10 @@ export const SNOW_UNIFORMS = {
   uSky: { value: new THREE.Color('#bcdcf5') }, uSunCol: { value: new THREE.Color('#fff1dc') }, uSunDir: { value: new THREE.Vector3(0.45, 0.8, 0.35).normalize() },   // (what ice mirrors: ice.js)
 };
 
+// What lights snow in the air (flakes, spray), which nothing else does: a function from where it is (world) to how much
+// light there is, on a course that says (lamplook.js, before any of it is made); or null: they show by themselves.
+export const SNOW_LIGHT = { at: null };
+
 // Give an ordinary MeshStandardMaterial the snow look (gpu.js swaps it for the node version).
 export function applySnowLook(mat = new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 0.95 })) {
   mat.userData.snowLook = true;

@@ -15,6 +15,7 @@
 //
 // After Cordonnier et al. 2018 for the layers (see layers.js), and for the grains and how snow packs down, Goswami,
 // Nordin and Nylen, "Iterative discrete element solver for efficient snow simulation" (EGPGV 2022).
+import { lit as inLight } from '../gpufx.js';
 import * as THREE from 'three/webgpu';
 import { instancedArray, instanceIndex, atan, sin, vec2, vec3, vec4, float, uv, length, smoothstep, hash, positionView, reference, Fn } from 'three/tsl';
 import * as S from './pack.wgsl.js';
@@ -184,7 +185,7 @@ export function grainSprites(pack, uniforms) {
   mat.positionNode = p.xyz;
   mat.scaleNode = p.w.mul(seed.mul(0.8).add(1.7));
   const lit = smoothstep(0.1, 0.9, uv().y).mul(0.3).add(0.72).add(seed.mul(0.05));   // (lit from above)
-  mat.colorNode = reference('value', 'color', uniforms.uColor).mul(vec3(lit.mul(0.98), lit, lit.mul(1.02)));
+  mat.colorNode = inLight(reference('value', 'color', uniforms.uColor), p.xyz).mul(vec3(lit.mul(0.98), lit, lit.mul(1.02)));
   mat.opacityNode = smoothstep(0.42, 0.3, d).mul(0.95).mul(smoothstep(0.15, 0.7, positionView.z.negate()));
   const sp = new THREE.Sprite(mat); sp.count = pack.count; sp.frustumCulled = false;
   return sp;

@@ -46,5 +46,11 @@
     "name": "The Big Whoomph",
     "kind": "Avalanche race",
     "about": "A race against seven Hoos and an avalanche. Pick any line, stay on your feet, and jump the crevasse at the bottom."
+  },
+  {
+    "id": "last-light",
+    "name": "Last Light",
+    "kind": "Night run",
+    "about": "Pitch dark, but for your lamp and a line of torches. Ski close to each one to keep your light alive, listen for the drops, and wait for the sky."
   }
 ]

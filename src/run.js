@@ -5,6 +5,7 @@ import { Skis } from './skis.js';
 import { Tricks, num } from './tricks.js';
 import { Race, ordinal } from './race.js';
 import { Wild } from './wild.js';
+import { Lamp } from './lamp.js';
 import { Snowballs } from './snow/balls.js';
 
 const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top, or put his skis back on
@@ -36,6 +37,7 @@ export class SkiRun {
       ctx.onSlide = (how, r) => { if (how === 'loose') ctx.toast('WHOOMPH!'); else if (r.chuck) this.swallowed(how); else if (!this.race.chuck.out) ctx.toast(how === 'gap' ? `${r.name} fell short!` : `${r.name} got swallowed!`); };
       ctx.onHit = (what, hoo) => { if (what === 'down') { const n = this.race.bowled(); ctx.toast(n === this.race.racers.length ? 'STRIKE! The whole lot of them!' : n > 1 ? `${n} Hoos bowled over!` : `${hoo.name} is down!`); } else if (what === 'bounce') ctx.toast(`BOING! Off ${hoo.name}!`); };
     }
+    if (ctx.L.course.night) this.lamp = new Lamp(ctx);   // (in the dark)
     if (ctx.L.ravine?.lips) this.wild = new Wild(ctx, this);   // (snow that comes down on him)
     // Deep snow clumps, and rolls (snow/balls.js).
     if (ctx.L.course.powder.depth >= 0.5) {
@@ -62,7 +64,7 @@ export class SkiRun {
     const go = () => {
       if (this.wipe && !this.wipe.told) this.tellWipe(true);
       player.cutTumble(); this.ctx.toast.clear?.();
-      this.wild?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
+      this.wild?.reset(); this.lamp?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
       const [x, y] = R.at(R.top);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
       this.skis.equip(x, y, R.headingAt(R.top));
@@ -80,7 +82,8 @@ export class SkiRun {
     this.balls.update(dt, { x: P.x, y: P.y, z: P.z, vx: v.vx, vy: v.vy, v: sp });
   }
 
-  update(dt) {
+  // (real: seconds as the clock on the wall has them, where time's been slowed.)
+  update(dt, real = dt) {
     const { player, L, toast, touch } = this.ctx, R = L.run;
     this.skis.updateLoose(dt);
     if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
@@ -94,6 +97,7 @@ export class SkiRun {
       if (me.out && me.outT > 3.6 && !this.wantTop && !this.sent) { this.sent = true; this.toTop(); }
     }
     const { s, w } = R.frame(player.pos.x, player.pos.y);
+    if (this.lamp) { const k = this.skis.s, on = this.skis.on, vx = on ? k.vx : player.hv.x, vy = on ? k.vy : player.hv.y; this.lamp.update(dt, { x: player.pos.x, y: player.pos.y, z: on ? k.z : player.pos.z, v: Math.hypot(vx, vy), vx, vy, air: on && k.air }, s, real); }
     // The clock: from the banner to the finish, falls and all. (On a track, going round through the
     // woods to come out much farther down doesn't count.)
     // (In a race, from the off.)
@@ -110,8 +114,8 @@ export class SkiRun {
       } else if (this.race && !this.done && s > R.finish) this.home();
       else if (!this.done && s > R.finish && !this.tricks) {
         this.done = true;
-        const kmh = Math.round(this.fastest * 3.6), news = [!this.cut && this.time && this.record(`time.${L.course.id}`, +this.time.toFixed(2), 'fastest time', true), this.record('speed', kmh, 'top speed'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
-        toast({ kind: 'result', title: this.crashes ? 'Down!' : 'Down in one piece!', big: this.cut ? null : clock(this.time ?? 0), text: this.cut ? 'No time: you cut through the woods.' : null, rows: [['km/h top speed', kmh], this.crashes && [`wipeout${this.crashes > 1 ? 's' : ''}`, this.crashes], this.wild?.tonnes && ['tonnes of snow brought down', num(this.wild.tonnes)]], news, hint: `${touch ? 'Tap Top' : 'Press R'} to go again` });
+        const kmh = Math.round(this.fastest * 3.6), news = [!this.cut && this.time && this.record(`time.${L.course.id}`, +this.time.toFixed(2), 'fastest time', true), this.record('speed', kmh, 'top speed'), this.lamp && this.record('torches', this.lamp.count, 'most torches'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
+        toast({ kind: 'result', title: this.crashes ? 'Down!' : 'Down in one piece!', big: this.cut ? null : clock(this.time ?? 0), text: this.cut ? 'No time: you cut through the woods.' : null, rows: [['km/h top speed', kmh], this.crashes && [`wipeout${this.crashes > 1 ? 's' : ''}`, this.crashes], this.wild?.tonnes && ['tonnes of snow brought down', num(this.wild.tonnes)], this.lamp && [`of ${this.lamp.torches.length} torches`, this.lamp.count]], news, hint: `${touch ? 'Tap Top' : 'Press R'} to go again` });
       }
     }
     // Too far off, or at the foot of the mountain: back up he goes.
@@ -223,6 +227,7 @@ export class SkiRun {
       if (this.tricks) return { label: `${this.tricks.label} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 30, warn: false };
       if (s.grab?.k === 1) return { label: `${s.grab.g.name.toUpperCase()} GRAB ${s.grab.t.toFixed(1)} s`, value: sp / 30, warn: false };
       if (this.race) { const n = this.race; return { label: this.cut ? 'Cut through the woods: no place' : `${ordinal(n.place)} of ${n.all.length}${this.time !== null ? ' · ' + clock(this.time, this.done ? 1 : 0) : ''} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 32, warn: false }; }
+      if (this.lamp && !this.lamp.lights) { const k = this.lamp.level; return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h · ${k < 0.3 ? 'FIND A TORCH!' : `LAMP ${Math.round(k * 100)}%`}`, value: k, warn: k < 0.3, alarm: k < 0.3 }; }
       return { label: `${this.time !== null ? clock(this.time, this.done ? 1 : 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h${s.air ? ` · AIRBORNE ${s.airT.toFixed(1)} s` : s.sliding > 0.8 ? ' · SLIDE!' : s.ice > 0.5 ? ' · ICE' : ''}`, value: sp / (L.run.track ? 36 : 30), warn: L.run.track ? s.ice > 0.5 || s.sliding > 0.8 : sp > 22 };
     }
     const r = this.rec;

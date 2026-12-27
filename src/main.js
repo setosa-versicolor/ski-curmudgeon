@@ -233,6 +233,8 @@ function fade(fn) {
 let hooGear = null, makeHoo = null;
 if (L.course.race) { const { Hoo, HooGear } = await import('./hoo.js'); hooGear = new HooGear(scene, L.course.race.field); makeHoo = (spec, i) => new Hoo(i, scene, hooGear); }
 const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, onRail: (on, r) => sound.rail(on, r?.box) });
+// (In the dark, by his lamp: before any material's made, so each knows what light there is.)
+const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.lamp, { scene, player, hemi, sun, sky: scenery.sky, lite }) : null;
 
 
 // Keep touch and keyboard separate so releasing one finger can't cancel a key.
@@ -310,7 +312,7 @@ function goTo(id) {
   try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
   const q = new URLSearchParams(location.search); q.set('course', id); location.search = q;
 }
-const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (!paused) run.toTop(); }, night: () => setNight(!night) };
+const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (!paused) run.toTop(); }, night: () => { if (!lampLook) setNight(!night); } };
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (paused) {
@@ -381,6 +383,7 @@ const ballsLook = run.balls ? new (await import('./snow/ballslook.js')).BallsLoo
 const snow = await gpuSnow(L, trail, scene, renderer, { lite, puffs, slide: wildLook?.map });
 weldStatic(scene);                        // (each distinct vertex stored once)
 if (lite) lightenShadows(scene, sun);
+if (lampLook) { lampLook.ready(scenery.group); $('tbNight').style.display = 'none'; }   // (it's always night there)
 // (The avalanche, where there is one.)
 const slideLook = run.race?.slide ? new (await import('./avalanchelook.js')).AvalancheLook(L, run.race.slide, scene, { lite, puffs }) : null;
 
@@ -462,17 +465,18 @@ function frame() {
 let jumpLabel = '', treesT = 0, nearTrees = [], sweepT = 0, freedMB = 0;
 function step() {
   adaptResolution();
-  const dt = Math.min(timer.getDelta(), 0.05);
+  const real = Math.min(timer.getDelta(), 0.05), dt = real * (run.lamp?.pace ?? 1);   // (time slows a little for the northern lights)
   wind.update(dt);
   sound.update(dt, { wind: wind.gust });
   // (A gale makes him shiver; the bright day makes him squint a little.)
   player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
-  if (!paused) { if (L.run.pipe) updateGrab(dt); player.update(dt); run.update(dt); hooGear?.sync(); }
+  if (!paused) { if (L.run.pipe) updateGrab(dt); player.update(dt); run.update(dt, real); hooGear?.sync(); }
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   slideLook?.update(paused ? 0 : dt, camera, night);
   ballsLook?.update(camera);
   if (wildLook) { wildLook.update(paused ? 0 : dt, camera, player.model.position); wildLook.map.update(paused ? 0 : dt, player.pos.x, player.pos.y); iceLook?.update(); }
+  sound.over(paused || !run.lamp ? 0 : run.lamp.hear);
   sound.roar(paused ? null : run.race?.slide ?? run.wild?.roar);
   updatePage();
   // Snow in the air and on the ground.
@@ -485,7 +489,7 @@ function step() {
   breath.update(dt, player, wind);
   snow.update(P.x, -P.y, dt, paused ? null : { player, skis: run.skis, contact, wind });
   flakes.update(dt, camera, P.z, night);
-  moveSun();
+  moveSun(); lampLook?.update(real);
   pickLevels(camera, canvas.height);
   post.render();
   // Things first drawn just now: let go of their JavaScript copies too (gpumem.js).
@@ -539,7 +543,7 @@ setNight(true);   // (by night there's more to draw: made ready now, though he s
   // the loading screen, not all at once on the first frame. (A small picture will do: nobody sees it.)
   const dpr = renderer.getPixelRatio();
   renderer.setPixelRatio(Math.min(dpr, 240 / Math.max(innerWidth, innerHeight))); resize();
-  const draw = () => { moveSun(); sun.shadow.needsUpdate = true; post.render(); };
+  const draw = () => { moveSun(); lampLook?.update(0); sun.shadow.needsUpdate = true; post.render(); };
   try {
     if (renderer.backend?.isWebGPUBackend) freedMB = (await warmUp(scene, renderer, draw, (k) => loadStep('Waxing the skis…', 0.85 + 0.15 * k))) / 1048576;
     else draw();
@@ -549,7 +553,7 @@ setNight(true);   // (by night there's more to draw: made ready now, though he s
 // Back after the graphics stopped? (index.html's flight recorder keeps the crash report.)
 let back = null;
 try { back = JSON.parse(sessionStorage.getItem(RESUME) ?? 'null'); if (back?.used || Date.now() - back?.at > 300000) back = null; if (back) sessionStorage.setItem(RESUME, JSON.stringify({ at: back.at, used: true })); } catch { /* private mode */ }
-setNight(params.get('mode') === 'night' || !!back?.night);
+setNight(params.get('mode') === 'night' || !!back?.night || !!lampLook);
 await loadStep('Almost ready…', 1);
 
 // The flight recorder (index.html): what the game is doing, for crash reports.
@@ -568,7 +572,7 @@ if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (see Settings).');
 playing = true;
-window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook, wildLook, iceLook, ballsLook };
+window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook, wildLook, iceLook, ballsLook, lampLook };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

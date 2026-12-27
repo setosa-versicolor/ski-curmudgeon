@@ -17,6 +17,7 @@ import { sparkle, rockLook, SNOW_GRAIN, snowTone } from './gpumats.js';
 import { snowGrain } from './grain.js';
 import { SNOW_UNIFORMS } from './snow/look.js';
 import { iceLook, iceShine } from './snow/ice.js';
+import { lit } from './gpufx.js';
 import { settleSnow } from './snow/settle.js';
 
 // ---------- the snow map ----------
@@ -407,7 +408,7 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   if (new URLSearchParams(location.search).has('snowdbg')) { mat.colorNode = vec3(vPress, vRim, varying(fadeTrail(xz))); mat.emissiveNode = mat.colorNode; }
   else mat.emissiveNode = sparkle(wp, glint.mul(rock ? pr.oneMinus().mul(rock.k.oneMinus()) : pr.oneMinus()).mul(mix(float(1), float(0.25), reference('value', 'float', SNOW_UNIFORMS.uNight))));
   if (ice) {
-    const shine = iceShine(objNormal, ice.frost, normalize(vN.div(vN.y.max(0.2)).sub(vec3(ice.lean.x, 0, ice.lean.y).mul(3)))), k = rock ? ice.k.mul(rock.k.oneMinus()) : ice.k;
+    const shine = iceShine(objNormal, ice.frost, normalize(vN.div(vN.y.max(0.2)).sub(vec3(ice.lean.x, 0, ice.lean.y).mul(3))), vN), k = rock ? ice.k.mul(rock.k.oneMinus()) : ice.k;
     mat.emissiveNode = mat.emissiveNode.add(shine.sky.mul(k));
     // (The sun flashes off it only where it's not in the shade: that comes out of the lighting, so it's added after.)
     const lit = property('vec3', 'iceLit');
@@ -479,7 +480,7 @@ export function makeComputeSnow(map, U, { count = 60000 } = {}) {
   const d = length(uv().sub(0.5));
   const shown = step(hash(float(instanceIndex).add(53)), uFall);
   const depthCam = length(positionWorld.sub(cameraPosition));
-  mat.colorNode = vec3(1);
+  mat.colorNode = lit(vec3(1), pos.toAttribute());
   mat.opacityNode = smoothstep(0.5, 0.12, d).mul(shown).mul(0.75).mul(smoothstep(0.3, 1.5, depthCam));
   const sprite = new THREE.Sprite(mat);
   sprite.count = count; sprite.frustumCulled = false;
