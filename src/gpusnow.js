@@ -11,7 +11,7 @@
 //                sprite flakes from gpufx.js stay.)
 import * as THREE from 'three/webgpu';
 import {
-  Fn, vec2, vec3, vec4, float, int, ivec2, uniform, reference, attribute, textureLoad, textureLevel, positionGeometry, modelWorldMatrix, positionWorld, cameraPosition, mix, smoothstep, floor, fract, clamp, max, min, abs, exp, length, normalize, step, mod, varying, If, select, transformNormalToView, instancedArray, instanceIndex, hash, mx_noise_vec3, uv,
+  Fn, vec2, vec3, vec4, float, int, ivec2, uniform, reference, attribute, textureLoad, textureLevel, positionGeometry, modelWorldMatrix, positionWorld, cameraPosition, mix, smoothstep, floor, fract, clamp, max, min, abs, exp, length, normalize, step, mod, varying, If, select, transformNormalToView, instancedArray, instanceIndex, hash, mx_noise_vec3, mx_noise_float, uv,
 } from 'three/tsl';
 import { sparkle } from './gpumats.js';
 import { SNOW_UNIFORMS } from './snow/look.js';
@@ -25,8 +25,15 @@ function bake(L, { x0, y0, s, nx, ny }, data, row0, W) {
     const x = x0 + i * s, y = y0 + j * s, k = ((row0 + j) * W + i) * 4;
     data[k] = L.groundSurface(x, y);
     data[k + 1] = L.snowDepthAt(x, y);
+    if (L.layers) { const f = L.run.frame(x, y); data[k + 2] = f.s; data[k + 3] = f.w; }   // (where that is along the run, for looking up its layers)
   }
   return { x0, y0, s, nx, ny, row0 };
+}
+// (In a park, one long patch over the whole lane.)
+function parkPatch(R) {
+  const pts = []; for (let s = R.top; s <= R.finish; s += 10) for (const w of [-1, 1]) pts.push(R.at(s, w * (R.park.half + 1)));
+  const S = 0.5, lo = (k) => Math.floor(Math.min(...pts.map((p) => p[k]))), hi = (k) => Math.ceil(Math.max(...pts.map((p) => p[k])));
+  return { x0: lo(0), y0: lo(1), s: S, nx: (hi(0) - lo(0)) / S + 1, ny: (hi(1) - lo(1)) / S + 1 };
 }
 export function bakeSnowMap(L) {
   // (From above the start to past where he's turned back, and as far out to the sides, with a
@@ -36,19 +43,27 @@ export function bakeSnowMap(L) {
   for (const w of [-B.side - M, B.side + M]) ends.push(R.at(B.bottom + M, w));
   const span = (k) => { const v = ends.map((p) => p[k]), a = Math.floor(Math.min(...v) / S) * S; return [a, Math.ceil((Math.max(...v) - a) / S) + 1]; };
   const [x0, nx] = span(0), [y0, ny] = span(1), PATCH = 77;
-  const parts = [{ x0, y0, s: S, nx, ny }, ...R.kickers.map((k) => ({ x0: Math.round(k.x) - 16, y0: Math.round(k.y) - 16, s: 0.5, nx: PATCH, ny: PATCH }))];
-  const W = Math.max(nx, PATCH), H = parts.reduce((n, p) => n + p.ny, 0), data = new Float32Array(W * H * 4);
+  const parts = [{ x0, y0, s: S, nx, ny }, ...(R.park ? [parkPatch(R)] : R.kickers.map((k) => ({ x0: Math.round(k.x) - 16, y0: Math.round(k.y) - 16, s: 0.5, nx: PATCH, ny: PATCH })))];
+  const W = Math.max(...parts.map((p) => p.nx)), H = parts.reduce((n, p) => n + p.ny, 0), data = new Float32Array(W * H * 4);
+  // (On a mountain steeper than loose snow would lie on, it's stuck there all the same, or it would all come down.)
+  const { height, radius, steepness } = L.course.mountain, repose = Math.max(0.7, L.layers ? (height * steepness) / radius + 0.3 : 0);
   let row = 0, ms = 0;
   const [coarse, ...fine] = parts.map((p) => {
     const sec = bake(L, p, data, row, W); row += p.ny;
-    ms += settleSnow(data, W, sec).ms;   // (the snow settles: drifts on the wind, slides off the steep places)
+    ms += settleSnow(data, W, sec, { repose }).ms;   // (the snow settles: drifts on the wind, slides off the steep places)
     return sec;
   });
   console.log(`snow settled: ${ms} ms`);
   const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;
-  return { tex, coarse, fine };
+  // What kind of snow it is (snow/layers.js), as he wears it: red ice, green loose.
+  let layers = null;
+  if (L.layers) {
+    const Y = L.layers, t = new THREE.DataTexture(Y.look, Y.nw, Y.ns, THREE.RGBAFormat, THREE.UnsignedByteType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+    layers = { tex: t, at: (s, w) => textureLevel(t, vec2(w.div(Y.dw).add(Y.nw / 2).div(Y.nw), s.add(0.5).div(Y.ns)), 0), update() { if (Y.dirty) { Y.dirty = false; t.needsUpdate = true; } } };
+  }
+  return { tex, coarse, fine, layers };
 }
 
 // Bilinear sample of the map at three.js (x, z) (world y = -z), by hand (float textures need
@@ -314,10 +329,21 @@ export function makeSnowCover(map, trail, { lite = false } = {}) {
   let col = vec3(0.97, 0.98, 1.0).mul(mix(vec3(1), vec3(0.86, 0.88, 0.94), packed.mul(0.6)));
   col = mix(col, vec3(0.52, 0.62, 0.86), pr.mul(0.85)).mul(float(1).sub(pr.mul(0.25))).mul(clamp(vRim, 0, 1).mul(0.06).add(1));
   col = mix(col, col.mul(vec3(0.84, 0.89, 0.98)), cut.mul(0.7));
-  mat.colorNode = col;
   mat.roughnessNode = float(0.9);
+  let glint = float(1);
+  if (map.layers) {
+    // Ice: blue, glassy, scraped along its length; loose snow: soft, white and lumpy.
+    const sw = varying(m0.zw), y = map.layers.at(sw.x, sw.y), streak = mx_noise_float(vec3(sw.x.mul(0.35), sw.y.mul(5), 0)), grain = mx_noise_float(vec3(wp.x.mul(1.1), wp.z.mul(1.1), 3)), lumps = mx_noise_float(vec3(wp.x.mul(4.5), wp.z.mul(4.5), 7));
+    const ice = smoothstep(0.25, 0.75, y.r.add(streak.mul(0.22)).add(grain.mul(0.12))), loose = smoothstep(0.2, 0.8, y.g.add(grain.mul(0.25)));
+    const blue = mix(vec3(0.2, 0.48, 0.8), vec3(0.5, 0.76, 0.95), clamp(streak.mul(0.9).add(0.5), 0, 1));
+    col = mix(col, vec3(1.0, 1.0, 1.0).mul(lumps.mul(0.1).add(0.96)), loose.mul(float(1).sub(pr)));
+    col = mix(col, blue, ice.mul(0.88));
+    mat.roughnessNode = mix(float(0.9), streak.mul(0.12).add(0.2), ice);
+    glint = float(1).sub(ice.mul(0.8));
+  }
+  mat.colorNode = col;
   if (new URLSearchParams(location.search).has('snowdbg')) { mat.colorNode = vec3(vPress, vRim, varying(fadeTrail(xz))); mat.emissiveNode = mat.colorNode; }
-  else mat.emissiveNode = sparkle(wp, pr.oneMinus().mul(mix(float(1), float(0.25), reference('value', 'float', SNOW_UNIFORMS.uNight))));
+  else mat.emissiveNode = sparkle(wp, glint.mul(pr.oneMinus()).mul(mix(float(1), float(0.25), reference('value', 'float', SNOW_UNIFORMS.uNight))));
   mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
 
   const group = new THREE.Group();
@@ -325,9 +351,11 @@ export function makeSnowCover(map, trail, { lite = false } = {}) {
     l.mesh = new THREE.Mesh(l.g, mat); l.mesh.frustumCulled = false; l.mesh.receiveShadow = true;
     group.add(l.mesh);
   }
+  let ticks = 0;
   const update = (px, pz) => {
     // Centred on the player (not the camera: swinging the camera round him would change the snow).
     player.value.set(px, pz);
+    if (map.layers && ++ticks % 20 === 0) map.layers.update();
     levels.forEach(({ s, g, starts, mesh }, l) => {
       const at = (v, step) => Math.floor(v / step) * step, x = at(px, 2 * s), z = at(pz, 2 * s);
       mesh.position.set(x, 0, z);

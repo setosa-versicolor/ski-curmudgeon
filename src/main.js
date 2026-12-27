@@ -218,7 +218,7 @@ function fade(fn) {
   $('fade').classList.add('on');
   setTimeout(() => { try { fn(); } finally { $('fade').classList.remove('on'); fading = false; } }, 240);
 }
-const run = new SkiRun({ L, scene, player, puffs, trail, toast, fade, touch });
+const run = new SkiRun({ L, scene, player, puffs, trail, toast, fade, touch, onRail: (on, r) => sound.rail(on, r?.box) });
 let paused = false;
 const cards = ['settings', 'intro', 'courses'];
 const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; };
@@ -303,7 +303,7 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.fov = w / h < 1 ? 72 : 60;   // a wider view on a phone held upright
+  camera.fov = player.baseFov = w / h < 1 ? 72 : 60;   // a wider view on a phone held upright
   camera.updateProjectionMatrix();
 }
 visualViewport?.addEventListener('resize', resize);
@@ -383,6 +383,7 @@ function step() {
   // (A gale makes him shiver; the bright day makes him squint a little.)
   player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
   if (!paused) { player.update(dt); run.update(dt); }
+  sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   updatePage();
   // Snow in the air and on the ground.

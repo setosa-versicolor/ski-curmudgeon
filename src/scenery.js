@@ -23,7 +23,14 @@ function ground(L, snow, lite) {
   for (let i = 0; i < P.count; i++) P.setY(i, L.landHeight(P.getX(i), -P.getZ(i)));
   const g = L.run.track ? finer(L, plane, SIZE / N, lite ? 9 : 8) : plane;
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, snow); m.receiveShadow = true; m.name = 'ground';
+  // (The ice on the berms shows from up the run.)
+  let mat = snow;
+  if (L.run.track) {
+    const q = g.attributes.position, c = new Float32Array(q.count * 3);
+    for (let i = 0; i < q.count; i++) { const { ice } = L.snowAt(q.getX(i), -q.getZ(i)); c[i * 3] = 1 - 0.5 * ice; c[i * 3 + 1] = 1 - 0.25 * ice; c[i * 3 + 2] = 1 - 0.05 * ice; }
+    g.setAttribute('color', new THREE.BufferAttribute(c, 3)); mat = applySnowLook(new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 0.95, vertexColors: true }));
+  }
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'ground';
   return m;
 }
 // The same ground with each square (cell m wide) that a banked track touches cut into n × n, fine
@@ -69,6 +76,7 @@ function strip(pairs) {
 }
 
 const dye = new THREE.MeshStandardMaterial({ color: '#2f6fe0', roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const RED = dye.clone(); RED.color.set('#d8262c');   // (the lips of berms: blue there is ice)
 const ORANGE = new THREE.MeshStandardMaterial({ color: '#ff7a1a', roughness: 0.6 }), WHITE = new THREE.MeshStandardMaterial({ color: '#f4f4f4', roughness: 0.6 });
 
 // The jumps: each drawn finely (the coarse ground can't), with dye lines, orange and white marker
@@ -120,10 +128,10 @@ function kickers(L, snow) {
 // otherwise), and boards along the top with an arrow the way it turns.
 function berms(L) {
   const R = L.run, T = R.track, out = new THREE.Group(), boards = [], posts = [];
-  const top = (s, w) => { const [x, y] = R.at(s, w); return V(x, y, L.terrainHeight(x, y) + L.snowDepthAt(x, y) + 0.05); };
+  const top = (s, w) => { const [x, y] = R.at(s, w); return V(x, y, L.terrainHeight(x, y) + L.snowDepthAt(x, y) + 0.15); };
   for (const side of [-1, 1]) {
     let pairs = [], since = 99;
-    const done = () => { if (pairs.length > 2) { const m = new THREE.Mesh(strip(pairs), dye); m.receiveShadow = true; out.add(m); } pairs = []; };
+    const done = () => { if (pairs.length > 2) { const m = new THREE.Mesh(strip(pairs), RED); m.receiveShadow = true; out.add(m); } pairs = []; };
     for (let s = 20; s < R.len - 45; s++) {
       const { e, lip } = T.bank(s, side);
       if (e < 0.25) { done(); since = 99; continue; }
@@ -224,16 +232,16 @@ export function treePlan(L, rand, lite) {
       if (Math.abs(w) < T.side) L.addObstacle({ x, y, z, r: KINDS[k].r * sc, canopy: KINDS[k].canopy * sc, trunk: 0.4 * sc, h: 9 * sc });
     }
   };
-  // The woods along a track: close set, right up to the back of its banks, but never leaning over
+  // The woods along a track or a park: close set, right up to the back of its banks, but never leaning over
   // it. (The same ones on a phone: they're part of the course.)
   if (T.woods) {
     const { gap, deep } = T.woods, own = rng(T.seed + ' woods');
     for (let s0 = T.band[0]; s0 < T.band[1]; s0 += gap) for (const side of [-1, 1]) for (let out = 0; out < deep; out += gap) {
-      const k = own() < 0.45 ? 0 : own() < 0.7 ? 1 : 2, sc = 0.65 + own() * 0.75, edge = R.track.bank(s0, side).lip + 3.7 + KINDS[k].canopy * sc;
+      const k = own() < 0.45 ? 0 : own() < 0.7 ? 1 : 2, sc = 0.65 + own() * 0.75, edge = R.edgeAt(s0, side) + 3.7 + KINDS[k].canopy * sc;
       const [x, y] = R.at(s0 + own() * gap, side * (edge + out + own() * gap)), { s, w } = R.frame(x, y);
       if (own() < 0.12 + 0.45 * (out / deep)) continue;   // (thinning out behind)
       // (Round the inside of a turn, or beside the next one, that may be nearer the track than it set out to be.)
-      if (Math.abs(w) < R.track.bank(s, Math.sign(w)).lip + 3.5 + KINDS[k].canopy * sc || s < T.band[0] || s > T.band[1]) continue;
+      if (Math.abs(w) < R.edgeAt(s, Math.sign(w)) + 3.5 + KINDS[k].canopy * sc || s < T.band[0] || s > T.band[1]) continue;
       if (list.some((t) => Math.abs(t[0] - x) < gap * 0.6 && Math.abs(t[1] - y) < gap * 0.6)) continue;
       add(x, y, sc, k, s, w);
     }

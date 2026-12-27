@@ -27,6 +27,9 @@ export class Sound {
       this.windF = c.createBiquadFilter(); this.windF.type = 'lowpass'; this.windF.frequency.value = 500; this.windF.Q.value = 0.7;
       this.windG = c.createGain(); this.windG.gain.value = 0;
       w.connect(this.windF).connect(this.windG).connect(this.master); w.start();
+      // On skis: the air rushing past, and the edges on the snow.
+      const loop = (type, f, Q, rate) => { const n = c.createBufferSource(), F = c.createBiquadFilter(), G = c.createGain(); n.buffer = buf; n.loop = true; n.playbackRate.value = rate; F.type = type; F.frequency.value = f; F.Q.value = Q; G.gain.value = 0; n.connect(F).connect(G).connect(this.master); n.start(0, Math.random()); return { F, G }; };
+      this.rush = loop('bandpass', 400, 0.5, 0.9); this.edge = loop('bandpass', 1500, 0.8, 1);
     }
     if (this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {});
   }
@@ -103,6 +106,27 @@ export class Sound {
   sneezeIn() { if (this.ready) { this.tone({ f: 330, to: 470, dur: 0.32, type: 'triangle', gain: 0.03 }); this.tone({ t: 0.4, f: 360, to: 560, dur: 0.38, type: 'triangle', gain: 0.04 }); } }
   sneeze() { if (this.ready) { this.burst({ dur: 0.28, f: 2600, to: 1200, q: 0.6, gain: 0.22 }); this.tone({ f: 520, to: 190, dur: 0.16, type: 'square', gain: 0.035 }); } }
   yawn() { if (this.ready) { this.tone({ f: 200, to: 290, dur: 0.6, type: 'triangle', gain: 0.05 }); this.tone({ t: 0.6, f: 290, to: 150, dur: 0.8, type: 'triangle', gain: 0.045 }); } }
+  // ---------- skiing, each frame ----------
+  // s: the skis (skis.js), or null. A rush of air that rises with speed; a soft hiss of snow under the
+  // edges, louder the harder he turns; on ice, a hard, high scrape.
+  skis(s) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.rush) return;
+    const now = this.ctx.currentTime, to = (p, v, t = 0.06) => p.setTargetAtTime(v, now, t);
+    const v = s ? Math.hypot(s.vx, s.vy) : 0, k = Math.min(1, v / 32), on = s && !s.air && !s.rail ? 1 : 0, ice = s?.ice ?? 0, hard = s ? Math.min(1, Math.abs(s.lat ?? 0) * 0.5 + (s.skid ?? 0) * 0.5 + s.plough * 0.6) : 0;
+    to(this.rush.G.gain, 0.2 * k * k, 0.15); to(this.rush.F.frequency, 250 + 1100 * k, 0.15);
+    to(this.edge.G.gain, on * Math.min(1, v / 8) * (0.03 + 0.09 * hard) * (1 + 0.6 * ice));
+    to(this.edge.F.frequency, 1100 + 900 * k + 2600 * ice); to(this.edge.F.Q, 0.7 + 3 * ice);
+  }
+  // Onto a rail (a clang and a long scrape), and off it.
+  rail(on, box) {
+    if (!this.ready) return;
+    this.grindG?.gain.setTargetAtTime(0, this.ctx.currentTime, 0.04); this.grindG = null;
+    if (!on) return;
+    for (const [f, g] of box ? [[190, 0.12], [410, 0.05]] : [[520, 0.07], [1340, 0.05], [2210, 0.03]]) this.tone({ f, to: f * 0.985, dur: 0.35, type: 'triangle', gain: g });
+    const c = this.ctx, n = c.createBufferSource(), F = c.createBiquadFilter(), G = c.createGain();
+    n.buffer = this.noise; n.loop = true; F.type = 'bandpass'; F.frequency.value = box ? 1300 : 3100; F.Q.value = box ? 1.2 : 5; G.gain.value = 0; G.gain.setTargetAtTime(box ? 0.1 : 0.16, c.currentTime, 0.03);
+    n.connect(F).connect(G).connect(this.sfx); n.start(); n.stop(c.currentTime + 12); this.grindG = G;
+  }
   // ---------- each frame: the wind ----------
   update(dt, { wind = 0.5 } = {}) {
     if (!this.ctx || this.ctx.state !== 'running') return;

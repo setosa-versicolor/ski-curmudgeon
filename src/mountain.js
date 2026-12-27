@@ -10,16 +10,25 @@
 //             [radius, degrees] round a turn (+ to the left)
 //   track     (for a winding line) the banked track cut along it: a flat floor (metres each side of
 //             the line), and round the outside of each turn a wall curving up (wall: its radius) to
-//             a lip (metres out from the floor), all cut a little into the hill (sink)
+//             a lip (metres out from the floor), all cut a little into the hill (sink); rolls,
+//             humps across the straights that throw him (at: s, long and high in metres)
 //   start     where he sets off (s), and finish, where the slope runs out onto the flat
 //   bounds    how far he may go before he's brought back to the top
 //   powder    how deep the deep snow is, and where it fades in and out
-//   kickers   the jumps, each a ramp curving up out of the slope to its lip (at: s, across: w)
+//   park      a wide lane packed hard for tricks (half: metres each side of the line); a course with
+//             one is scored
+//   kickers   the jumps, each a ramp curving up out of the slope to its lip (at: s, across: w);
+//             with a deck, a table: level on past the lip, then a landing ramp (run: how long)
+//   rails     things to slide along, each from at down the line for len metres: how high it stands
+//             over the snow (up: from its start to its end, evenly spaced), ramp: how long a ramp up
+//             to it (0: none), box: a wide flat one
 //   trees     the forest: how many, how wide a way it leaves for the run (clear: metres each side
 //             of the line), the band of it (from s to s, side: metres out) whose trees he can ski
 //             into, and a view kept open through it (from one point to another); and woods, thicker
 //             ones along the track (gap: about how far apart, deep: how far out they go)
 //   banner    the sign across the run
+import { snowLayers } from './snow/layers.js';
+
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (a, b, v) => { const k = clamp01((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 
@@ -37,8 +46,14 @@ export function buildMountain(course) {
   // ---------- the run ----------
   const line = course.line.legs ? windingLine(course.line) : straightLine(course.line);
   const R = L.run = { ...line, top: course.start, finish: course.finish, bounds: course.bounds };   // (len, frame, at, headingAt)
+  const OPEN = 0.4, PACKED = 0.1;   // (how deep the snow lies: on the open hill, and packed hard)
   const track = course.track ? buildTrack(R, course.track, bare) : null;
   R.track = track;
+  const park = R.park = course.park ?? null;
+  // How far a spot is in packed snow, 0 to 1: the track, or the park's lane.
+  const packed = track ? track.packed : park ? (s, w) => (1 - smooth(park.half - 1, park.half + 3, Math.abs(w))) * smooth(R.top - 40, R.top - 20, s) * (1 - smooth(R.finish + 20, R.finish + 50, s)) : null;
+  // How far out the woods begin, on that side.
+  R.edgeAt = (s, side) => (track ? track.bank(s, side).lip : park ? park.half + 2 : 0);
   const land = track ? track.height : bare;
 
   // Each jump: a ramp curving up from the slope until its lip is nearly level, wide enough to aim
@@ -49,12 +64,23 @@ export function buildMountain(course) {
     const [lx, ly] = R.at(k.at, k.across), h = R.headingAt(k.at), dx = Math.cos(h), dy = Math.sin(h), fall = (land(lx + dx, ly + dy) - land(lx - dx, ly - dy)) / 2, K = k.lipSlope - fall;
     return { ...k, x: lx, y: ly, heading: h, K, H: (K * k.ramp) / 2 };
   });
+  // The rails, and the ramps up to them: a gentle rise that ends along the rail.
+  R.rails = (course.rails ?? []).map((r) => {
+    const [x, y] = R.at(r.at, r.across), heading = R.headingAt(r.at), hx = Math.cos(heading), hy = Math.sin(heading), up = r.up, n = up.length - 1;
+    const over = (u) => { const q = Math.max(0, Math.min(1, u / r.len)) * n, i = Math.min(n - 1, Math.floor(q)); return n ? up[i] + (up[i + 1] - up[i]) * (q - i) : up[0]; };
+    const z = (u) => land(x + hx * u, y + hy * u) + PACKED + over(u);
+    return { ...r, x, y, heading, hx, hy, ramp: r.ramp ?? 6, half: r.box ? 0.3 : 0.06, z, slope: (u) => (z(u + 0.3) - z(u - 0.3)) / 0.6 };
+  });
+  const ramps = R.rails.filter((r) => r.ramp).map((r) => { const [x, y] = R.at(r.at - 0.4, r.across); return { at: r.at - 0.4, across: r.across, x, y, heading: r.heading, ramp: r.ramp, back: 0.5, half: 1.1, edge: 0.4, H: r.up[0] + 0.04, gentle: true }; });
+  R.features = [...R.kickers, ...ramps];
   const bumpOf = (k, s, w) => {
-    const u = s - k.at, a = Math.abs(w - k.across);
-    if (u < -k.ramp || u > k.back || a > k.half + k.edge) return 0;
+    const u = s - k.at, a = Math.abs(w - k.across), past = k.deck ? k.deck + k.run : k.back;
+    if (u < -k.ramp || u > past || a > k.half + k.edge) return 0;
+    if (k.gentle && u <= 0) return k.H * smooth(-k.ramp, 0, u) * (1 - smooth(k.half, k.half + k.edge, a));
+    if (k.deck && u > 0) return k.H * (1 - smooth(k.deck, past, u)) * (1 - smooth(k.half, k.half + k.edge, a));
     return (u <= 0 ? (k.K * (u + k.ramp) ** 2) / (2 * k.ramp) : k.H * (1 - u / k.back) ** 2) * (1 - smooth(k.half, k.half + k.edge, a));
   };
-  R.bump = (x, y) => { const { s, w } = R.frame(x, y); let h = 0; for (const k of R.kickers) h = Math.max(h, bumpOf(k, s, w)); return h; };
+  R.bump = (x, y) => { const { s, w } = R.frame(x, y); let h = 0; for (const k of R.features) h = Math.max(h, bumpOf(k, s, w)); return h; };
 
   // Deep powder (0 to 1) down the face, fading out above the start, below the last of the slope and
   // off to the sides. The run-in to each jump is groomed, back to ordinary snow, so the ramp rises
@@ -65,12 +91,13 @@ export function buildMountain(course) {
     if (s < P.from[0] || s > P.to[1] || a > P.side[1]) return 0;
     let deep = smooth(...P.from, s) * (1 - smooth(...P.to, s)) * (1 - smooth(...P.side, a));
     for (const k of R.kickers) deep *= 1 - smooth(k.at - k.groom, k.at - k.groom + 30, s) * (1 - smooth(k.at + k.back + 2, k.at + k.back + 12, s)) * (1 - smooth(k.half + 3, k.half + 8, Math.abs(w - k.across)));
-    if (track) deep *= 1 - track.packed(s, w);
+    if (packed) deep *= 1 - packed(s, w);
     return deep;
   };
 
   // ---------- what everything else asks of it ----------
   L.landHeight = land;                                           // (without the jumps)
+  L.packedAt = packed ? (x, y) => { const { s, w } = R.frame(x, y); return packed(s, w); } : () => 0;
   // How far he's in a banked track (0 to 1): there the wall itself turns him (skis.js).
   L.bermAt = track ? (x, y) => { const { s, w } = R.frame(x, y); return track.packed(s, w); } : () => 0;
   L.terrainHeight = (x, y) => land(x, y) + R.bump(x, y);
@@ -89,14 +116,17 @@ export function buildMountain(course) {
   L.slopeAt = (x, y) => Math.hypot(L.terrainHeight(x + 0.5, y) - L.terrainHeight(x - 0.5, y), L.terrainHeight(x, y + 0.5) - L.terrainHeight(x, y - 0.5));
   // How deep the snow lies (m): deep down the run, packed hard on a jump (so its shape is crisp),
   // easing out into the powder round it.
-  const OPEN = 0.4, PACKED = 0.1;
   L.snowDepthAt = (x, y) => {
     const b = R.bump(x, y);
-    if (b > 0 && !track) return OPEN - 0.3 * smooth(0, 0.6, b);
+    if (b > 0 && !packed) return OPEN - 0.3 * smooth(0, 0.6, b);
     const d = OPEN + (P.depth - OPEN) * R.powder(x, y);
-    if (!track) return d;
-    const { s, w } = R.frame(x, y); return d + (PACKED - d) * track.packed(s, w);   // (the track, jumps and all, is packed hard)
+    if (!packed) return d;
+    const { s, w } = R.frame(x, y); return d + (PACKED - d) * packed(s, w);   // (jumps and all)
   };
+  // What kind of snow it is, on a packed course (snow/layers.js): { ice, loose }, each 0 to 1.
+  const PLAIN = { ice: 0, loose: 0 };
+  L.layers = packed ? snowLayers(L) : null;
+  L.snowAt = L.layers ? L.layers.at : () => PLAIN;
   return L;
 }
 
@@ -164,15 +194,23 @@ function windingLine({ from, heading, legs, ease = 14 }) {
 // A trough cut down the line. Its floor is level across, whatever the hill does beside it; round
 // the outside of each turn the snow curves up into a wall (a berm), the steeper the farther up it
 // you ride, so the faster you come the higher you're carried; then over the lip and back to the
-// hill. The sharper the turn the higher the wall; along the straights there's only a low bank.
+// hill. The sharper the turn the higher the wall; along the straights the banks are lower, but
+// never gone: it's a gully all the way down.
 function buildTrack(R, T, bare) {
-  const n = R.len, z = new Float64Array(n + 1), FULL = 1 / 24, LOW = 0.14, INNER = 4;   // (FULL: a bend this sharp has the whole wall)
+  const n = R.len, z = new Float64Array(n + 1), FULL = 1 / 24, LOW = 0.45, INNER = 4.6;   // (FULL: a bend this sharp has the whole wall)
   const raw = Array.from({ length: n + 1 }, (_, i) => bare(...R.at(i)));
   for (let i = 0; i <= n; i++) { let sum = 0, all = 0; for (let j = -20; j <= 20; j++) { const u = 1 - Math.abs(j) / 21; if (raw[i + j] === undefined) continue; sum += u * raw[i + j]; all += u; } z[i] = sum / all; }
+  for (const r of T.rolls ?? []) for (let i = Math.max(0, r.at); i <= Math.min(n, r.at + r.long); i++) z[i] += r.high * Math.sin((Math.PI * (i - r.at)) / r.long) ** 2;
   const floorAt = (s) => { const i = Math.max(0, Math.min(n - 1, Math.floor(s))); return z[i] + (z[i + 1] - z[i]) * (s - i); };
   const there = (s) => smooth(0, 25, s) * (1 - smooth(n - 45, n - 5, s));   // (it comes out of the hill at the top and runs out onto the flat)
+  // How much of a turn's wall there is on each side, all along: the sharper the turn the more, begun well
+  // before it and carried on past its end, so it's still there as he comes down off it.
+  const walls = [-1, 1].map((side) => {
+    const e = Array.from({ length: n + 1 }, (_, i) => clamp01((-side * R.bendAt(i)) / FULL)), wide = e.map((_, i) => Math.max(...e.slice(Math.max(0, i - 11), i + 7)));
+    return Float32Array.from(wide, (_, i) => { let sum = 0, all = 0; for (let j = -9; j <= 9; j++) { const u = 10 - Math.abs(j); sum += u * (wide[i + j] ?? 0); all += u; } return sum / all; });
+  });
   // The bank on one side (side: +1 his left, -1 his right) at s: how much of the wall, and how far out its lip.
-  const bank = (s, side) => { const e = clamp01((-side * R.bendAt(s)) / FULL); return { much: LOW + (1 - LOW) * e, lip: T.floor + INNER + (T.lip - INNER) * e, e }; };
+  const bank = (s, side) => { const E = walls[side < 0 ? 0 : 1], i = Math.max(0, Math.min(n - 1, Math.floor(s))), e = E[i] + (E[i + 1] - E[i]) * clamp01(s - i); return { much: LOW + (1 - LOW) * e, lip: T.floor + INNER + (T.lip - INNER) * e, e }; };
   const section = (s, w) => {
     const { much, lip, e } = bank(s, w < 0 ? -1 : 1), a = Math.abs(w), u = Math.max(0, Math.min(a, lip) - T.floor);
     let h = (much * u * u) / (2 * T.wall);

@@ -31,6 +31,7 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/chuck.js`, `character.js`, `locomotion.js`, `ragdoll.js` | Chuck on foot, his body, how he moves, how he falls; and the camera. |
 | `src/chuckreal*.js`, `chuckhead.js`, `chuckhands.js`, `chuckscarf.js` | His detailed look, used wherever WebGPU runs. |
 | `src/snow/`, `src/gpusnow.js` | Snow: how it settles, tracks pressed into it, wind, flakes, spray. |
+| `src/snow/layers.js` | What kind of snow lies where on a packed course: ice, firm or loose, worked out by a few storms, the wind and skiers, then worn by Chuck. After Cordonnier et al. 2018, [Interactive Generation of Time-evolving, Snow-Covered Landscapes with Avalanches](https://hal.archives-ouvertes.fr/hal-01736971). |
 | `src/gpu*.js`, `chunks.js`, `weld.js`, `shadowlod.js` | Drawing, and keeping memory low enough for a phone. |
 
 ## Making a course
@@ -38,7 +39,9 @@ stamps every file's address with a version, so a returning player never gets a m
 Copy `courses/the-bobbin.json`, give it a new `id` (the same as its file name), and add it to
 `courses/index.json`. The line is drawn like a toy track: `[60]` is 60 m straight on, `[24, -90]` a
 right turn of 90 degrees on a 24 m radius (+ is left). With a `track`, every turn gets its berm by
-itself, the sharper the turn the higher the wall. Two rules: keep the radius at 20 m or more, or the
+itself, the sharper the turn the higher the wall; the higher up it, the icier. Speed is what puts him on
+the walls, so the hill wants to be steep: he needs about 90 km/h round a 24 m turn to ride at 45
+degrees. `rolls` are humps across the straights that throw him. Two rules: keep the radius at 20 m or more, or the
 banks on the inside of the turn run into each other; and leave 6 to 10 m straight between opposite
 turns. Then `npm run stamp`, and open it with `?course=its-id`.
 
