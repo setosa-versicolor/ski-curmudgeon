@@ -1,0 +1,18 @@
+{
+  "id": "curmudgeon-run",
+  "name": "Curmudgeon Run",
+  "mountain": {
+    "peak": [0, 1600], "height": 400, "radius": 900, "steepness": 1.6,
+    "shelf": { "at": [0, 1606], "z": 394, "inner": 9, "outer": 20 }
+  },
+  "line": [[0, 1600], [-80, 480]],
+  "start": 230,
+  "finish": 860,
+  "bounds": { "bottom": 1040, "side": 230 },
+  "powder": { "depth": 0.95, "from": [120, 160], "to": [780, 900], "side": [70, 100] },
+  "kickers": [
+    { "at": 450, "across": 0, "ramp": 11, "back": 6, "half": 3.2, "edge": 2.5, "lipSlope": -0.02, "groom": 65 }
+  ],
+  "trees": { "count": 6500, "clear": 22, "band": [120, 1000], "side": 70, "seed": "curmudgeon-run", "view": [[-80, 560], [0, 0]] },
+  "banner": { "at": 244, "text": "CURMUDGEON RUN" }
+}

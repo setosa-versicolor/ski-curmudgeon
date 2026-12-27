@@ -1,0 +1,189 @@
+// Node (TSL) versions of the game's custom materials, for the WebGPU renderer. They run on
+// WebGPU and on its WebGL 2 fallback alike. Each is built from the original material's
+// settings, so the game code is unchanged: gpu.js swaps them in after the world is built.
+import * as THREE from 'three/webgpu';
+import {
+  Fn, vec2, vec3, float, texture, reference, positionWorld, cameraPosition, attribute, mix, smoothstep, floor,
+  fract, sin, dot, abs, min, max, clamp, step, length, normalize, mx_noise_float, bumpMap, materialColor,
+  vec4, vertexColor, varying, pow, positionGeometry, If, dFdx, dFdy, cross,
+} from 'three/tsl';
+import { SNOW_UNIFORMS } from './snow/look.js';
+import { uv as uvT, normalMap as normalMapT, positionView, normalView, normalWorldGeometry, faceDirection, sign } from 'three/tsl';
+import { snowPatch } from './snowcoat.js';
+
+// ---------- shared helpers ----------
+export const hash2 = Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
+export const noise2 = Fn(([p]) => mx_noise_float(vec3(p.x, p.y, 0.37)).mul(0.5).add(0.5));
+const uNight = reference('value', 'float', SNOW_UNIFORMS.uNight);
+// A glitter of ice crystals that twinkles as the view moves.
+export const sparkle = Fn(([wp, amount]) => {
+  const cell = floor(wp.xz.mul(30));
+  const h = hash2(cell);
+  const vd = normalize(cameraPosition.sub(wp));
+  const tw = hash2(cell.add(floor(vd.xz.mul(11).add(vd.y.mul(6)))));
+  const fade = float(1).sub(smoothstep(10, 45, length(cameraPosition.sub(wp))));
+  return vec3(1.0, 0.97, 0.9).mul(step(0.991, h).mul(step(0.5, tw)).mul(2.2).mul(fade).mul(amount));
+});
+
+// ---------- snow ----------
+// The mountain: soft lumps near the camera, and a glitter of ice crystals.
+export function snowNodeMaterial(src) {
+  const m = new THREE.MeshStandardNodeMaterial();
+  copyBasics(m, src);
+  const wp = positionWorld, near = float(1).sub(smoothstep(25, 70, length(cameraPosition.sub(wp))));
+  m.normalNode = bumpMap(noise2(wp.xz.mul(0.45)).mul(0.12).add(noise2(wp.xz.mul(1.3)).mul(0.05)).mul(near), 1.0);
+  m.colorNode = materialColor.rgb;
+  m.emissiveNode = sparkle(wp, mix(float(1), float(0.25), uNight));
+  return m;
+}
+
+export function copyBasics(m, src) {
+  for (const k of ['color', 'roughness', 'metalness', 'vertexColors', 'side', 'transparent', 'opacity', 'depthWrite', 'depthTest',
+    'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'fog', 'alphaTest', 'flatShading', 'map']) {
+    if (src[k] === undefined) continue;
+    if (src[k]?.isColor) m[k].copy(src[k]); else m[k] = src[k];
+  }
+  m.name = src.name;
+}
+
+// ---------- Chuck's fur and his snow coat ----------
+// Strands sway downwind, flutter in gusts and catch snow on their tips (as in character.js).
+// Per-strand values the GLSL took from instanceMatrix are precomputed into instanced attributes.
+import { cameraProjectionMatrix, cameraViewMatrix, cos, uniformArray, Loop, int } from 'three/tsl';
+export function prepFurMesh(mesh) {
+  if (!mesh.isInstancedMesh || mesh.geometry.attributes.aLen) return;
+  mesh.geometry = mesh.geometry.clone();
+  const n = mesh.count, len = new Float32Array(n), up = new Float32Array(n), patch = new Float32Array(n);
+  const m4 = new THREE.Matrix4(), e = m4.elements, h = (x, y, z) => { const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453; return v - Math.floor(v); };
+  for (let i = 0; i < n; i++) {
+    mesh.getMatrixAt(i, m4);
+    const l = Math.hypot(e[4], e[5], e[6]); len[i] = l; up[i] = e[5] / (l || 1);
+    patch[i] = snowPatch(e[12], e[13], e[14]) * 0.85 + h(e[12] * 10, e[13] * 10, e[14] * 10) * 0.15;   // (the skin's patches; each strand a little off)
+  }
+  mesh.geometry.setAttribute('aLen', new THREE.InstancedBufferAttribute(len, 1));
+  mesh.geometry.setAttribute('aUp', new THREE.InstancedBufferAttribute(up, 1));
+  mesh.geometry.setAttribute('aPatch', new THREE.InstancedBufferAttribute(patch, 1));
+  packFur(mesh.geometry);
+}
+// WebGPU on phones allows only 8 vertex buffers per draw, and fur reads up to 11 attributes (the
+// draw is refused over 8, and the fur not drawn). So the per-vertex attributes share one buffer,
+// and the per-strand ones (length, upness, patch) another: 4 buffers with the instance matrix and
+// colour.
+function packFur(g) {
+  const pack = (names, instanced) => {
+    const list = names.map((n) => [n, g.attributes[n]]).filter(([, a]) => a && !a.isInterleavedBufferAttribute);
+    if (list.length < 2) return;
+    const count = list[0][1].count, stride = list.reduce((s, [, a]) => s + a.itemSize, 0), data = new Float32Array(count * stride);
+    let off = 0;
+    for (const [, a] of list) { for (let i = 0; i < count; i++) for (let k = 0; k < a.itemSize; k++) data[i * stride + off + k] = a.getComponent(i, k); off += a.itemSize; }
+    const ib = instanced ? new THREE.InstancedInterleavedBuffer(data, stride, 1) : new THREE.InterleavedBuffer(data, stride);
+    off = 0;
+    for (const [n, a] of list) { g.setAttribute(n, new THREE.InterleavedBufferAttribute(ib, a.itemSize, off)); off += a.itemSize; }
+  };
+  pack(['position', 'normal', 'uv', 'color', 'aT', 'tangent'], false);
+  pack(['aLen', 'aUp', 'aPatch'], true);
+}
+// lamps: the uniforms holding the lamps nearest the camera (uLamps, uLampCount), for backlight.
+export function furNodeMaterial(src, { lamps = null } = {}) {
+  const U = src.userData.fur, m = new THREE.MeshStandardNodeMaterial();
+  copyBasics(m, src);
+  const uWind = reference('value', 'vec3', U.uWind), uTime = reference('value', 'float', U.uTime), uGust = reference('value', 'float', U.uGust);
+  const uSnow = reference('value', 'float', U.uSnow), uCover = reference('value', 'float', U.uCover);
+  const aT = attribute('aT', 'float'), hairLen = attribute('aLen', 'float'), upness = attribute('aUp', 'float'), patchK = attribute('aPatch', 'float');
+  const wp = positionWorld, tip = aT.mul(aT);
+  const ph = dot(wp, vec3(13.1, 7.7, 5.3));
+  const ws = length(uWind), wd = uWind.div(max(ws, 0.01)).mul(step(0.01, ws)), strength = min(ws.div(12), 1);
+  let sway = wd.mul(strength).mul(0.55).mul(sin(uTime.mul(uGust.mul(5).add(6)).add(ph)).mul(0.25).add(0.75));
+  sway = sway.add(vec3(sin(uTime.mul(2.1).add(ph)), 0, cos(uTime.mul(1.7).add(ph.mul(1.3)))).mul(0.06)).sub(vec3(0, strength.mul(0.12), 0));
+  // Inertia: strands lag behind the body's accelerations (character.js secondary()).
+  // (?inertia=0 turns this off, for tracking down device-specific problems.)
+  if (U.uInertia && new URLSearchParams(location.search).get('inertia') !== '0') sway = sway.add(reference('value', 'vec3', U.uInertia));
+  m.vertexNode = cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(wp.add(sway.mul(tip).mul(hairLen)), 1)));
+  let snowy = uSnow.mul(smoothstep(-0.2, 0.7, upness)).mul(smoothstep(0.35, 0.9, aT));
+  // (none at all with no cover: the patches under 0.35 started part-frosted)
+  const frost = smoothstep(patchK.sub(0.35), patchK.add(0.1), uCover.mul(1.1)).mul(smoothstep(0, 0.05, uCover));
+  snowy = max(snowy, frost.mul(mix(0.55, 0.97, smoothstep(0.1, 0.9, aT))));
+  // Slush soaks the fur on his feet and lower legs: darker, slicker, clumped.
+  const wetK = U.uWet ? reference('value', 'float', U.uWet).mul(float(1).sub(smoothstep(0.15, 0.55, wp.y.sub(reference('value', 'float', U.uFeetY))))) : float(0);
+  m.colorNode = mix(mix(vertexColor().rgb, vertexColor().rgb.mul(0.55), wetK), vec3(0.97, 0.98, 1.0), clamp(varying(snowy), 0, 1).mul(float(1).sub(wetK)));
+  m.roughnessNode = mix(float(0.85), float(0.45), wetK);
+  // At night he must read against the dark snow: lamps behind him shine through his fur tips (a
+  // warm glowing outline), the moon rims him cool, and a little lift keeps him from going black.
+  // Worked out per strand (in the vertex stage), so it's cheap.
+  const V = normalize(cameraPosition.sub(wp));
+  let glowV = vec3(0);
+  if (lamps) {
+    const L = uniformArray(lamps.uLamps.value, 'vec3'), count = reference('value', 'float', lamps.uLampCount);
+    const sum = Fn(() => {
+      const acc = float(0).toVar();
+      Loop({ start: int(0), end: count.toInt(), type: 'int', condition: '<' }, ({ i }) => {   // (the lamps there are: none by day)
+        const d = L.element(i).sub(wp), dist = length(d), Ld = d.div(dist.max(0.01));
+        const back = pow(max(dot(V.negate(), Ld), 0), 4).mul(0.65).add(0.05);
+        acc.addAssign(back.div(dist.mul(dist).mul(0.012).add(1)));
+      });
+      return acc;
+    })();
+    glowV = vec3(1.0, 0.62, 0.3).mul(sum);
+  }
+  const MOON = normalize(vec3(-1400, 1500, -3000));
+  const moonRim = pow(float(1).sub(max(dot(V, MOON), 0)), 2).mul(0.05);
+  const strandGlow = varying(glowV.mul(tip.mul(0.8).add(0.1)).add(vec3(0.55, 0.68, 1.0).mul(moonRim).mul(tip)));
+  m.emissiveNode = strandGlow.mul(mix(vertexColor().rgb, vec3(1), 0.3)).mul(uNight).add(vertexColor().rgb.mul(uNight).mul(0.035));
+  return m;
+}
+// Snow caked on his skin as he gets covered (coverU.value from 0 to 1): it lies in the blots of
+// snowPatch, more on what faces up, thick with a ragged, crumbling edge, and hides the shine of
+// what's under it. Costs next to nothing while there's none on him: the noise is skipped.
+const snowPatchT = (p) => {
+  const a = sin(p.x.mul(29).add(sin(p.y.mul(19).add(p.z.mul(13))).mul(1.9))), b = sin(p.y.mul(32).add(2).add(sin(p.z.mul(21).add(p.x.mul(15))).mul(1.7))), c = sin(p.z.mul(30).add(4).add(sin(p.x.mul(20).add(p.y.mul(12))).mul(1.8)));
+  return smoothstep(0.08, 0.92, a.add(b).add(c).div(6).add(0.5));
+};
+export function cakeWithSnow(m, coverU) {
+  const cover = reference('value', 'float', coverU), p = positionGeometry;
+  const patch = varying(snowPatchT(p));   // (big and smooth: once per corner is enough)
+  // x: how much snow (0 to 1), y: its height in metres, z: its grain
+  const snow = Fn(() => {
+    const o = vec3(0).toVar();
+    If(cover.greaterThan(0.001), () => {
+      const lumps = mx_noise_float(p.mul(34)), grain = mx_noise_float(p.mul(150));
+      const s = cover.mul(1.15).sub(patch.mul(0.85)).add(lumps.mul(0.24)).add(normalWorldGeometry.y.mul(0.1)).toVar();
+      // (the height leaves the grain out: finer than a pixel or two, it lit up as squares)
+      o.assign(vec3(smoothstep(0, 0.09, s.add(grain.mul(0.12))).mul(smoothstep(0, 0.05, cover)), smoothstep(-0.05, 0.4, s).mul(lumps.mul(0.35).add(1)).mul(0.014), grain));
+    });
+    return o;
+  })().toVar();
+  const k = snow.x, bare = float(1).sub(k);
+  m.colorNode = mix(m.colorNode, vec3(0.95, 0.97, 1.0).mul(snow.z.mul(0.05).add(0.98)), k.mul(0.96));
+  m.roughnessNode = mix(m.roughnessNode ?? float(m.roughness), float(0.95), k);
+  for (const n of ['clearcoatNode', 'sheenNode', 'emissiveNode']) if (m[n]) m[n] = m[n].mul(bare);
+  m.normalNode = raised(m.normalNode ?? normalView, snow.y);
+  return m;
+}
+// The surface normal N with a height h (metres) on it, from how h changes across the screen.
+const raised = (N, h) => {
+  const dx = dFdx(positionView), dy = dFdy(positionView), r1 = cross(dy, N), r2 = cross(N, dx), det = dot(dx, r1).mul(faceDirection);
+  return normalize(max(abs(det), 1e-9).mul(N).sub(r1.mul(dFdx(h)).add(r2.mul(dFdy(h))).mul(sign(det))));
+};
+// The clods stuck on him: crumbly all over.
+export function clodNodeMaterial(src) {
+  const m = new THREE.MeshStandardNodeMaterial(), p = positionGeometry;
+  copyBasics(m, src);
+  const crumbs = mx_noise_float(p.mul(42)).mul(0.65).add(mx_noise_float(p.mul(95)).mul(0.35)).toVar();
+  m.colorNode = materialColor.rgb.mul(smoothstep(-0.5, 0.35, crumbs).mul(0.12).add(0.9));   // (hollows a little darker)
+  m.normalNode = raised(normalView, crumbs.mul(0.007));
+  return m;
+}
+export function skinSnowNodeMaterial(src) {
+  const m = new THREE.MeshStandardNodeMaterial();
+  copyBasics(m, src);
+  // (Chuck's skin has his undercoat: a fur map and its normal map.)
+  let base = materialColor.rgb;
+  if (src.map) {
+    const uvR = uvT().mul(vec2(src.map.repeat.x, src.map.repeat.y));
+    m.map = null;   // (applied here, with its repeat)
+    base = base.mul(texture(src.map, uvR).rgb);
+    if (src.normalMap) m.normalNode = normalMapT(texture(src.normalMap, uvR), vec2(src.normalScale.x, src.normalScale.y));
+  }
+  m.colorNode = base;
+  return cakeWithSnow(m, src.userData.skinSnow);
+}

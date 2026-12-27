@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0e1a3a">
+<title>Ski Curmudgeon</title>
+<style>
+  :root {
+    --ink: #fff; --panel: rgba(20, 28, 48, 0.62); --accent: #8fd14f;
+    --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
+    --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
+  }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: #0e1a3a;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    /* No page zoom, scroll, bounce, text selection or long-press menus. */
+    touch-action: none; overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+  }
+  body { position: fixed; inset: 0; }
+  canvas#game { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
+  .panel { position: fixed; background: var(--panel); color: var(--ink); border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(4px); pointer-events: none; }
+  #prompt { left: 50%; bottom: 18%; transform: translateX(-50%); font-size: 16px; display: none; }
+  #prompt.on { display: block; }
+  #toast { left: 50%; top: 22%; transform: translateX(-50%); font-size: 18px; opacity: 0; transition: opacity 0.3s; }
+  #toast.on { opacity: 1; }
+  #toast { max-width: min(560px, 86vw); text-align: center; line-height: 1.35; }
+  #meter { left: 50%; top: calc(64px + var(--st)); transform: translateX(-50%); font-size: 13px; display: none; text-align: center; min-width: 200px; }
+  #meter.on { display: block; }
+  #meterBar { height: 7px; border-radius: 4px; background: rgba(255,255,255,0.15); overflow: hidden; margin-top: 4px; }
+  #meterFill { height: 100%; width: 0%; background: linear-gradient(90deg, #8fd14f, #f2c14e 55%, #e2504f); transition: width 0.15s; }
+  #meter.warn #meterLabel { color: #ffb4a8; }
+  #fade { position: fixed; inset: 0; background: #05070d; opacity: 0; pointer-events: none; transition: opacity 0.22s; z-index: 30; }
+  #fade.on { opacity: 1; }
+  /* ---------- loading ---------- */
+  #loading { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 35%, #1d3266 0%, #0b1430 70%); color: #dfe8ff; overflow: hidden; transition: opacity 0.6s; }
+  #loading.gone { opacity: 0; pointer-events: none; }
+  #loading.off { display: none; }
+  /* (Up again if the phone's graphics give out: quicker, no progress bar.) */
+  #loading.busy { transition: opacity 0.2s; }
+  #loading.busy .bar { display: none; }
+  #loading .lcard { display: grid; justify-items: center; gap: 14px; text-align: center; padding: 20px; }
+  #loading h1 { margin: 0; font: 700 clamp(28px, 7vw, 46px)/1.1 Georgia, serif; color: #fff3c4; letter-spacing: 0.02em; text-shadow: 0 2px 18px rgba(255, 200, 110, 0.45); }
+  #loading .flake { width: 84px; height: 84px; animation: spin 6s linear infinite; filter: drop-shadow(0 0 10px rgba(180, 220, 255, 0.7)); }
+  #loading .bar { width: min(260px, 70vw); height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+  #loading .fill { height: 100%; width: 3%; border-radius: 4px; background: linear-gradient(90deg, #8fd14f, #ffd166); transition: width 0.4s ease-out; }
+  #loading .step { font-size: 14px; opacity: 0.8; min-height: 1.4em; }
+  #loading .snow { position: absolute; top: -10px; color: #fff; opacity: 0.8; animation: fall linear infinite; pointer-events: none; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes fall { to { transform: translate3d(40px, 110vh, 0) rotate(240deg); } }
+
+  /* ---------- menus and cards ---------- */
+  .overlay { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: rgba(8, 14, 34, 0.55); backdrop-filter: blur(3px); padding: 16px; }
+  .overlay.on { display: grid; }
+  .card { background: rgba(20, 28, 52, 0.92); color: #eef2ff; border-radius: 16px; padding: 20px 22px; max-width: 420px; width: 100%; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); max-height: calc(100dvh - 32px); overflow: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  .card h2 { margin: 0 0 4px; font: 700 26px/1.15 Georgia, serif; color: #fff3c4; }
+  .card p { margin: 6px 0 14px; opacity: 0.85; line-height: 1.45; font-size: 14px; }
+  .set { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; border-radius: 12px; padding: 11px 16px; margin: 8px 0; font: inherit; color: #fff; background: rgba(255, 255, 255, 0.1); cursor: pointer; }
+  .set > span { flex: 1; } .set b { display: block; font-size: 16px; } .set small { display: block; font-size: 13px; line-height: 1.35; opacity: 0.8; margin-top: 1px; }
+  .set i { display: none; }
+  .set[role="switch"] i { display: block; flex: none; position: relative; width: 46px; height: 28px; border-radius: 14px; background: rgba(255, 255, 255, 0.22); transition: background 0.15s; }
+  .set i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+  .set[aria-checked="true"] i { background: #5cab45; } .set[aria-checked="true"] i::after { transform: translateX(18px); }
+  .row { display: flex; gap: 10px; margin-top: 8px; }
+  .row button { flex: 1; border: 0; border-radius: 10px; padding: 11px; font: 600 15px system-ui, sans-serif; color: #fff; background: rgba(255, 255, 255, 0.12); cursor: pointer; }
+  .row button.primary { background: #3f8f3a; }
+  .ctl { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; font-size: 14px; margin: 10px 0 6px; }
+  .ctl kbd { background: rgba(255, 255, 255, 0.16); border-radius: 5px; padding: 1px 7px; font-family: inherit; white-space: nowrap; justify-self: start; }
+
+  /* ---------- top bar: small round icon buttons ---------- */
+  #topbar { position: fixed; z-index: 20; top: calc(10px + var(--st)); right: calc(10px + var(--sr)); display: flex; gap: 8px; }
+  #topbar button { width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.3); background: rgba(20, 28, 48, 0.6); color: #fff; font: 600 17px system-ui, sans-serif; display: grid; place-items: center; padding: 0; backdrop-filter: blur(4px); cursor: pointer; touch-action: none; }
+
+
+  /* ---------- touch ---------- */
+  #touch { display: none; }
+  body.touch #touch { display: block; }
+  body.touch #prompt { display: none !important; }
+  #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
+  #stick.on { opacity: 1; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,0.55); transform: translate(-50%, -50%); }
+  .tbtn {
+    position: fixed; border: 0; border-radius: 50%; color: #fff; font: 600 14px system-ui, sans-serif;
+    background: rgba(20, 28, 48, 0.6); border: 2px solid rgba(255,255,255,0.35); backdrop-filter: blur(4px);
+    touch-action: none; display: grid; place-items: center; padding: 0;
+  }
+  .tbtn.pressed { background: rgba(143, 209, 79, 0.7); }
+  #btnJump.alt { background: rgba(70, 140, 200, 0.7); border-color: rgba(220, 240, 255, 0.8); }
+  #btnJump { right: calc(22px + var(--sr)); bottom: calc(26px + var(--sb)); width: 78px; height: 78px; font-size: 15px; }
+  #btnTop { right: calc(30px + var(--sr)); bottom: calc(116px + var(--sb)); width: 62px; height: 62px; font-size: 14px; background: rgba(214, 40, 40, 0.6); line-height: 1.1; z-index: 5; cursor: pointer; }
+  #btnTop small { display: block; font-size: 10px; font-weight: 500; opacity: 0.8; }
+  body.touch #btnTop small { display: none; }
+  #btnSkis { right: calc(112px + var(--sr)); bottom: calc(40px + var(--sb)); width: 72px; height: 72px; background: rgba(98, 216, 78, 0.75); display: none; }
+  #btnSkis.on { display: grid; }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.min.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.min.js",
+    "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js",
+    "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.min.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
+    "./src/audio.js": "./src/audio.js?v=8ded6784e0",
+    "./src/character.js": "./src/character.js?v=8ded6784e0",
+    "./src/chuck.js": "./src/chuck.js?v=8ded6784e0",
+    "./src/chuckhands.js": "./src/chuckhands.js?v=8ded6784e0",
+    "./src/chuckhead.js": "./src/chuckhead.js?v=8ded6784e0",
+    "./src/chuckreal.js": "./src/chuckreal.js?v=8ded6784e0",
+    "./src/chuckrealize.js": "./src/chuckrealize.js?v=8ded6784e0",
+    "./src/chuckscarf.js": "./src/chuckscarf.js?v=8ded6784e0",
+    "./src/chunks.js": "./src/chunks.js?v=8ded6784e0",
+    "./src/gpu.js": "./src/gpu.js?v=8ded6784e0",
+    "./src/gpufx.js": "./src/gpufx.js?v=8ded6784e0",
+    "./src/gpumats.js": "./src/gpumats.js?v=8ded6784e0",
+    "./src/gpumem.js": "./src/gpumem.js?v=8ded6784e0",
+    "./src/gpusnow.js": "./src/gpusnow.js?v=8ded6784e0",
+    "./src/gputrees.js": "./src/gputrees.js?v=8ded6784e0",
+    "./src/locomotion.js": "./src/locomotion.js?v=8ded6784e0",
+    "./src/main.js": "./src/main.js?v=8ded6784e0",
+    "./src/mountain.js": "./src/mountain.js?v=8ded6784e0",
+    "./src/ragdoll.js": "./src/ragdoll.js?v=8ded6784e0",
+    "./src/run.js": "./src/run.js?v=8ded6784e0",
+    "./src/scenery.js": "./src/scenery.js?v=8ded6784e0",
+    "./src/sdf.js": "./src/sdf.js?v=8ded6784e0",
+    "./src/shadowlod.js": "./src/shadowlod.js?v=8ded6784e0",
+    "./src/skis.js": "./src/skis.js?v=8ded6784e0",
+    "./src/snow/contact.js": "./src/snow/contact.js?v=8ded6784e0",
+    "./src/snow/flakes.js": "./src/snow/flakes.js?v=8ded6784e0",
+    "./src/snow/look.js": "./src/snow/look.js?v=8ded6784e0",
+    "./src/snow/particles.js": "./src/snow/particles.js?v=8ded6784e0",
+    "./src/snow/settle.js": "./src/snow/settle.js?v=8ded6784e0",
+    "./src/snow/trail.js": "./src/snow/trail.js?v=8ded6784e0",
+    "./src/snow/wind.js": "./src/snow/wind.js?v=8ded6784e0",
+    "./src/snowcoat.js": "./src/snowcoat.js?v=8ded6784e0",
+    "./src/touch.js": "./src/touch.js?v=8ded6784e0",
+    "./src/town.js": "./src/town.js?v=8ded6784e0",
+    "./src/util3d.js": "./src/util3d.js?v=8ded6784e0",
+    "./src/weld.js": "./src/weld.js?v=8ded6784e0"
+  }
+}
+</script>
+<!-- preload -->
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.webgpu.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/utils/BufferGeometryUtils.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/BloomNode.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/GTAONode.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/SMAANode.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/FXAANode.js">
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/math/MeshSurfaceSampler.js">
+<link rel="modulepreload" href="./src/main.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/mountain.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/scenery.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/util3d.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/snow/look.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/chunks.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/town.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/gpu.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/gpumats.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/snowcoat.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/gputrees.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/gpusnow.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/snow/settle.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/gpufx.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/gpumem.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/shadowlod.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/weld.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/chuck.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/character.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/locomotion.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/ragdoll.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/run.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/skis.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/snow/wind.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/snow/trail.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/snow/flakes.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/snow/particles.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/snow/contact.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/touch.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/audio.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/chuckrealize.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/chuckreal.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/chuckhead.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/sdf.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/chuckhands.js?v=8ded6784e0">
+<link rel="modulepreload" href="./src/chuckscarf.js?v=8ded6784e0">
+<link rel="preload" as="image" crossorigin href="backdrop/town-day.webp?v=8ded6784e0">
+<link rel="preload" as="image" crossorigin href="backdrop/town-night.webp?v=8ded6784e0">
+<link rel="preload" as="fetch" crossorigin href="backdrop/town.json?v=8ded6784e0">
+<link rel="preload" as="fetch" crossorigin href="courses/curmudgeon-run.json?v=8ded6784e0">
+<!-- /preload -->
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="loading">
+  <div class="lcard">
+    <svg class="flake" viewBox="-50 -50 100 100" aria-hidden="true"><g stroke="#e8f3ff" stroke-width="5" stroke-linecap="round" fill="none">
+      <g id="arm"><path d="M0 0V-44M0-26l-10-10M0-26l10-10M0-12l-8-8M0-12l8-8"/></g>
+      <use href="#arm" transform="rotate(60)"/><use href="#arm" transform="rotate(120)"/><use href="#arm" transform="rotate(180)"/><use href="#arm" transform="rotate(240)"/><use href="#arm" transform="rotate(300)"/></g>
+      <circle r="6" fill="#ffd166"/></svg>
+    <h1>Ski Curmudgeon</h1>
+    <div class="bar"><div class="fill" id="loadFill"></div></div>
+    <div class="step" id="loadStep">Riding the lift up…</div>
+  </div>
+</div>
+<div id="settings" class="overlay"><div class="card">
+  <h2>Settings</h2>
+  <button class="set" id="setSound" role="switch" aria-checked="true"><span><b>Sound</b></span><i></i></button>
+  <button class="set" id="setCool" role="switch" aria-checked="false"><span><b>Cool mode</b><small>30 frames a second: cooler, and easier on the battery. Off is smoother.</small></span><i></i></button>
+  <button class="set" id="setHelp"><span><b>How to play</b></span>›</button>
+  <button class="set" id="crashBtn" style="display:none"><span><b>Crash reports (<span id="crashCount">0</span>)</b></span>›</button>
+  <div class="row"><button class="primary" id="setDone">Done</button></div>
+</div></div>
+<div id="intro" class="overlay"><div class="card">
+  <h2>Ski Curmudgeon</h2>
+  <p>You’re Chuck, a green curmudgeon on red skis. Get down the mountain, off the big jump, and wipe out in style.</p>
+  <div class="ctl" id="ctlTouch">
+    <kbd>Left side</kbd><span>drag to steer; up to tuck, down to snowplough</span>
+    <kbd>In the air</kbd><span>steer to spin, up or down to flip</span>
+    <kbd>Jump</kbd><span>a little hop</span>
+    <kbd>Right side</kbd><span>drag to look, pinch to zoom</span>
+    <kbd>Skis on</kbd><span>after a wipeout: clip back in where you are</span>
+    <kbd>Top</kbd><span>back up for another go</span>
+  </div>
+  <div class="ctl" id="ctlKeys">
+    <kbd>A D</kbd><span>steer; in the air, spin</span>
+    <kbd>W S</kbd><span>tuck and snowplough; in the air, flip</span>
+    <kbd>Space</kbd><span>a little hop</span>
+    <kbd>E</kbd><span>after a wipeout: clip back in where you are</span>
+    <kbd>R</kbd><span>back to the top</span>
+    <kbd>Drag</kbd><span>look (double-click locks the mouse) · scroll to zoom</span>
+    <kbd>N</kbd><span>day and night</span>
+  </div>
+  <div class="row"><button class="primary" id="introOk">Let’s ski</button></div>
+</div></div>
+<div id="topbar">
+  <button id="tbNight" title="Day / night" aria-label="Day or night">☾</button>
+  <button id="tbSettings" title="Settings" aria-label="Settings">⚙︎</button>
+</div>
+<div id="prompt" class="panel">Press <b>E</b> to clip back into your skis</div>
+<div id="meter" class="panel on"><span id="meterLabel"></span><div id="meterBar"><div id="meterFill"></div></div></div>
+<div id="toast" class="panel"></div>
+<div id="fade"></div>
+<button class="tbtn" id="btnTop" data-act="top">Top<small>R</small></button>
+<div id="touch">
+  <div id="stick"><div id="knob"></div></div>
+  <button class="tbtn" id="btnJump" data-act="jump">Jump</button>
+  <button class="tbtn" id="btnSkis" data-act="skis">Skis on</button>
+</div>
+<script>
+// Loading progress, called by main.js between its steps (awaiting it lets the page paint).
+(() => {
+  const L = document.getElementById('loading');
+  for (let i = 0; i < 26; i++) { const f = document.createElement('span'); f.className = 'snow'; f.textContent = '❄'; f.style.left = Math.random() * 100 + 'vw'; f.style.fontSize = 8 + Math.random() * 14 + 'px'; f.style.animationDuration = 5 + Math.random() * 7 + 's'; f.style.animationDelay = -Math.random() * 10 + 's'; L.appendChild(f); }
+  window.__load = (text, frac) => {
+    document.getElementById('loadStep').textContent = text;
+    if (frac != null) document.getElementById('loadFill').style.width = Math.round(frac * 100) + '%';
+    return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  };
+})();
+</script>
+<script>
+// Flight recorder. When iOS runs short of memory it kills the page outright and Safari reloads
+// it: no event, no error. So while the game runs we keep a running note (what it was doing,
+// how big the scene is, recent errors) saved every few seconds, and mark it closed when the
+// page is closed properly. Found unclosed on the next load = it crashed; the note is kept as a
+// crash report (the last 10), viewable and copyable from Settings ("Crash reports"), or ?crashlog.
+(() => {
+  const KEY = 'skicurmudgeon.flight', LOG = 'skicurmudgeon.crashes';
+  const get = (k) => { try { return JSON.parse(localStorage.getItem(k) ?? 'null'); } catch { return null; } };
+  const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* full or private */ } };
+  // The last session: did it end cleanly?
+  const prev = get(KEY), crashes = get(LOG) ?? [];
+  let fresh = null;
+  // (Phones also load pages nobody is looking at, a tab brought back out of sight, and drop them again
+  // before a single frame is drawn. The game never started, so that's no crash. If the page thought it was on
+  // show it's still noted, as what it was, without the heads-up.)
+  const unseen = prev?.drew === false && !prev.dead;
+  if (prev && !prev.clean && prev.beats > 0 && !(unseen && prev.hidden)) {
+    prev.ended = prev.t; prev.kind = unseen ? 'closed before it was drawn' : prev.dead ? 'graphics stopped: ' + prev.dead : prev.hidden ? 'killed in the background' : 'crashed while playing';
+    crashes.push(prev); while (crashes.length > 10) crashes.shift(); put(LOG, crashes);
+    if (!prev.hidden && !unseen) fresh = prev;
+  }
+  // (Which build: the stamp on the game's modules in the import map, from tools/stamp.mjs.)
+  const build = /\?v=(\w+)/.exec(document.querySelector('script[type="importmap"]')?.textContent ?? '')?.[1] ?? '?';
+  const rec = { id: Date.now().toString(36), start: Date.now(), t: Date.now(), beats: 0, clean: false, hidden: document.hidden, drew: false,
+    build, ua: navigator.userAgent, url: location.search, screen: `${screen.width}x${screen.height}@${devicePixelRatio}`,
+    phase: 'loading', errors: [], trend: [] };
+  const save = () => { rec.t = Date.now(); put(KEY, rec); };
+  const loadStep = window.__load;
+  if (loadStep) window.__load = (text, frac) => { rec.phase = 'loading: ' + text; save(); return loadStep(text, frac); };
+  // What the game is up to (main.js fills in window.__flightState).
+  let frames = 0, worst = 0, lastF = performance.now();
+  const tick = (now) => { if (!rec.drew) { rec.drew = true; save(); } frames++; worst = Math.max(worst, now - lastF); lastF = now; requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  let lastBeat = performance.now();
+  setInterval(() => {
+    const now = performance.now(), secs = (now - lastBeat) / 1000; lastBeat = now;
+    rec.beats++; rec.up = Math.round((Date.now() - rec.start) / 1000);
+    rec.fps = Math.round(frames / secs); rec.worstFrameMs = Math.round(worst); frames = 0; worst = 0;
+    try { rec.state = window.__flightState?.() ?? rec.state; } catch (e) { rec.state = { err: String(e) }; }
+    if (performance.memory) rec.heapMB = Math.round(performance.memory.usedJSHeapSize / 1048576);
+    // Every 20 s, a sample for the trend (is something growing until it falls over?).
+    if (rec.beats % 10 === 1) { rec.trend.push({ up: rec.up, fps: rec.fps, heapMB: rec.heapMB, ...(rec.state?.mem ?? {}) }); if (rec.trend.length > 30) rec.trend.shift(); }
+    save();
+  }, 2000);
+  window.__flight = {
+    phase(p) { rec.phase = p; try { rec.state = window.__flightState?.() ?? rec.state; } catch { /* not ready */ } save(); },
+    error(m) { rec.errors.push(`${Math.round((Date.now() - rec.start) / 1000)}s ${String(m).slice(0, 300)}`); if (rec.errors.length > 12) rec.errors.shift(); save(); },
+    note(m) { this.error('note: ' + m); },
+    // The phone's graphics died under the page (main.js gpuDied): it's about to reload, which is no clean end.
+    dead(why) { rec.dead = String(why).slice(0, 200); try { rec.state = window.__flightState?.() ?? rec.state; } catch { /* as it was */ } save(); },
+  };
+  const closed = () => { rec.clean = !rec.dead; save(); };
+  addEventListener('pagehide', closed); addEventListener('beforeunload', closed);
+  addEventListener('pageshow', () => { if (rec.clean) { rec.clean = false; save(); } });   // back from the bfcache
+  document.addEventListener('visibilitychange', () => { rec.hidden = document.hidden; save(); });
+  // (errors reach the record through window.__report, below)
+  save();
+
+  // The crash reports, as a page you can read and copy.
+  const show = () => {
+    const list = get(LOG) ?? [];
+    let o = document.getElementById('crashes');
+    if (!o) {
+      o = document.createElement('div'); o.id = 'crashes'; o.className = 'overlay on'; o.style.zIndex = 60;
+      o.innerHTML = '<div class="card" style="max-width:min(640px,92vw)"><h2>Crash reports</h2><p id="crashSum"></p><pre id="crashText" style="max-height:50vh;overflow:auto;font:11px/1.35 ui-monospace,monospace;white-space:pre-wrap;background:rgba(0,0,0,.25);padding:8px;border-radius:8px"></pre><div class="row"><button id="crashClear">Clear</button><button id="crashCopy">Copy</button><button class="primary" id="crashClose">Close</button></div></div>';
+      document.body.appendChild(o);
+      const on = (id, f) => document.getElementById(id).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); f(); });
+      on('crashClose', () => o.remove());
+      on('crashClear', () => { put(LOG, []); o.remove(); window.__flightMenu?.(); });
+      on('crashCopy', async () => { const t = document.getElementById('crashText').textContent; try { await navigator.clipboard.writeText(t); document.getElementById('crashCopy').textContent = 'Copied!'; } catch { const r = document.createRange(); r.selectNodeContents(document.getElementById('crashText')); getSelection().removeAllRanges(); getSelection().addRange(r); } });
+    }
+    document.getElementById('crashSum').textContent = list.length ? `${list.length} unexpected ${list.length > 1 ? 'reloads' : 'reload'} recorded on this device. Copy and paste them to whoever is fixing it.` : 'No crashes recorded on this device.';
+    document.getElementById('crashText').textContent = list.slice().reverse().map((c) => JSON.stringify({ when: new Date(c.ended).toLocaleString(), utc: new Date(c.ended).toISOString().slice(0, 19).replace('T', ' '), build: c.build ?? '(not recorded)', kind: c.kind, upSecs: c.up, phase: c.phase, fps: c.fps, worstFrameMs: c.worstFrameMs, heapMB: c.heapMB, state: c.state, errors: c.errors, trend: c.trend, screen: c.screen, url: c.url, ua: c.ua }, null, 1)).join('\n\n');
+  };
+  window.__crashes = { count: () => (get(LOG) ?? []).length, show, fresh };
+  if (/[?&]crashlog\b/.test(location.search)) addEventListener('DOMContentLoaded', show);
+})();
+</script>
+<script>
+// Errors on screen: phones have no console, so anything that goes wrong while loading or
+// drawing shows up in a small box at the bottom (tap it to hide). Each message once.
+(() => {
+  const seen = new Set();
+  window.__report = (msg) => {
+    msg = String(msg).slice(0, 400);
+    if (seen.has(msg) || seen.size > 6) return;
+    seen.add(msg);
+    let box = document.getElementById('errbox');
+    if (!box) {
+      box = document.createElement('div'); box.id = 'errbox';
+      Object.assign(box.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', maxHeight: '40vh', overflow: 'auto', font: '11px/1.35 ui-monospace, monospace', color: '#ffe0e0', background: 'rgba(60,0,0,.85)', padding: '6px 8px', borderRadius: '8px', zIndex: 99, whiteSpace: 'pre-wrap' });
+      box.onclick = () => box.remove();
+      (document.body ?? document.documentElement).appendChild(box);
+    }
+    window.__flight?.error(msg);
+    box.textContent += (box.textContent ? '\n' : '') + msg;
+  };
+  // Is this the phone's graphics giving out (short of memory, or never working to begin with)?
+  window.__gpuTrouble = (e) => { const m = String(e?.message ?? e); return /command ?encoder|unable to (make|finish)|device.*(lost|invalid)|(lost|invalid).*device|WebGPU: /i.test(m) || (/out of bounds|createBuffer failed/i.test(m) && /createAttribute/.test(e?.stack ?? '')); };
+  // If that stops the game loading, load it again; the second time running, with the simpler WebGL graphics
+  // (gpu.js); and if even that fails, say so, rather than leave the loading screen standing there.
+  const TRIES = 'skicurmudgeon.gputry';
+  const tries = (() => { try { const s = JSON.parse(sessionStorage.getItem(TRIES) ?? 'null'); return s && Date.now() - s.at < 300000 ? s.n : 0; } catch { return 0; } })();
+  const setTries = (n) => { try { if (n) sessionStorage.setItem(TRIES, JSON.stringify({ n, at: Date.now() })); else sessionStorage.removeItem(TRIES); return true; } catch { return false; } };
+  window.__gpuStart = { simple: tries >= 2, ok: () => setTries(0) };
+  let failed = false;
+  window.__loadFailed = (e) => {
+    if (failed) return true;
+    if (window.__game || !(window.__gpuTrouble(e) || tries >= 2)) return false;
+    failed = true;
+    window.__flight?.dead('while loading: ' + (e?.message ?? e));
+    const step = document.getElementById('loadStep'), again = tries < 2 && setTries(tries + 1);
+    step.textContent = again ? 'Your phone’s graphics didn’t start. Trying again…' : 'Your phone’s graphics won’t start. Close other tabs and apps, then tap here to try again.';
+    const reload = () => { if (!document.hidden) location.reload(); else document.addEventListener('visibilitychange', reload, { once: true }); };
+    if (again) setTimeout(reload, 1500);
+    else document.getElementById('loading').addEventListener('pointerdown', () => { setTries(0); reload(); }, { once: true });
+    return true;
+  };
+  const where = (e) => (e?.stack ?? '').split('\n').slice(0, 3).join(' | ').replace(/https?:\/\/[^ )]*\//g, '');
+  addEventListener('error', (e) => window.__loadFailed(e.error ?? e) || window.__report('Error: ' + (e.message ?? e) + (e.error ? ' @ ' + where(e.error) : '')));
+  addEventListener('unhandledrejection', (e) => window.__loadFailed(e.reason) || window.__report('Unhandled: ' + (e.reason?.message ?? e.reason) + ' @ ' + where(e.reason)));
+  // three.js reports GPU problems (device lost, pipelines that fail) through console.error.
+  const ce = console.error;
+  console.error = (...a) => { ce.apply(console, a); const m = a.map(String).join(' '); if (/WebGPU|pipeline|Device Lost|WebGL/i.test(m) && !/VALIDATE_STATUS/.test(m)) window.__report(m); };
+})();
+</script>
+<script>
+// ?timing: how long loading took, step by step, on this device, the first few frames included (tap to close).
+if (new URLSearchParams(location.search).has('timing')) {
+  const t = [[0, 'Downloading the game']], load = window.__load;
+  window.__load = (text, frac) => { if (t.at(-1)[1] !== text) t.push([performance.now(), text]); return load(text, frac); };
+  const wait = setInterval(() => {
+    if (!window.__game) return;
+    clearInterval(wait); t.push([performance.now(), 'First frames']);
+    let n = 5; const next = () => { if (n--) return requestAnimationFrame(next);
+      const end = performance.now(), s = (v) => (v / 1000).toFixed(1).padStart(5) + ' s  ', el = document.createElement('pre');
+      el.style.cssText = 'position:fixed;left:8px;top:8px;z-index:99;margin:0;padding:10px 12px;background:rgba(10,16,34,.88);color:#fff;font:12px/1.5 ui-monospace,monospace;border-radius:8px;white-space:pre-wrap;max-width:88vw';
+      el.textContent = t.map(([a, x], i) => s((t[i + 1]?.[0] ?? end) - a) + x).join('\n') + '\n' + s(end) + 'in all';
+      el.addEventListener('pointerdown', (e) => { e.stopPropagation(); el.remove(); });
+      document.body.append(el); };
+    requestAnimationFrame(next);
+  }, 20);
+}
+</script>
+<script type="module" src="./src/main.js?v=8ded6784e0"></script>
+</body>
+</html>

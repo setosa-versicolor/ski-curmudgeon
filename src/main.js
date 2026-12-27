@@ -1,0 +1,459 @@
+// Ski Curmudgeon: the page's one entry point. Builds the mountain and everything on it, then runs
+// the game: Chuck, his skis, the snow and the weather, day and night, the buttons and settings.
+import * as THREE from 'three';
+import { buildMountain } from './mountain.js';
+import { buildScenery } from './scenery.js';
+import { buildTown } from './town.js';
+import { makeGpuRenderer, makeGpuPost, convertMaterials, gpuSnow } from './gpu.js';
+import { portFx, breathFx } from './gpufx.js';
+import { warmUp, freeUploaded } from './gpumem.js';
+import { lightenShadows } from './shadowlod.js';
+import { chunkStatic } from './chunks.js';
+import { weldStatic } from './weld.js';
+import { Player } from './chuck.js';
+import { SkiRun } from './run.js';
+import { Wind } from './snow/wind.js';
+import { TrailMap } from './snow/trail.js';
+import { Flakes } from './snow/flakes.js';
+import { Particles } from './snow/particles.js';
+import { BodyContact } from './snow/contact.js';
+import { SNOW_UNIFORMS } from './snow/look.js';
+import { isTouchDevice, blockPageZoom, setupTouch } from './touch.js';
+import { Sound } from './audio.js';
+
+blockPageZoom();
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const touch = isTouchDevice();
+// Phones and tablets get a lighter version automatically; ?full forces the full one.
+const lite = params.has('lite') || (touch && !params.has('full'));
+
+// Same version tag as this module (set by tools/stamp.mjs), so the data is never stale either.
+const versioned = (path) => path + new URL(import.meta.url).search;
+const loadStep = (t, f) => window.__load?.(t, f) ?? Promise.resolve();
+
+await loadStep('Reading the trail map…', 0.05);
+const course = await (await fetch(versioned('courses/curmudgeon-run.json'))).json();
+const L = buildMountain(course);
+
+const canvas = $('game');
+const renderer = await makeGpuRenderer(canvas, { lite });
+// Chuck's realistic look (chuckrealize.js: sculpted, hair-card fur, knitted scarf) wherever WebGPU
+// runs, phones too; where the browser has none and the renderer falls back to WebGL 2, his simpler
+// model. ?chuck=game for the simpler one anywhere, ?chuck=real for the realistic one even there.
+const realMod = params.get('chuck') === 'real' || (params.get('chuck') !== 'game' && renderer.backend?.isWebGPUBackend) ? await import('./chuckrealize.js') : null;
+renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 9000);
+
+// ---------- the mountain ----------
+await loadStep('Heaping up the mountain…', 0.15);
+const scenery = buildScenery(L, { lite });
+await loadStep('Lighting Hooville’s windows…', 0.35);
+const town = await buildTown(versioned);
+scene.add(scenery.group, scenery.sky, town.group);
+
+// ---------- light: day and night ----------
+// (Only the numbers change between them, so switching builds no new shaders.)
+const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight();
+sun.castShadow = true;
+sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048);
+Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
+sun.shadow.bias = -0.0008;
+scene.add(hemi, sun, sun.target);
+scene.background = new THREE.Color(); scene.fog = new THREE.FogExp2('#ffffff', 0);
+const MODES = {
+  day: { sky: '#bcdcf5', fog: 0.00045, hemi: ['#d8ecff', '#f2ecff', 1.4], sun: ['#fff1dc', 2.4], dir: [0.45, 0.8, 0.35], exposure: 1.05 },
+  // Night: dark and blue, so the town's warm windows stand out.
+  night: { sky: '#0a1330', fog: 0.0006, hemi: ['#3d5488', '#161c31', 0.5], sun: ['#9db4ff', 0.5], dir: [-0.3, 0.9, 0.4], exposure: 1.2 },
+};
+let night = false;
+function setNight(on) {
+  night = on;
+  const m = MODES[on ? 'night' : 'day'];
+  scene.background.set(m.sky); scene.fog.color.set(m.sky); scene.fog.density = m.fog;
+  hemi.color.set(m.hemi[0]); hemi.groundColor.set(m.hemi[1]); hemi.intensity = m.hemi[2];
+  sun.color.set(m.sun[0]); sun.intensity = m.sun[1];
+  renderer.toneMappingExposure = m.exposure;
+  SNOW_UNIFORMS.uNight.value = on ? 1 : 0;
+  scenery.sky.visible = on;
+  town.setNight(on); player.rig.setNight(on); post.setNight(on);
+  shadowAt = -1e9;
+  $('tbNight').textContent = on ? '☀︎' : '☾';
+}
+// The shadow map covers the ground round Chuck. On a phone it's redrawn about 30 times a second,
+// not every frame: a shadow hardly moves in between. (When he's going so fast that his would trail
+// by more than a dot of the map, it's every frame.)
+const shadowPos = new THREE.Vector3(1e9, 0, 0);
+let shadowAt = -1e9;
+if (lite) sun.shadow.autoUpdate = false;
+function moveSun() {
+  const d = MODES[night ? 'night' : 'day'].dir, p = player.model.position, now = performance.now();
+  sun.position.set(p.x + d[0] * 400, p.y + d[1] * 400, p.z + d[2] * 400);
+  sun.target.position.copy(p);
+  if (lite && (now - shadowAt > 31 || shadowPos.distanceToSquared(p) > 0.07)) { sun.shadow.needsUpdate = true; shadowAt = now; shadowPos.copy(p); }
+}
+
+// ---------- the weather, and what it does to the snow ----------
+const wind = new Wind();
+if (params.has('wind')) wind.override = +params.get('wind');
+if (params.has('snow')) wind.snowOverride = +params.get('snow');
+const trail = new TrailMap(64, lite ? 512 : 1024);
+trail.wind = wind;   // (prints fill faster while it snows hard)
+const flakes = new Flakes(wind, lite ? { flakes: 6000, drift: 2500, near: 200 } : {});
+const puffs = new Particles(L, wind, trail, lite ? 2500 : 6000);
+scene.add(flakes.group, puffs.points);
+
+// ---------- Chuck ----------
+await loadStep('Waking the curmudgeon…', 0.5);
+const player = new Player(L, camera, canvas, { lite, fur: realMod ? realMod.REAL_FUR : null });
+player.wind = wind;
+scene.add(player.model, player.rig.clothGroup);
+
+const sound = new Sound();   // (starts on the first tap or key press)
+const contact = new BodyContact(player.rig, L, trail);
+const rnd = Math.random;
+player.onJump = () => sound.jump();
+// Footprints, and snow kicked up as he goes.
+player.onStep = (x, y, z, heading, side, run) => {
+  const d = L.snowDepthAt(x, y), j = () => rnd() - 0.5;
+  sound.step(run, d);
+  // No two prints alike: a little turn of the foot, size and depth; a toed-out stance.
+  trail.stamp(x, -y, heading + j() * 0.2 + side * 0.12, (run ? 0.62 : 0.5) * (1 + j() * 0.16), 0.26 * (1 + j() * 0.2), 0.9 + j() * 0.2, (0.3 + d * 0.6) * (1 + j() * 0.3), { side, kick: run ? 1 : 0.2 });
+  puffs.kick(x, -y, z + d * 0.6, heading, run, Math.round((run ? 12 : 6) * Math.min(2.6, d / 0.25)));   // more spray the deeper it is
+};
+// Wading: the snow he moves is wherever his body touches it (snow/contact.js), not a set trench.
+let plowed = 0;
+player.onMove = (x, y, z, heading, dist) => {
+  plowed += dist;
+  if (plowed < 0.3 || !player.onGround) return;
+  plowed = 0;
+  const T = contact.touching;
+  if (T.leg + T.body + T.arm > 0) sound.plow(L.snowDepthAt(x, y));
+};
+player.onLand = (x, y, z, impact) => {
+  sound.land(impact);
+  const s = Math.min(1, impact / 12);
+  trail.stamp(x, -y, player.heading, 0.9 + s * 0.5, 0.8 + s * 0.4, 1, 0.6);
+  puffs.burst(x, -y, z + L.snowDepthAt(x, y) * 0.6, Math.round(20 + 40 * s), 0.6 + s);
+};
+// Skidding: a spray of snow and marks behind his feet. Belly-sliding leaves a body-wide groove.
+player.onSlide = (x, y, z, dir, speed) => {
+  const d = L.snowDepthAt(x, y);
+  if (player.belly) trail.furrow(x - Math.cos(dir) * 0.4, -(y - Math.sin(dir) * 0.4), x, -y, 0.95, 0.8, 0.35 + d * 0.6); else trail.stamp(x, -y, dir, 0.9, 0.55, 0.75, 0.3 + d * 0.6);
+  puffs.kick(x, -y, z + d * 0.5, dir, true, Math.round(4 + speed * 0.8));
+};
+player.onShake = (x, y, z, amount) => puffs.shakeOff(x, -y, z, amount);
+player.onBreath = (mouth, heading) => puffs.breath(mouth, heading, night);
+player.onTumble = () => sound.tumble();
+player.onTumbleImpact = (x, y, z) => {
+  // A belly flop: a big crater and a burst of powder, and he ends up caked in snow.
+  trail.stamp(x + Math.cos(player.heading) * 0.8, -(y + Math.sin(player.heading) * 0.8), player.heading, 2.2, 1.1, 1, 1.2);
+  puffs.burst(x, -y, z + 0.3, 80, 1.5);
+};
+// While he slides, his whole body ploughs a groove, centred on his torso, as long as he is.
+player.onTumbleSlide = (x, y, z, heading, speed) => {
+  const cx = x + Math.cos(heading) * 1.1, cy = y + Math.sin(heading) * 1.1;
+  trail.stamp(cx, -cy, heading, 2.3, 0.9, 0.85, 0.55);
+  if (speed > 0.6 && rnd() < 0.5) puffs.kick(cx + Math.cos(heading) * 1.1, -(cy + Math.sin(heading) * 1.1), z + 0.2, heading, true, 4);
+};
+// Where he comes to rest: a full body print, a little deeper, with the arms' V ahead.
+player.onTumbleRest = (x, y, z, heading) => {
+  const at = (d, side = 0) => [x + Math.cos(heading) * d - Math.sin(heading) * side, -(y + Math.sin(heading) * d + Math.cos(heading) * side)];
+  trail.stamp(...at(1.1), heading, 2.4, 1.0, 1, 0.7);
+  for (const s of [-1, 1]) trail.stamp(...at(2.35, s * 0.55), heading + s * 0.75, 1.1, 0.35, 1, 0.5);
+};
+// Chuck's quirks (character.js): the sneeze's spray, the powder he flings up, snow dusted off.
+player.rig.onQuirk = (name) => {
+  const r = player.rig;
+  if (name === 'sneezeIn') sound.sneezeIn();
+  if (name === 'yawn') sound.yawn();
+  if (name === 'sneeze') {
+    sound.sneeze();
+    const m = r.mouthWorld(), fx = Math.cos(player.heading), fz = -Math.sin(player.heading);
+    for (let k = 0; k < 26; k++) {
+      const s = 1.5 + rnd() * 2.5;
+      puffs.spawn(m.x, m.y, m.z, fx * s + (rnd() - 0.5) * 1.2, -0.4 + rnd(), fz * s + (rnd() - 0.5) * 1.2, 0.5 + rnd() * 0.6, 0.05 + rnd() * 0.08, night ? 0.3 : 0.45, 2, 2.5);
+    }
+  }
+  if (name === 'fling') {
+    // Up it goes, and most of it comes down on him.
+    for (const sd of [-1, 1]) {
+      const p = r.handWorld(sd);
+      for (let k = 0; k < 18; k++) puffs.spawn(p.x, p.y + 0.1, p.z, (rnd() - 0.5) * 2, 3 + rnd() * 2.5, (rnd() - 0.5) * 2, 1.3 + rnd(), 0.08 + rnd() * 0.12, 0.85, 6, 1.0);
+    }
+    r.snow = Math.min(0.17, r.snow + 0.15);   // (a dusting: under what makes him stop to shake)
+    sound.plow(0.7);
+  }
+  if (name === 'shake') puffs.shakeOff(player.pos.x, -player.pos.y, player.pos.z, 0.2);
+  if (name === 'brush' && (r.cover > 0.05 || r.snow > 0.05)) {
+    for (const sd of [-1, 1]) { const p = r.handWorld(sd); for (let k = 0; k < 4; k++) puffs.spawn(p.x, p.y, p.z, (rnd() - 0.5) * 1.5, rnd(), (rnd() - 0.5) * 1.5, 0.7, 0.06 + rnd() * 0.06, 0.8, 5, 1.2); }
+    r.setCover(r.cover * 0.85); r.snow *= 0.8;
+  }
+};
+// Clumps of snow dropping off him as his coat fades.
+player.rig.onClumpFall = (p) => {
+  puffs.spawn(p.x, p.y, p.z, (rnd() - 0.5) * 0.6, 0.3, (rnd() - 0.5) * 0.6, 3, 0.18 + rnd() * 0.1, 0.95, 9.8, 0.2, 0);
+  puffs.burst(p.x, p.z, p.y, 6, 0.25);
+};
+
+// ---------- on the page ----------
+// Per-frame text is written only when it changes (each write makes the browser lay the page out again).
+const setText = (id, text) => { const e = $(id); if (e.__text !== text) { e.__text = text; e.textContent = text; } };
+let toastTimer = 0, fading = false;
+function toast(text) {
+  $('toast').textContent = text; $('toast').classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), Math.max(1600, text.length * 60));
+}
+function fade(fn) {
+  if (fading) return; fading = true;
+  $('fade').classList.add('on');
+  setTimeout(() => { try { fn(); } finally { $('fade').classList.remove('on'); fading = false; } }, 240);
+}
+const run = new SkiRun({ L, scene, player, puffs, trail, toast, fade, touch });
+let paused = false;
+const cards = ['settings', 'intro'];
+const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; };
+function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
+const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (!paused) run.toTop(); }, night: () => setNight(!night) };
+addEventListener('keydown', (e) => {
+  if (e.repeat) return;
+  if (paused) { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeCard(); } return; }
+  if (e.code === 'KeyE') actions.skis();
+  if (e.code === 'KeyR') actions.top();
+  if (e.code === 'KeyN') actions.night();
+  if (e.code === 'Slash') openIntro();
+});
+// Backup: if detection missed a touch screen, switch the touch controls on at the first touch.
+let touchReady = false;
+const enableTouch = () => { if (!touchReady) { touchReady = true; setupTouch(player, canvas, actions); } };
+if (touch) enableTouch();
+else {
+  addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') enableTouch(); }, { capture: true });
+  // (With a mouse, the Top button by itself.)
+  $('btnTop').addEventListener('pointerdown', (e) => { if (!touchReady) { e.preventDefault(); e.stopPropagation(); actions.top(); } });
+}
+// Buttons act on press, for touch and mouse alike; in a card that may scroll, on release, and only
+// if the finger stayed put.
+function tap(el, fn) { el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); }
+function tapScroll(el, fn) {
+  let down = null;
+  el.addEventListener('pointerdown', (e) => { e.stopPropagation(); down = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
+  el.addEventListener('pointermove', (e) => { if (down?.id === e.pointerId && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) down = null; });
+  for (const ev of ['pointercancel', 'pointerleave']) el.addEventListener(ev, () => { down = null; });
+  el.addEventListener('pointerup', (e) => { if (down?.id !== e.pointerId) return; down = null; e.preventDefault(); e.stopPropagation(); fn(); });
+}
+const INTRO = 'skicurmudgeon.intro';
+const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, '1'); } catch { /* private mode */ } show(null); };
+tap($('tbNight'), actions.night);
+tap($('tbSettings'), () => show('settings'));
+tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
+$('setSound').setAttribute('aria-checked', sound.on);
+tapScroll($('setCool'), () => setCool(!coolMode));
+tapScroll($('setHelp'), openIntro);
+tapScroll($('setDone'), closeCard);
+tapScroll($('introOk'), closeCard);
+tapScroll($('crashBtn'), () => window.__crashes?.show());
+// (The crash reports: only once there are some.)
+window.__flightMenu = () => { const n = window.__crashes?.count() ?? 0; $('crashBtn').style.display = n ? '' : 'none'; $('crashCount').textContent = n; };
+window.__flightMenu();
+
+// ---------- ready the picture ----------
+await loadStep('Grooming the run…', 0.6);
+const post = makeGpuPost(renderer, scene, camera, { lite });
+chunkStatic(scene);                       // (big meshes cut into tiles, so the parts out of view aren't drawn)
+realMod?.realizeChuck(player.rig, {});
+await convertMaterials(scene);
+await loadStep('Letting it snow…', 0.75);
+portFx(scene);
+const breath = breathFx(scene);
+const snow = await gpuSnow(L, trail, scene, renderer, { lite });
+weldStatic(scene);                        // (each distinct vertex stored once)
+if (lite) lightenShadows(scene, sun);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.fov = w / h < 1 ? 72 : 60;   // a wider view on a phone held upright
+  camera.updateProjectionMatrix();
+}
+visualViewport?.addEventListener('resize', resize);
+addEventListener('resize', resize);
+
+// ---------- adaptive resolution ----------
+// Full sharpness (up to 2 pixels per screen point) whenever the machine keeps up. When a heavy
+// stretch holds the frame rate under ~40 fps, the resolution steps down a notch, and steps back up
+// once frames are quick again. A notch that proved too slow is only retried after a while, waiting
+// longer each time, so it doesn't see-saw. ?dpr=1.5 (or any number) pins the resolution instead.
+const DPR_MAX = Math.min(devicePixelRatio, lite ? 1.5 : 2), DPR_MIN = Math.min(DPR_MAX, Math.max(1, DPR_MAX * 0.6));
+const dprPinned = Number(params.get('dpr')) > 0 ? Number(params.get('dpr')) : 0;
+const res = { dpr: dprPinned || renderer.getPixelRatio(), ft: 1 / 60, slow: 0, fast: 0, hold: 5, last: 0, failed: new Map(), check: null, noDropUntil: 0 };
+renderer.setPixelRatio(res.dpr); resize();
+function adaptResolution() {
+  const now = performance.now(), raw = res.last ? (now - res.last) / 1000 : 0;
+  res.last = now;
+  if (dprPinned || document.hidden || raw <= 0 || raw > 0.5) return;   // (a hidden tab, or a one-off hitch)
+  if ((res.hold -= raw) > 0) return;                                   // settling: just loaded, or just changed
+  res.ft += (raw - res.ft) * Math.min(1, raw / 0.75);                  // frame time, smoothed over ~¾ s
+  res.slow = res.ft > (coolMode ? 1 / 22 : 1 / 40) ? res.slow + raw : 0;
+  res.fast = res.ft < (coolMode ? 1 / 27 : 1 / 52) ? res.fast + raw : 0;
+  const set = (v) => {
+    res.dpr = Math.round(v * 100) / 100; res.slow = res.fast = 0; res.hold = 2.5; res.ft = coolMode ? 1 / 30 : 1 / 60;
+    renderer.setPixelRatio(res.dpr); resize();
+  };
+  // A step down that didn't make frames quicker (the slowness wasn't from drawing pixels) only
+  // blurred the picture: undo it, and don't try again for a minute.
+  if (res.check && (res.check.t -= raw) <= 0) {
+    const { from, ft } = res.check; res.check = null;
+    if (res.ft > ft * 0.9) { res.noDropUntil = now + 60000; set(from); return; }
+  }
+  if (!res.check && res.slow > 1.5 && res.dpr > DPR_MIN + 0.01 && !(now < res.noDropUntil)) {
+    const f = res.failed.get(res.dpr), from = res.dpr, ft = res.ft;
+    res.failed.set(res.dpr, { at: now, wait: Math.min(240, f ? f.wait * 2 : 20) });
+    set(Math.max(DPR_MIN, res.dpr - 0.25));
+    res.check = { from, ft, t: 2 };                                    // judged 2 s after the settling hold
+  } else if (res.fast > 4 && res.dpr < DPR_MAX - 0.01) {
+    const up = Math.min(DPR_MAX, res.dpr + 0.25), f = res.failed.get(Math.round(up * 100) / 100);
+    if (!f || now - f.at > f.wait * 1000) set(up);
+  }
+}
+// Cool mode (in Settings, remembered; on unless turned off on phones): 30 frames a second, about
+// half the work, so a phone stays cooler.
+const COOL = 'skicurmudgeon.cool30';
+let coolMode = false, coolAt = 0;
+function setCool(on, keep = true) {
+  coolMode = on; res.ft = on ? 1 / 30 : 1 / 60; res.slow = res.fast = 0; res.hold = Math.max(res.hold, 2.5); res.check = null;
+  $('setCool').setAttribute('aria-checked', on);
+  if (keep) try { localStorage.setItem(COOL, on ? '1' : '0'); } catch { /* private mode */ }
+}
+{ let v = params.get('cool'); if (v == null) try { v = localStorage.getItem(COOL); } catch { /* private mode */ } setCool(v == null ? lite : v === '1', false); }
+
+// ---------- the loop ----------
+const timer = new THREE.Clock();
+let skipFrame = false, gpuFails = 0, playing = false;
+function frame() {
+  if (renderer.released || gpuGone) return;   // (the page is on its way out: gpu.js)
+  requestAnimationFrame(frame);
+  // Behind a card (dimmed and blurred, the game paused) half the frames are enough. (The resolution
+  // isn't judged meanwhile: these gaps aren't slowness.)
+  if (paused) { res.hold = Math.max(res.hold, 1); if ((skipFrame = !skipFrame)) return; }
+  if (coolMode) { const now = performance.now(); if (now - coolAt < 1000 / 30 - 5) return; coolAt = now; }
+  // One bad frame shouldn't stop the game: report it on screen and keep going.
+  try { step(); gpuFails = 0; } catch (e) {
+    // (Several in a row from the GPU itself: it's gone, and every frame after will fail too.)
+    if (window.__gpuTrouble?.(e)) { if (++gpuFails >= 4) { gpuDied(e.message); return; } }
+    window.__report?.('Frame error: ' + (e?.message ?? e) + ' @ ' + (e?.stack ?? '').split('\n').slice(1, 3).join(' | '));
+  }
+}
+let jumpLabel = '', treesT = 0, nearTrees = [], sweepT = 0, freedMB = 0;
+function step() {
+  adaptResolution();
+  const dt = Math.min(timer.getDelta(), 0.05);
+  wind.update(dt);
+  sound.update(dt, { wind: wind.gust });
+  // (A gale makes him shiver; the bright day makes him squint a little.)
+  player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
+  if (!paused) { player.update(dt); run.update(dt); }
+  if (player.ride) contact.reset(); else contact.update(player.pos.z);
+  updatePage();
+  // Snow in the air and on the ground.
+  const P = player.pos;
+  if ((treesT -= dt) <= 0) { treesT = 0.5; const reach = lite ? 45 : 70; nearTrees = scenery.trees.filter((t) => Math.hypot(t[0] - P.x, t[1] + P.y) < reach); }
+  puffs.trees(nearTrees, dt);
+  puffs.whirls(dt, { x: P.x, z: -P.y });
+  puffs.update(dt); puffs.setNight(night);
+  trail.update(renderer, dt);
+  breath.update(dt, player, wind);
+  snow.update(P.x, -P.y, dt);
+  flakes.update(dt, camera, P.z, night);
+  moveSun();
+  post.render();
+  // Things first drawn just now: let go of their JavaScript copies too (gpumem.js).
+  if ((sweepT += dt) > 4) { sweepT = 0; freedMB += freeUploaded(scene, renderer) / 1048576; }
+}
+function updatePage() {
+  // The jump button says what it would do: in the air (off his skis) it's a dive into a belly slide.
+  const a = run.skis.on ? 'jump' : player.jumpAction;
+  if (a !== jumpLabel) { jumpLabel = a; $('btnJump').textContent = a === 'slide' ? 'Slide' : a === 'up' ? 'Get up' : 'Jump'; $('btnJump').classList.toggle('alt', a !== 'jump'); }
+  const off = run.canClipIn;
+  $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off);
+  const m = run.meter();
+  setText('meterLabel', m.label);
+  $('meterFill').style.width = `${Math.round(Math.max(0, Math.min(1, m.value)) * 100)}%`;
+  $('meter').classList.toggle('warn', m.warn);
+}
+
+// ---------- when the phone's graphics give out ----------
+// iOS sometimes shuts down a page's graphics (short of memory, or too hot) while the page itself
+// lives on: nothing can be drawn again until it's loaded afresh. So reload behind the loading
+// screen and start the run again. If it dies again within two minutes, ask first rather than going
+// round in circles.
+const RESUME = 'skicurmudgeon.resume';
+let gpuGone = false;
+function gpuDied(why) {
+  if (gpuGone || renderer.released) return;
+  if (!playing) { window.__loadFailed?.(new Error('WebGPU device lost: ' + why)); return; }   // (still loading: nothing to go back to)
+  gpuGone = true;
+  let last = null; try { last = JSON.parse(sessionStorage.getItem(RESUME) ?? 'null'); } catch { /* none */ }
+  const again = last && Date.now() - last.at < 120000;
+  window.__flight?.dead(why);
+  try { sessionStorage.setItem(RESUME, JSON.stringify({ at: Date.now(), night })); } catch { /* private mode */ }
+  $('errbox')?.remove();
+  const el = $('loading'); el.classList.remove('off', 'gone'); el.classList.add('busy');
+  $('loadStep').textContent = again ? 'Your phone’s graphics stopped again. Tap to carry on (closing other tabs may help).' : 'Your phone’s graphics stopped. Starting them again…';
+  // (Out of sight, wait until he's back: a page reloading in the background is the first a phone closes.)
+  const reload = () => { if (!document.hidden) location.reload(); else document.addEventListener('visibilitychange', reload, { once: true }); };
+  if (again) el.addEventListener('pointerdown', reload, { once: true });
+  else setTimeout(reload, 1200);
+}
+{ const lost = renderer.onDeviceLost; if (lost) renderer.onDeviceLost = (i) => { if (i?.reason !== 'destroyed') { console.warn('GPU lost', i?.message); gpuDied(i?.message || i?.reason || 'device lost'); } }; }
+
+// ---------- off we go ----------
+run.toTop(true);
+player.updateCamera(0.016);
+setNight(true);   // (by night there's more to draw: made ready now, though he starts by day)
+{
+  // Draw everything once, a slice a frame, so its shaders are built and its data is on the GPU behind
+  // the loading screen, not all at once on the first frame. (A small picture will do: nobody sees it.)
+  const dpr = renderer.getPixelRatio();
+  renderer.setPixelRatio(Math.min(dpr, 240 / Math.max(innerWidth, innerHeight))); resize();
+  const draw = () => { moveSun(); sun.shadow.needsUpdate = true; post.render(); };
+  try {
+    if (renderer.backend?.isWebGPUBackend) freedMB = (await warmUp(scene, renderer, draw, (k) => loadStep('Waxing the skis…', 0.85 + 0.15 * k))) / 1048576;
+    else draw();
+  } catch (e) { if (window.__gpuTrouble?.(e)) throw e; window.__report?.('Warm-up error: ' + (e?.message ?? e)); }
+  finally { renderer.setPixelRatio(dpr); resize(); }
+}
+// Back after the graphics stopped? (index.html's flight recorder keeps the crash report.)
+let back = null;
+try { back = JSON.parse(sessionStorage.getItem(RESUME) ?? 'null'); if (back?.used || Date.now() - back?.at > 300000) back = null; if (back) sessionStorage.setItem(RESUME, JSON.stringify({ at: back.at, used: true })); } catch { /* private mode */ }
+setNight(params.get('mode') === 'night' || !!back?.night);
+await loadStep('Almost ready…', 1);
+
+// The flight recorder (index.html): what the game is doing, for crash reports.
+window.__flightState = () => {
+  const i = renderer.info, P = player.pos;
+  return { course: course.id, night, paused, lite, gpu: renderer.backendName, skis: run.skis.on, pos: [Math.round(P.x), Math.round(P.y), Math.round(P.z)],
+    canvas: `${canvas.width}x${canvas.height}`, dpr: res.dpr, cool: coolMode,
+    mem: { geo: i.memory?.geometries, tex: i.memory?.textures, calls: i.render?.calls, tris: i.render?.triangles, freedMB: Math.round(freedMB) } };
+};
+window.__flight?.phase('playing');
+canvas.addEventListener('webglcontextlost', () => window.__flight?.note('WebGL context lost'));
+$('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading').classList.add('off'); }, 700);
+
+let seenIntro = false; try { seenIntro = !!localStorage.getItem(INTRO); } catch { /* private mode */ }
+if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from the top.');
+else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
+else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (⚙ Settings).');
+playing = true;
+window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, town, setNight, show };
+timer.getDelta();
+requestAnimationFrame(frame);
+// Loaded, so the next visit starts from scratch again (index.html's __loadFailed).
+if (window.__gpuStart?.simple) setTimeout(() => toast('Your phone’s graphics are short of room, so this is a simpler picture. Close some tabs and reload for the full one.'), 2500);
+window.__gpuStart?.ok();
