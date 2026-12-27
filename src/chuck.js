@@ -474,16 +474,19 @@ export class Player {
     // Camera: behind and above, kept above the ground. It looks a little ahead of him the way
     // he's going, eases out into a wider, lower framing when he's been standing a while, chases
     // him closer and lower on skis, and gives a little shake on hard landings.
-    const k = Math.min(1, dt * 2.5), cs = (this.camS ??= { lx: 0, ly: 0, rest: 0, ski: 0 });
+    const k = Math.min(1, dt * 2.5), cs = (this.camS ??= { lx: 0, ly: 0, rest: 0, ski: 0, tilt: 0 });
     const hs = Math.hypot(this.hv.x, this.hv.y), lead = Math.min(2.4, hs * 0.3);
     cs.lx += ((hs > 0.3 ? (this.hv.x / hs) * lead : 0) - cs.lx) * k;
     cs.ly += ((hs > 0.3 ? (this.hv.y / hs) * lead : 0) - cs.ly) * k;
     this.stillT = hs < 0.3 && this.onGround ? (this.stillT ?? 0) + dt : 0;
     cs.rest += ((this.stillT > 3 ? 1 : 0) - cs.rest) * Math.min(1, dt * 0.6);
     cs.ski += ((this.ride ? 1 : 0) - cs.ski) * Math.min(1, dt * 2);
+    // (Skiing down something steep, higher, as the course asks: how much the ground falls away the way it's looking.)
+    const T = this.ride ? this.L.course.camera?.tilt ?? 0 : 0, down = (d) => this.L.terrainHeight(this.pos.x + Math.cos(this.yaw) * d, this.pos.y + Math.sin(this.yaw) * d);
+    cs.tilt += ((T && T * Math.max(0, Math.atan((down(-3) - down(9)) / 12))) - cs.tilt) * k;
     const lookH = 2.2 - 0.3 * cs.rest, baseDist = this.dist, basePitch = this.pitch;
     this.dist = baseDist * (1 + 0.15 * cs.rest - 0.38 * cs.ski);
-    this.pitch = basePitch - 0.08 * cs.rest - 0.1 * cs.ski;
+    this.pitch = basePitch - 0.08 * cs.rest - 0.1 * cs.ski + cs.tilt;
     const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH);
     // Pull the camera in front of any ground between it and Chuck, or swing it up over that first,
     // so it doesn't end up in his fur.

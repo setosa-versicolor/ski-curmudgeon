@@ -37,6 +37,35 @@ export function snowNodeMaterial(src) {
   return m;
 }
 
+// ---------- rock ----------
+// Cliffs and boulders: grey-brown stone in uneven layers, darker in its cracks, with snow caught on
+// whatever faces up. wp: where (world); n: which way it faces (world, any length); amount: how much of
+// this is rock at all. Returns its colour, how much of it shows (k), and its grain, as a push to the normal.
+export function rockLook(wp, n, amount) {
+  const broad = mx_noise_float(wp.mul(0.22)).toVar(), mid = mx_noise_float(wp.mul(vec3(1.1, 1.9, 1.1))).toVar(), fine = mx_noise_float(wp.mul(5.5)).toVar();
+  const layers = mx_noise_float(vec3(wp.x.mul(0.07), wp.y.mul(1.25).add(broad.mul(2.2)), wp.z.mul(0.07)));
+  let c = mix(vec3(0.115, 0.115, 0.135), vec3(0.33, 0.30, 0.275), smoothstep(-0.55, 0.6, layers.add(mid.mul(0.5))));
+  c = c.mul(fine.mul(0.28).add(1)).mul(mix(float(0.62), float(1), smoothstep(0, 0.13, abs(mid.add(fine.mul(0.45))))));   // (cracks, where the noise crosses nothing)
+  const up = normalize(n).y, dust = smoothstep(0.5, 0.78, up.add(mid.mul(0.22)).add(fine.mul(0.08)));
+  // (Its edge with the snow, ragged.)
+  const k = smoothstep(0.3, 0.6, amount.add(mid.mul(0.3)).add(fine.mul(0.12))).mul(smoothstep(0.02, 0.15, amount)).mul(dust.mul(0.92).oneMinus());
+  const near = float(1).sub(smoothstep(30, 90, length(cameraPosition.sub(wp))));
+  const bump = vec3(mid.add(fine.mul(0.7)), layers.mul(0.5), mx_noise_float(wp.mul(2.3).add(17)).add(fine.mul(-0.6))).mul(near.mul(0.42));
+  return { color: c, k, bump };
+}
+// The ravine seen from beyond the snow cover's reach (attribute aRock: how much of it is rock), and
+// boulders (rock all over).
+export function rockNodeMaterial(src) {
+  const m = new THREE.MeshStandardNodeMaterial();
+  copyBasics(m, src);
+  const N = normalWorldGeometry, r = rockLook(positionWorld, N, src.userData.rock === 'ground' ? varying(attribute('aRock', 'float')) : float(1));
+  m.colorNode = mix(vec3(0.95, 0.97, 1.0), r.color, r.k);
+  m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.add(r.bump.mul(r.k))), 0)).xyz;
+  m.emissiveNode = sparkle(positionWorld, r.k.oneMinus().mul(mix(float(1), float(0.25), uNight)));
+  m.roughnessNode = float(0.93);
+  return m;
+}
+
 export function copyBasics(m, src) {
   for (const k of ['color', 'roughness', 'metalness', 'vertexColors', 'side', 'transparent', 'opacity', 'depthWrite', 'depthTest',
     'polygonOffset', 'polygonOffsetFactor', 'polygonOffsetUnits', 'fog', 'alphaTest', 'flatShading', 'map']) {

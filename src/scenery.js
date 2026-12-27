@@ -1,15 +1,17 @@
 // Everything standing on and round the mountain: the snowy ground far off, each jump with its dye
-// lines, poles and flags, the banner over the start, the forest, the far peaks, moon and stars.
+// lines, poles and flags, the rails, a ravine's cliffs and boulders, the banner over the start, the
+// forest, the far peaks, moon and stars.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { V, rng, tint, clean, canvasTexture } from './util3d.js';
+import { V, rng, tint, clean, geo, canvasTexture } from './util3d.js';
 import { applySnowLook } from './snow/look.js';
 import { chunkInstanced } from './chunks.js';
 
 export function buildScenery(L, { lite }) {
   const scene = new THREE.Group(), snow = applySnowLook(), rand = rng(L.course.trees.seed);
   const { group: trees, near } = forest(L, rand, lite);
-  scene.add(ground(L, snow, lite), kickers(L, snow), trees, mountains(rand));
+  scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), trees, mountains(rand));
+  if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`)));
   if (L.course.banner) scene.add(banner(L));
   return { group: scene, trees: near, sky: sky() };
 }
@@ -19,6 +21,13 @@ function ground(L, snow, lite) {
   const SIZE = 4600, N = lite ? 300 : 460, g = new THREE.PlaneGeometry(SIZE, SIZE, N, N).rotateX(-Math.PI / 2), P = g.attributes.position;
   for (let i = 0; i < P.count; i++) P.setY(i, L.landHeight(P.getX(i), -P.getZ(i)));
   g.computeVertexNormals();
+  // (Left open over a ravine, which cliffs() draws: this would lie across the top of it like a lid.)
+  if (L.ravine) {
+    const R = L.run, b = ravineBox(L), hole = (i) => { const { s, w } = R.frame(P.getX(i), -P.getZ(i)); return s > b.from && s < b.to && Math.abs(w) < b.side; };
+    const I = g.index.array, keep = [];
+    for (let t = 0; t < I.length; t += 3) if (!(hole(I[t]) && hole(I[t + 1]) && hole(I[t + 2]))) keep.push(I[t], I[t + 1], I[t + 2]);
+    g.setIndex(keep);
+  }
   const m = new THREE.Mesh(g, snow); m.receiveShadow = true; m.name = 'ground';
   return m;
 }
@@ -29,6 +38,125 @@ function strip(pairs) {
   pairs.forEach(([a, b], i) => { pos.push(...a.toArray(), ...b.toArray()); if (i) { const q = i * 2; idx.push(q - 2, q - 1, q, q - 1, q + 1, q); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
   return g;
+}
+
+// ---------- a ravine ----------
+// What cliffs() draws: past the finely worked-out band all round, by more than one square of the ground.
+const ravineBox = (L) => { const B = L.ravine.band; return { from: B.from - 22, to: B.to + 22, side: B.side + 22 }; };
+
+// Its walls and floor. (Close by, the snow cover is drawn over this.)
+function cliffs(L, lite) {
+  const R = L.run, b = ravineBox(L), st = lite ? 2 : 1, nw = Math.round((2 * b.side) / st), ns = Math.round((b.to - b.from) / st), pos = [], rock = [], idx = [];
+  for (let j = 0; j <= ns; j++) for (let i = 0; i <= nw; i++) {
+    const [x, y] = R.at(b.from + j * st, -b.side + i * st), k = L.rockAt(x, y);
+    pos.push(x, L.terrainHeight(x, y) - 0.03 - 0.25 * k, -y); rock.push(k);   // (its rock sunk a little, or it would show in patches through the finer cover)
+  }
+  for (let j = 0; j < ns; j++) for (let i = 0; i < nw; i++) { const q = j * (nw + 1) + i; idx.push(q, q + nw + 1, q + 1, q + 1, q + nw + 1, q + nw + 2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aRock', new THREE.Float32BufferAttribute(rock, 1)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.95, userData: { rock: 'ground' } }));
+  m.castShadow = m.receiveShadow = true; m.name = 'ravine';
+  return m;
+}
+
+// A boulder about 1 m in radius: a ball cut flat on every side by planes, its faces a little rough.
+function boulderGeometry(rand) {
+  const cuts = Array.from({ length: 22 }, () => { const z = rand() * 2 - 1, a = rand() * 6.283, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), z, r * Math.sin(a), 0.58 + rand() * 0.27]; });
+  const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position, v = new THREE.Vector3();   // (its corners aren't shared: each triangle is lit flat)
+  for (let i = 0; i < P.count; i++) {
+    v.fromBufferAttribute(P, i).normalize();
+    let r = 1; for (const [a, b, c, d] of cuts) { const k = v.x * a + v.y * b + v.z * c; if (k > 0) r = Math.min(r, d / k); }
+    r *= 1 + 0.02 * Math.sin(v.x * 9 + v.y * 5) * Math.sin(v.z * 8 - v.y * 7);
+    P.setXYZ(i, v.x * r, v.y * r, v.z * r);
+  }
+  g.deleteAttribute('uv'); g.computeVertexNormals();
+  return g;
+}
+
+// The boulders on its floor (where the course puts them), and outcrops, only to look at, breaking out of
+// its walls and standing along its rim.
+// And at the edge of each drop, a red flag either side, to be seen in time from above it.
+function boulders(L, rand) {
+  const R = L.run, C = L.ravine, kinds = Array.from({ length: 5 }, () => boulderGeometry(rand)), lists = kinds.map(() => []), out = new THREE.Group();
+  const put = (x, y, r, sink, tall) => lists[Math.floor(rand() * kinds.length)].push({ x, y, z: L.terrainHeight(x, y) + r * (tall * 0.86 - sink), r, tall, a: rand() * 6.283, lean: (rand() - 0.5) * 0.35 });
+  for (const [s, across, r] of C.rocks) {
+    const [x, y] = R.at(s, R.centre(s) + across), z = L.terrainHeight(x, y), tall = 0.8 + rand() * 0.25;
+    put(x, y, r, 0.25, tall);
+    L.addObstacle({ x, y, z, r: r * 0.86, h: r * (tall * 1.7 - 0.25), trunk: r * 0.7, rock: true });
+  }
+  const pole = new THREE.MeshStandardMaterial({ color: '#2b2f38', roughness: 0.6 }), red = new THREE.MeshStandardMaterial({ color: '#e63946', roughness: 0.8 });
+  for (const d of C.drops) for (const side of [-1, 1]) {
+    const across = side * (C.half(d.at) + 0.5), [x, y] = R.at(d.at - 1 - across * (R.centre(d.at + 0.5) - R.centre(d.at - 0.5)), R.centre(d.at) + across), z = L.terrainHeight(x, y);
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3, 6).translate(0, 1.5, 0), pole), f = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.04).translate(0.58, 2.6, 0), red);
+    p.position.copy(V(x, y, z)); f.position.copy(p.position); f.rotation.y = R.heading + Math.PI / 2 + (side > 0 ? 0 : Math.PI); p.castShadow = f.castShadow = true; out.add(p, f);
+    L.addObstacle({ x, y, z, r: 0.12, h: 3, trunk: 0.05, pole: true });
+  }
+  for (let s = C.band.from + 45; s < C.band.to - 45; s += 2.2) for (const side of [-1, 1]) {
+    if (rand() < 0.25 || C.depth(s) < 3) continue;
+    const r = 0.8 + rand() ** 2 * 2.4, w = R.centre(s) + side * (C.half(s) + 6.5 + r + rand() * 7), [x, y] = R.at(s, w);
+    put(x, y, r, 0.75 + rand() * 0.4, 0.9 + rand() * 0.9);
+    L.addObstacle({ x, y, z: L.terrainHeight(x, y), r: r * 0.7, h: r * 0.8, trunk: r * 0.5, rock: true });
+  }
+  const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, userData: { rock: 'all' } }), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  kinds.forEach((g, k) => {
+    if (!lists[k].length) return;
+    const mesh = new THREE.InstancedMesh(g, mat, lists[k].length);
+    lists[k].forEach((o, i) => { q.setFromEuler(e.set(o.lean, o.a, o.lean * 0.6)); mesh.setMatrixAt(i, m.compose(V(o.x, o.y, o.z), q, new THREE.Vector3(o.r, o.r * o.tall, o.r))); });
+    mesh.castShadow = mesh.receiveShadow = true;
+    out.add(chunkInstanced(mesh, { maxPer: 60 }));
+  });
+  return out;
+}
+
+// ---------- rails ----------
+// Steel ones, painted, on posts; and logs, fallen trees with their stubs of branches still on. Built
+// lying along +z, their tops at y = 0, then stood where they go.
+function rails(L) {
+  const R = L.run, out = new THREE.Group(), rand = rng(`${L.course.id} rails`), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+  for (const r of R.rails) {
+    const long = r.len * Math.hypot(1, r.slope), parts = [];
+    // How far under the rail the ground is, `u` metres along the way.
+    const under = (u) => r.z + r.slope * u - L.terrainHeight(r.x + r.dx * u, r.y + r.dy * u);
+    if (r.kind === 'log') {
+      const rad = 0.29, g = new THREE.CylinderGeometry(rad, rad * 1.12, long + 0.8, 14, Math.ceil(long * 2)), P = g.attributes.position;
+      // (Knotted and not quite straight, but true along its top.)
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 + 0.07 * Math.sin(Math.atan2(z, x) * 7 + y * 0.6) + 0.05 * Math.sin(y * 3.1); P.setX(i, x * k); P.setZ(i, z * k); }
+      g.rotateX(Math.PI / 2).translate(0, -rad, long / 2); tint(g, '#5d412b');
+      const N = g.attributes.normal, C = g.attributes.color, col = new THREE.Color();
+      for (let i = 0; i < P.count; i++) {
+        const end = Math.abs(N.getZ(i)) > 0.9, sh = 0.75 + 0.5 * Math.abs(Math.sin(Math.atan2(P.getX(i), P.getY(i) + rad) * 9 + P.getZ(i) * 0.4));
+        if (end) col.set('#c79d68'); else col.set('#5d412b').multiplyScalar(sh);
+        // (Snow lying along its shoulders, worn off the middle of the top.)
+        if (!end && N.getY(i) > 0.35 && N.getY(i) < 0.9 && Math.sin(P.getZ(i) * 1.7) + Math.sin(P.getZ(i) * 0.63 + 1) > -0.4) col.set('#eef4fa');
+        C.setXYZ(i, col.r, col.g, col.b);
+      }
+      parts.push(g);
+      for (let u = 1.2; u < long - 1; u += 1.6 + rand() * 1.6) {
+        const side = rand() < 0.5 ? -1 : 1, n = 0.3 + rand() * 0.45;
+        parts.push(tint(new THREE.CylinderGeometry(0.025, 0.055, n, 6).translate(0, n / 2 + rad * 0.8, 0).rotateZ(side * (1.7 + rand() * 0.7)).translate(0, -rad, u), '#4b3423'));
+      }
+    } else {
+      const rad = 0.055;
+      parts.push(tint(new THREE.CylinderGeometry(rad, rad, long, 12).rotateX(Math.PI / 2).translate(0, -rad, long / 2), '#ff7a1a'));
+      for (const z of [0, long]) parts.push(tint(new THREE.SphereGeometry(rad, 10, 8).translate(0, -rad, z), '#f4f4f4'));
+    }
+    const m = new THREE.Mesh(geo(parts), mat);
+    m.position.copy(V(r.x, r.y, r.z)); m.rotation.set(-Math.atan(r.slope), r.dir + Math.PI / 2, 0, 'YXZ'); m.castShadow = m.receiveShadow = true; out.add(m);
+    // (A flag each side of its upper end: end on, coming down to it, there's little else to see.)
+    for (const side of [-1, 1]) {
+      const x = r.x - r.dy * side * 1.5, y = r.y + r.dx * side * 1.5, z = L.terrainHeight(x, y), h = L.snowDepthAt(x, y) + 1.5;
+      const flag = new THREE.CylinderGeometry(0.001, 0.2, 0.6, 3).scale(1, 1, 0.1).rotateZ(-Math.PI / 2).translate(0.3, h - 0.2, 0);
+      const p = new THREE.Mesh(geo([tint(new THREE.CylinderGeometry(0.03, 0.03, h, 6).translate(0, h / 2, 0), '#f4f4f4'), tint(flag, '#ff7a1a')]), mat);
+      p.position.copy(V(x, y, z)); p.rotation.y = r.dir + Math.PI / 2 + (side > 0 ? 0 : Math.PI); p.castShadow = true; out.add(p);
+      L.addObstacle({ x, y, z, r: 0.12, h, trunk: 0.05, pole: true });
+    }
+    if (r.kind === 'log') continue;
+    // (Its posts, upright, down into the ground.)
+    const posts = [], n = Math.max(2, Math.round(r.len / 3.5) + 1);
+    for (let i = 0; i < n; i++) { const u = 0.5 + ((r.len - 1) * i) / (n - 1), h = under(u) + 0.2; posts.push(tint(new THREE.CylinderGeometry(0.04, 0.04, h, 8).translate(r.dx * u, r.slope * u - 0.06 - h / 2, -r.dy * u), '#3a3f4a')); }
+    const p = new THREE.Mesh(geo(posts), mat); p.position.copy(V(r.x, r.y, r.z)); p.castShadow = true; out.add(p);
+  }
+  return out;
 }
 
 const ORANGE = new THREE.MeshStandardMaterial({ color: '#ff7a1a', roughness: 0.6 }), WHITE = new THREE.MeshStandardMaterial({ color: '#f4f4f4', roughness: 0.6 });
@@ -147,7 +275,7 @@ function forest(L, rand, lite) {
     if (rand() < Math.max(0, (r - 700) / 1400) * 0.6) continue;   // (thinner toward the horizon)
     if (r < TOWN || clearing(x, y)) continue;
     const { s, w } = R.frame(x, y);
-    if (s > -30 && s < R.len + 60 && Math.abs(w) < T.clear) continue;
+    if (s > -30 && s < R.len + 60 && Math.abs(w - R.centre(s)) < T.clear) continue;
     // From the foot of the run the town shows over the treetops.
     const along = (x - vx) * ux + (y - vy) * uy, across = Math.abs((x - vx) * uy - (y - vy) * ux);
     if (along > 12 && along < vl - 150 && across < 30 + along * 0.32 && rand() < 0.88) continue;

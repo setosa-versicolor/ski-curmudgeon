@@ -33,7 +33,12 @@ const versioned = (path) => path + new URL(import.meta.url).search;
 const loadStep = (t, f) => window.__load?.(t, f) ?? Promise.resolve();
 
 await loadStep('Reading the trail map…', 0.05);
-const course = await (await fetch(versioned('courses/curmudgeon-run.json'))).json();
+// The runs: the one asked for (?course=), or the last one picked, or the first. (Picking another loads
+// the page afresh: each is a mountain of its own.)
+const COURSES = ['curmudgeon-run', 'grumble-gulch'], COURSE = 'skicurmudgeon.course';
+let chosen = params.get('course'); if (!COURSES.includes(chosen)) try { chosen = localStorage.getItem(COURSE); } catch { /* private mode */ }
+if (!COURSES.includes(chosen)) chosen = COURSES[0];
+const course = await (await fetch(versioned(`courses/${chosen}.json`))).json();
 const L = buildMountain(course);
 
 const canvas = $('game');
@@ -214,9 +219,9 @@ function fade(fn) {
   $('fade').classList.add('on');
   setTimeout(() => { try { fn(); } finally { $('fade').classList.remove('on'); fading = false; } }, 240);
 }
-const run = new SkiRun({ L, scene, player, puffs, trail, toast, fade, touch });
+const run = new SkiRun({ L, scene, player, puffs, trail, sound, toast, fade, touch });
 let paused = false;
-const cards = ['settings', 'intro'];
+const cards = ['settings', 'intro', 'runs'];
 const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; };
 function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
 const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (!paused) run.toTop(); }, night: () => setNight(!night) };
@@ -226,6 +231,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') actions.skis();
   if (e.code === 'KeyR') actions.top();
   if (e.code === 'KeyN') actions.night();
+  if (e.code === 'KeyC') show('runs');
   if (e.code === 'Slash') openIntro();
 });
 // Backup: if detection missed a touch screen, switch the touch controls on at the first touch.
@@ -248,7 +254,8 @@ function tapScroll(el, fn) {
   el.addEventListener('pointerup', (e) => { if (down?.id !== e.pointerId) return; down = null; e.preventDefault(); e.stopPropagation(); fn(); });
 }
 const INTRO = 'skicurmudgeon.intro';
-const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, '1'); } catch { /* private mode */ } show(null); };
+const INTRO_V = '2';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
+const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
@@ -257,6 +264,16 @@ tapScroll($('setCool'), () => setCool(!coolMode));
 tapScroll($('setHelp'), openIntro);
 tapScroll($('setDone'), closeCard);
 tapScroll($('introOk'), closeCard);
+tap($('tbRuns'), () => show('runs'));
+tapScroll($('runsDone'), closeCard);
+for (const b of document.querySelectorAll('[data-course]')) {
+  const id = b.dataset.course; b.setAttribute('aria-current', id === chosen);
+  tapScroll(b, () => {
+    if (id === chosen) { closeCard(); return; }
+    try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
+    const u = new URL(location.href); u.searchParams.set('course', id); location.href = u;
+  });
+}
 tapScroll($('crashBtn'), () => window.__crashes?.show());
 // (The crash reports: only once there are some.)
 window.__flightMenu = () => { const n = window.__crashes?.count() ?? 0; $('crashBtn').style.display = n ? '' : 'none'; $('crashCount').textContent = n; };
@@ -381,7 +398,7 @@ function updatePage() {
   const a = run.skis.on ? 'jump' : player.jumpAction;
   if (a !== jumpLabel) { jumpLabel = a; $('btnJump').textContent = a === 'slide' ? 'Slide' : a === 'up' ? 'Get up' : 'Jump'; $('btnJump').classList.toggle('alt', a !== 'jump'); }
   const off = run.canClipIn;
-  $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off);
+  $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off); $('btnGrab').classList.toggle('on', run.skis.on);
   const m = run.meter();
   setText('meterLabel', m.label);
   $('meterFill').style.width = `${Math.round(Math.max(0, Math.min(1, m.value)) * 100)}%`;
@@ -446,7 +463,7 @@ window.__flight?.phase('playing');
 canvas.addEventListener('webglcontextlost', () => window.__flight?.note('WebGL context lost'));
 $('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading').classList.add('off'); }, 700);
 
-let seenIntro = false; try { seenIntro = !!localStorage.getItem(INTRO); } catch { /* private mode */ }
+let seenIntro = false; try { seenIntro = localStorage.getItem(INTRO) === INTRO_V; } catch { /* private mode */ }
 if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from the top.');
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (⚙ Settings).');

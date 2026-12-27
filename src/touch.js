@@ -83,6 +83,11 @@ export function setupTouch(player, canvas, actions) {
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
 
+  // The Grab button: for as long as it's held.
+  const grab = $('btnGrab'), hold = (on) => (e) => { e.preventDefault(); e.stopPropagation(); if (on) grab.setPointerCapture(e.pointerId); player.grabHeld = on; grab.classList.toggle('pressed', on); };
+  grab.addEventListener('pointerdown', hold(true));
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) grab.addEventListener(ev, hold(false));
+
   // Buttons act on press (not click), so they respond instantly and never trigger zoom.
   for (const btn of document.querySelectorAll('[data-act]')) {
     btn.addEventListener('pointerdown', (e) => {

@@ -27,6 +27,11 @@ export class Sound {
       this.windF = c.createBiquadFilter(); this.windF.type = 'lowpass'; this.windF.frequency.value = 500; this.windF.Q.value = 0.7;
       this.windG = c.createGain(); this.windG.gain.value = 0;
       w.connect(this.windF).connect(this.windG).connect(this.master); w.start();
+      // Skis along a rail or a log: noise through a narrow band, silent until he's on one.
+      const r = c.createBufferSource(); r.buffer = buf; r.loop = true;
+      this.railF = c.createBiquadFilter(); this.railF.type = 'bandpass'; this.railF.Q.value = 2.5;
+      this.railG = c.createGain(); this.railG.gain.value = 0;
+      r.connect(this.railF).connect(this.railG).connect(this.sfx); r.start();
     }
     if (this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {});
   }
@@ -92,6 +97,21 @@ export class Sound {
     this.tone({ f: 90, to: 45, dur: 0.18 + s * 0.15, gain: 0.25 + s * 0.3 });
     this.burst({ dur: 0.2 + s * 0.2, f: 700, q: 0.6, gain: 0.12 + s * 0.15, type: 'lowpass' });
   }
+  // Onto a rail (a clank) or a log (a knock); sliding along it (each frame: how fast, 0 to 1, 0 when
+  // he's off); and skis scraping on rock.
+  railOn(kind, k) {
+    if (!this.ready) return;
+    if (kind === 'rail') { for (const [f, g] of [[620, 0.1], [1480, 0.06], [2350, 0.035]]) this.tone({ f, dur: 0.35, gain: g * k, attack: 0.002 }); this.burst({ dur: 0.06, f: 3200, q: 1, gain: 0.12 * k }); }
+    else { this.tone({ f: 170, to: 90, dur: 0.12, gain: 0.3 * k, attack: 0.002 }); this.burst({ dur: 0.07, f: 800, q: 1.2, gain: 0.16 * k }); }
+  }
+  grind(k, kind) {
+    if (!this.railG || (!k && !this.grinding)) return;
+    this.grinding = k > 0;
+    const now = this.ctx.currentTime;
+    this.railG.gain.setTargetAtTime(k ? (kind === 'rail' ? 0.09 : 0.16) * (0.35 + 0.65 * k) : 0, now, 0.03);
+    if (k) this.railF.frequency.setTargetAtTime(kind === 'rail' ? 1500 + 1700 * k : 380 + 420 * k, now, 0.05);
+  }
+  scrape(k) { if (this.ready) this.burst({ dur: 0.18, f: 1900, to: 900, q: 0.8, gain: 0.08 + 0.14 * k }); }
   tumble() {
     if (!this.ready) return;
     // Whoa… whoops: a slide whistle down, then the flop.

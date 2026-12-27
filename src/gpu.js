@@ -122,6 +122,7 @@ export async function convertMaterials(scene) {
     if (cache.has(mat)) return cache.get(mat);
     let out = mat;
     if (mat.userData?.snowLook) out = M.snowNodeMaterial(mat);
+    else if (mat.userData?.rock) out = M.rockNodeMaterial(mat);
     else if (mat.userData?.tree) out = Tr.treeNodeMaterial(mat);
     else if (mat.userData?.fur) out = M.furNodeMaterial(mat);
     else if (mat.userData?.skinSnow) out = M.skinSnowNodeMaterial(mat);
@@ -137,7 +138,7 @@ export async function convertMaterials(scene) {
 export async function gpuSnow(L, trail, scene, renderer, { lite }) {
   const S = await import('./gpusnow.js');
   const map = S.bakeSnowMap(L);
-  const cover = S.makeSnowCover(map, trail, { lite });
+  const cover = S.makeSnowCover(map, trail, { lite, rocky: !!L.ravine });
   scene.add(cover.mesh);
   // Falling snow worked out on the GPU, in place of the main sprite flakes (the soft near ones and the
   // spindrift along the ground stay).

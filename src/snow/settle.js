@@ -10,7 +10,10 @@
 //
 // What's packed hard (the jumps) keeps its depth, and neither sheds snow nor takes it.
 //
-// data: the snow map (RGBA floats per cell: ground height, snow depth), W its row length; sec: the
+// Nor does what the map says is settled already (its fourth number: a ravine's floor, ledges and drifts,
+// worked out in mountain.js, where the skis need to know them too).
+//
+// data: the snow map (RGBA floats per cell: ground height, snow depth, rock, settled), W its row length; sec: the
 // section to settle ({ x0, y0, s, nx, ny, row0 }).
 const SHELTER_REACH = 30;       // how far upwind (m) something can shelter a spot
 const FALL = 0.4;               // the snowfall on open, level ground (m)
@@ -32,7 +35,7 @@ export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 300
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, q = at(i, j);
     g[k] = data[q]; d[k] = data[q + 1];
-    kind[k] = d[k] <= 0.1 ? FIXED : OPEN;
+    kind[k] = d[k] <= 0.1 || data[q + 3] ? FIXED : OPEN;
   }
   // 1. Snowfall on the wind. Shelter: the steepest rise of anything upwind, as seen from here.
   const wa = (wind * Math.PI) / 180, ux = -Math.cos(wa), uy = -Math.sin(wa);   // (upwind)

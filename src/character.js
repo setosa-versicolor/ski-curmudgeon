@@ -6,6 +6,7 @@ import { Spring, Gait, PointTracker, solveLeg, ANKLE_H } from './locomotion.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 
 const TILT_Q = new THREE.Quaternion();   // (scratch)
+const REACH_Q = new THREE.Quaternion(), REACH_E = new THREE.Euler();
 
 // Our own original character: a tall, lanky, hunched green grump with shaggy fur,
 // long floppy ears, big mismatched heavy-lidded eyes, a cold potato nose, a snaggle-toothed pout and a knitted mustard-and-plum scarf.
@@ -732,7 +733,9 @@ export class CharacterRig {
 
   // c: { moving, run, onGround, slide (0..1), speed, vx, vy (world m/s), heading, pos (world, feet),
   //      rootZ (model height), depth (snow), ground(x, y) -> foot height, look (rad), accF, accL
-  //      (m/s², along heading and to his left), crouch (0..1, winding up a jump) }
+  //      (m/s², along heading and to his left), crouch (0..1, winding up a jump),
+  //      reach: { side, at (three.js), k, fold }: a hand taking hold of a ski, and how far he bends to it; balance (0..1, arms out along a
+  //      rail) and tip (-1..1, how far he's going over) }
   animate(dt, c) {
     this.t += dt;
     this.uniforms.uSnow.value = this.snow;
@@ -822,7 +825,7 @@ export class CharacterRig {
     const bob = S.headBob.step(clamp(S.hipY.vel * 0.35, -0.25, 0.25), dt);
 
     // Torso: hunches more running and wading, leans back to brace a skid, winds up for a jump.
-    const hunch = 0.16 + 0.11 * Math.min(1, amp) + (run ? 0.16 : 0) + wade * 0.16 + crouch * 0.25 - slide * (0.44 - Math.sin(this.t * 9) * 0.12) + A.hunch;
+    const hunch = 0.16 + 0.11 * Math.min(1, amp) + (run ? 0.16 : 0) + wade * 0.16 + crouch * 0.25 + (c.reach?.fold ?? 0) * 0.95 - slide * (0.44 - Math.sin(this.t * 9) * 0.12) + A.hunch;
     // (Running, he straightens up to breathe and drive his arms: the lean comes from his hips.)
     this.torso.rotation.x = S.hunch.step(hunch - this.RW * (0.2 + 0.06 * kS), dt);
     this.torso.rotation.z = S.torsoZ.step(slide * Math.sin(this.t * 6.5) * 0.1 + (fr[1] - fr[-1]) * 0.02 * amp + sway * 0.1, dt) + A.shiver;
@@ -878,13 +881,16 @@ export class CharacterRig {
         x += (-0.5 - 0.25 * tuck + 0.1 * Math.sin(this.t * 1.3 + sd) - x) * k;
         z += (sd * (0.3 - 0.08 * tuck) - z) * k;
         el += (-1.05 - 0.35 * tuck - el) * k;
+        // Along a rail: arms out wide, the one on the high side reaching up.
+        const b = c.balance ?? 0;
+        if (b > 0.001) { x += (-0.25 - x) * b; z += (sd * (1.15 - 0.55 * sd * (c.tip ?? 0)) - z) * b; el += (-0.45 - el) * b; }
       }
       // Forward swing: the elbow bends (the forearm dragging behind); back swing: it straightens,
       // and the arm flares out a touch past his hip.
       const fwd = Math.max(0, -x) * (1 - slide) * (1 - air), back = Math.max(0, x) * (1 - slide) * (1 - air);
       el -= fwd * 0.5; x += fwd * 0.22 - back * 0.2; z += sd * back * 0.18;
       x += A.armX(sd); z += A.armZ(sd); el += A.armEl(sd);
-      arm.shoulder.rotation.x = S['shX' + s].step(x, dt);
+      arm.shoulder.rotation.x = S['shX' + s].step(x, dt); arm.shoulder.rotation.y = 0;
       arm.shoulder.rotation.z = S['shZ' + s].step(z, dt);
       arm.elbow.rotation.x = S['el' + s].step(el, dt);
       if (rw > 0.001) {
@@ -943,6 +949,18 @@ export class CharacterRig {
       toe = toe * (1 - bl) + 0.5 * bl;
       leg.toe += (toe - leg.toe) * Math.min(1, dt * 18);
       leg.toes.rotation.x = leg.toe;
+    }
+    // Grabbing his skis: that arm reaches from wherever it was to what it's taking hold of.
+    // (solveLeg's joints bend back, a knee; an elbow bends forward, so it's worked out mirrored.)
+    if (c.reach?.k > 0.001) {
+      const arm = this.arms[c.reach.side < 0 ? 0 : 1], k = c.reach.k;
+      this.torso.worldToLocal(t.copy(c.reach.at)).sub(arm.shoulder.position); t.z = -t.z;
+      const sol = solveLeg(t, 0.48, 0.5);
+      // (His elbow turned out, round the line from shoulder to hand, to clear his belly.)
+      t.z = -t.z; const line = t.normalize();
+      REACH_E.set(-sol.hipX, 0, sol.hipZ); REACH_Q.setFromEuler(REACH_E).premultiply(TILT_Q.setFromAxisAngle(line, -arm.side * 1.3));
+      arm.shoulder.quaternion.slerp(REACH_Q, k);
+      arm.elbow.rotation.x += (-sol.knee - arm.elbow.rotation.x) * k;
     }
   }
 

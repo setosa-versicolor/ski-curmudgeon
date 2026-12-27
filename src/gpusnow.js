@@ -13,18 +13,21 @@ import * as THREE from 'three/webgpu';
 import {
   Fn, vec2, vec3, vec4, float, int, ivec2, uniform, reference, attribute, textureLoad, textureLevel, positionGeometry, modelWorldMatrix, positionWorld, cameraPosition, mix, smoothstep, floor, fract, clamp, max, min, abs, exp, length, normalize, step, mod, varying, If, select, transformNormalToView, instancedArray, instanceIndex, hash, mx_noise_vec3, uv,
 } from 'three/tsl';
-import { sparkle } from './gpumats.js';
+import { sparkle, rockLook } from './gpumats.js';
 import { SNOW_UNIFORMS } from './snow/look.js';
 import { settleSnow } from './snow/settle.js';
 
 // ---------- the snow map ----------
 // A coarse map (2 m) over everywhere he can ski to, and a fine patch (0.5 m) over each jump, so its
-// lip stays sharp. All in one texture, one above the other: ground height, snow depth.
+// lip stays sharp, and over a ravine. All in one texture, one above the other: ground height, snow depth,
+// bare rock (0 to 1).
 function bake(L, { x0, y0, s, nx, ny }, data, row0, W) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * s, y = y0 + j * s, k = ((row0 + j) * W + i) * 4;
     data[k] = L.groundSurface(x, y);
     data[k + 1] = L.snowDepthAt(x, y);
+    data[k + 2] = L.rockAt(x, y);
+    data[k + 3] = L.ravine?.inside(x, y) ? 1 : 0;   // (its snow lies as it is: see settle.js)
   }
   return { x0, y0, s, nx, ny, row0 };
 }
@@ -35,8 +38,8 @@ export function bakeSnowMap(L) {
   for (const s of [-60, B.bottom + M]) for (const w of [-B.side - M, B.side + M]) ends.push(R.at(s, w));
   const span = (k) => { const v = ends.map((p) => p[k]), a = Math.floor(Math.min(...v) / S) * S; return [a, Math.ceil((Math.max(...v) - a) / S) + 1]; };
   const [x0, nx] = span(0), [y0, ny] = span(1), PATCH = 77;
-  const parts = [{ x0, y0, s: S, nx, ny }, ...R.kickers.map((k) => ({ x0: Math.round(k.x) - 16, y0: Math.round(k.y) - 16, s: 0.5, nx: PATCH, ny: PATCH }))];
-  const W = Math.max(nx, PATCH), H = parts.reduce((n, p) => n + p.ny, 0), data = new Float32Array(W * H * 4);
+  const parts = [{ x0, y0, s: S, nx, ny }, ...R.kickers.map((k) => ({ x0: Math.round(k.x) - 16, y0: Math.round(k.y) - 16, s: 0.5, nx: PATCH, ny: PATCH })), ...(L.ravine ? [(({ x0, y0, s, nx, ny }) => ({ x0, y0, s, nx, ny }))(L.ravine)] : [])];
+  const W = Math.max(...parts.map((p) => p.nx)), H = parts.reduce((n, p) => n + p.ny, 0), data = new Float32Array(W * H * 4);
   let row = 0, ms = 0;
   const [coarse, ...fine] = parts.map((p) => {
     const sec = bake(L, p, data, row, W); row += p.ny;
@@ -200,7 +203,7 @@ function makeRefill(sample, trail, player) {
 }
 
 // ---------- the snow cover ----------
-export function makeSnowCover(map, trail, { lite = false } = {}) {
+export function makeSnowCover(map, trail, { lite = false, rocky = false } = {}) {
   // Square grids nested round the player, each twice as coarse as the one inside it: 6 cm apart
   // round him, 2 m at the rim. Each moves with him in steps of two of its own cells, so every
   // vertex stands on a fixed spot in the world (on the snow map's own corners, from 1 m down), and
@@ -278,7 +281,7 @@ export function makeSnowCover(map, trail, { lite = false } = {}) {
   // (G below 0: snow that slid away, see makeSlump.)
   const hC = hBase.sub(d0.max(0).mul(clamp(t0.r, 0, 1)).mul(0.85).mul(ft0)).add(clamp(t0.g, d0.max(0).div(-0.22), GMAX).mul(0.22).mul(ft0));
   // How pressed the snow is here, how heaped up, and how deep; and the normal (x and z, y rebuilt below).
-  const vPack = varying(vec3(t0.r.mul(ft0), t0.g.mul(ft0), d0.max(0))), vNS = varying(vec2(objN.x, objN.z));
+  const vPack = varying(vec3(t0.r.mul(ft0), t0.g.mul(ft0), d0.max(0))), vNS = varying(vec2(objN.x, objN.z)), vRock = varying(m0.z);
   const vPress = vPack.x, vRim = vPack.y, vDepth = vPack.z;
 
   const mat = new THREE.MeshStandardNodeMaterial({ color: '#f7faff', roughness: 0.9 });
@@ -303,7 +306,10 @@ export function makeSnowCover(map, trail, { lite = false } = {}) {
   const gx = pxH(wq.add(vec2(pe, 0))).sub(pxH(wq.sub(vec2(pe, 0)))).div(2 * pe).mul(ftp);
   const gz = pxH(wq.add(vec2(0, pe))).sub(pxH(wq.sub(vec2(0, pe)))).div(2 * pe).mul(ftp);
   const vN = vec3(vNS.x, float(1).sub(vNS.x.mul(vNS.x)).sub(vNS.y.mul(vNS.y)).max(0.04).sqrt(), vNS.y);
-  mat.normalNode = transformNormalToView(normalize(vN.div(vN.y.max(0.2)).sub(vec3(gx, 0, gz))));
+  // (Bare rock, on a course that has some.)
+  const rock = rocky ? rockLook(positionWorld, vN, vRock) : null;
+  const objNormal = normalize(vN.div(vN.y.max(0.2)).sub(vec3(gx, 0, gz)));
+  mat.normalNode = transformNormalToView(rock ? normalize(mix(objNormal, vN.add(rock.bump), rock.k)) : objNormal);
   // The cut sides of prints and trenches: snow seen side-on, a little bluer and dimmer than the top.
   const cut = smoothstep(0.8, 3.0, length(vec2(gx, gz)));
   const wp = positionWorld;
@@ -313,10 +319,11 @@ export function makeSnowCover(map, trail, { lite = false } = {}) {
   let col = vec3(0.97, 0.98, 1.0).mul(mix(vec3(1), vec3(0.86, 0.88, 0.94), packed.mul(0.6)));
   col = mix(col, vec3(0.52, 0.62, 0.86), pr.mul(0.85)).mul(float(1).sub(pr.mul(0.25))).mul(clamp(vRim, 0, 1).mul(0.06).add(1));
   col = mix(col, col.mul(vec3(0.84, 0.89, 0.98)), cut.mul(0.7));
+  if (rock) col = mix(col, rock.color, rock.k);
   mat.colorNode = col;
   mat.roughnessNode = float(0.9);
   if (new URLSearchParams(location.search).has('snowdbg')) { mat.colorNode = vec3(vPress, vRim, varying(fadeTrail(xz))); mat.emissiveNode = mat.colorNode; }
-  else mat.emissiveNode = sparkle(wp, pr.oneMinus().mul(mix(float(1), float(0.25), reference('value', 'float', SNOW_UNIFORMS.uNight))));
+  else mat.emissiveNode = sparkle(wp, (rock ? pr.oneMinus().mul(rock.k.oneMinus()) : pr.oneMinus()).mul(mix(float(1), float(0.25), reference('value', 'float', SNOW_UNIFORMS.uNight))));
   mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
 
   const group = new THREE.Group();

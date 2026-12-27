@@ -13,6 +13,11 @@
   "kickers": [
     { "at": 450, "across": 0, "ramp": 11, "back": 6, "half": 3.2, "edge": 2.5, "lipSlope": -0.02, "groom": 65 }
   ],
+  "rails": [
+    { "kind": "rail", "at": 335, "across": 7, "len": 12, "up": [0.15, 0.45] },
+    { "kind": "rail", "at": 560, "across": -6, "len": 18, "up": [0.15, 0.5] },
+    { "kind": "log", "at": 640, "across": 6, "len": 16, "up": [0.12, 0.5] }
+  ],
   "trees": { "count": 6500, "clear": 22, "band": [120, 1000], "side": 70, "seed": "curmudgeon-run", "view": [[-80, 560], [0, 0]] },
   "banner": { "at": 244, "text": "CURMUDGEON RUN" }
 }
