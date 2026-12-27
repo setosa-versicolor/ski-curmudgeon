@@ -20,7 +20,7 @@ too; steer back to right him (the bar at the top) before he falls off. Losing it
 crash. Space hops off. In Candy Cane Park, slides, turns, tricks and grabs score points.
 
 **Racing:** in The Hootenanny seven Hoos start alongside him. Steer into one to shove them: once unsteadies them,
-twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. After a crash
+twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. Once down, they gather below the finish to cheer, like skittles. After a crash
 he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis on). Cutting through the woods costs him his place.
 
 ## Running it

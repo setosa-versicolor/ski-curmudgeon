@@ -28,7 +28,7 @@ export class SkiRun {
     if (ctx.L.course.race) {
       this.race = new Race(ctx, this.skis, ctx.makeHoo);
       ctx.onLight = (n) => { if (n) ctx.toast(`${n}…`); else ctx.toast('GO!'); };
-      ctx.onHit = (what, hoo) => { if (what === 'down') ctx.toast(`${hoo.name} is down!`); else if (what === 'bounce') ctx.toast(`BOING! Off ${hoo.name}!`); };
+      ctx.onHit = (what, hoo) => { if (what === 'down') { const n = this.race.bowled(); ctx.toast(n === this.race.racers.length ? 'STRIKE! The whole lot of them!' : n > 1 ? `${n} Hoos bowled over!` : `${hoo.name} is down!`); } else if (what === 'bounce') ctx.toast(`BOING! Off ${hoo.name}!`); };
     }
     this.skis.onLand = (a) => this.landed(a);
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
