@@ -23,7 +23,8 @@ const CDN = `https://cdn.jsdelivr.net/npm/three@${THREE_V}`;
 // (The minified files, less than half the download. They import the full-size core and tsl files
 // by name, so those names are pointed at the minified ones as well.)
 const imports = {
-  three: `${CDN}/build/three.module.min.js`,
+  // (Everything asks for the same one: 'three' by itself would bring in the old WebGL renderer as well, which nothing here uses.)
+  three: `${CDN}/build/three.webgpu.min.js`,
   'three/webgpu': `${CDN}/build/three.webgpu.min.js`,
   'three/tsl': `${CDN}/build/three.tsl.min.js`,
   [`${CDN}/build/three.core.js`]: `${CDN}/build/three.core.min.js`,
@@ -45,7 +46,7 @@ const visit = (f) => {
   }
 };
 visit(join(ROOT, 'src/main.js'));
-const build = ['module', 'webgpu', 'tsl', 'core'].map((n) => `${CDN}/build/three.${n}.min.js`);
+const build = ['webgpu', 'tsl', 'core'].map((n) => `${CDN}/build/three.${n}.min.js`);
 // (Not the courses themselves: only one of them will be wanted.)
 const preload = `<!-- preload -->\n${[...build, ...addons, ...[...seen].map((f) => `./${relative(ROOT, f)}?v=${v}`)].map((u) => `<link rel="modulepreload" href="${u}">`).join('\n')}\n${data.filter((f) => !/courses\/(?!index)/.test(f)).map((f) => `<link rel="preload" as="${f.endsWith('.webp') ? 'image" fetchpriority="low' : 'fetch'}" crossorigin href="${relative(ROOT, f)}?v=${v}">`).join('\n')}\n<!-- /preload -->`;
 

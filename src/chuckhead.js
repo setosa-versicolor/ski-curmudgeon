@@ -16,36 +16,8 @@ import * as THREE from 'three/webgpu';
 import { vertexColor, attribute, float, vec3, mix, smoothstep, normalize, positionLocal, length, atan, sin, step, max, bumpMap, mx_noise_float } from 'three/tsl';
 import { grow } from './character.js';
 import { withSnowCover } from './chuckreal.js';
-import { ellipsoid, sphere, segment, torus, smin, smax, norm, surfaceNets, ss } from './sdf.js';
-
-// The head's shape, in the head's own space (y up, z out of his face). eyes: [{ c, r, side }],
-// brows: [{ a, b }] (the ends of each brow), from the rig, so the sculpt fits his eyes and brows.
-export function headField(eyes, brows) {
-  const nose = { c: [0, 0.198, 0.345], r: [0.07, 0.053, 0.058] }, lump = { c: [0.042, 0.172, 0.372], r: 0.026 };
-  // The frown: a crease from corner to corner, lower on his left.
-  const mouth = [[-0.135, 0.045, 0.262], [-0.07, 0.074, 0.314], [0, 0.082, 0.328], [0.07, 0.079, 0.318], [0.14, 0.06, 0.27]];
-  const rims = eyes.map((e) => { const axis = norm([e.side * 0.35, 0.05, 1]); return { ...e, axis, rc: e.c.map((v, i) => v + axis[i] * e.r * 0.25) }; });
-  const parts = (x, y, z) => {
-    let d = ellipsoid(x, y, z, [0, 0.25, -0.01], [0.255, 0.275, 0.255]);                        // skull
-    d = smin(d, ellipsoid(x, y, z, [0, 0.12, 0.06], [0.258, 0.165, 0.235]), 0.09);               // jowls
-    d = smin(d, ellipsoid(x, y, z, [0, 0.12, 0.19], [0.17, 0.105, 0.15]), 0.06);                 // muzzle
-    d = smin(d, ellipsoid(x, y, z, [0, -0.04, -0.01], [0.16, 0.13, 0.16]), 0.08);                // neck
-    for (const b of brows) d = smin(d, segment(x, y, z, b.a, b.b, 0.04), 0.05);                  // brow ridge
-    for (const e of rims) {
-      d = smin(d, ellipsoid(x, y, z, [e.c[0] + e.side * 0.005, e.c[1] - 0.056, e.c[2] + 0.03], [0.072, 0.03, 0.042]), 0.03);   // bag under the eye
-      d = smin(d, torus(x, y, z, e.rc, e.axis, e.r * 0.97, 0.013), 0.02);                          // puffy rim
-    }
-    for (const e of eyes) d = smax(d, -(sphere(x, y, z, e.c, e.r + 0.004)), 0.016);               // socket
-    d = smin(d, ellipsoid(x, y, z, [0.012, 0.054, 0.302], [0.088, 0.03, 0.036]), 0.025);          // pouty lower lip
-    let dm = 1e9;
-    for (let i = 0; i < mouth.length - 1; i++) dm = Math.min(dm, segment(x, y, z, mouth[i], mouth[i + 1], 0));
-    d = smax(d, -(dm - 0.008), 0.01);                                                            // frown
-    const dn = smin(ellipsoid(x, y, z, nose.c, nose.r), sphere(x, y, z, lump.c, lump.r), 0.02);
-    d = smin(d, dn, 0.016);                                                                        // nose
-    return { d, dn, dm };
-  };
-  return { f: (x, y, z) => parts(x, y, z).d, parts, nose };
-}
+import { FACE, SIZES, headField, sculpt, sphere, strays, ss } from './sdf.js';
+import { levels, toGeometry } from './lod.js';
 
 // ---------- materials ----------
 // His skin: velvet (a sheen at grazing angles), the nose glossier with pores. Colours are baked
@@ -129,31 +101,36 @@ export function sculptHead(rig, { furScale = 1 } = {}) {
   const toHead = (o, v) => o.localToWorld(v.clone()).applyMatrix4(head.matrixWorld.clone().invert());
   const eyes = P.eyes.map((e) => ({ c: e.eye.position.toArray(), r: e.r, side: e.side }));
   const brows = P.eyes.map((e) => ({ a: toHead(e.brow, new THREE.Vector3(0, -0.06, -0.025)).toArray(), b: toHead(e.brow, new THREE.Vector3(0, 0.06, -0.025)).toArray() }));
-  const F = headField(eyes, brows);
+  const near = (a, b) => { const p = [a].flat(9), q = [b].flat(9); return p.length === q.length && p.every((u, i) => Math.abs(u - q[i]) < 1e-9); }, flat = (f) => [f.eyes.map((e) => [e.c, e.r, e.side]), f.brows.map((b) => [b.a, b.b])];
+  const same = near(flat(FACE), flat({ eyes, brows })), F = headField(eyes, brows);
+  if (!same) console.warn('Chuck’s face has moved: set FACE in sdf.js to', JSON.stringify({ eyes, brows }));
 
-  const geo = surfaceNets(F.f, [-0.32, -0.17, -0.3], [0.32, 0.58, 0.46], 0.0055);
-  // Colours and the nose's weight, per vertex.
-  const pos = geo.attributes.position.array, n = pos.length / 3;
-  const col = new Float32Array(n * 3), aNose = new Float32Array(n);
   const olive = (hex) => { const c = new THREE.Color(hex), l = 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, k = (v, w) => (l + (v - l) * 0.62) * w * 0.92; return [k(c.r, 1), k(c.g, 0.9), k(c.b, 0.62)]; };
   const green = olive('#5d9a34'), pink = new THREE.Color('#bd5a52'), ruddy = new THREE.Color('#8a3a36');
-  for (let i = 0; i < n; i++) {
-    const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], p = F.parts(x, y, z);
-    const wn = ss(0.008, -0.002, p.dn), wm = ss(0.016, 0.005, p.dm), wl = ss(0.03, 0.012, p.dm);
-    let sock = 0;
-    for (const e of eyes) sock = Math.max(sock, ss(0.03, 0.004, sphere(x, y, z, e.c, e.r)));
-    const under = ss(F.nose.c[1] + 0.02, F.nose.c[1] - 0.05, y);   // (ruddier underneath)
-    let r = green[0], g = green[1], b = green[2];
-    const k = 1 - sock * 0.35; r *= k; g *= k; b *= k;
-    r += (pink.r + (ruddy.r - pink.r) * under - r) * wn; g += (pink.g + (ruddy.g - pink.g) * under - g) * wn; b += (pink.b + (ruddy.b - pink.b) * under - b) * wn;
-    r *= 1 - wl * 0.3; g *= 1 - wl * 0.3; b *= 1 - wl * 0.3;   // (shadowed round the crease)
-    r += (0.02 - r) * wm; g += (0.025 - g) * wm; b += (0.012 - b) * wm;
-    col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b; aNose[i] = wn;
-  }
-  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setAttribute('aNose', new THREE.BufferAttribute(aNose, 1));
-  const sculpt = new THREE.Mesh(geo, withSnowCover(headMaterial(), rig.coverU)); sculpt.name = 'sculpted-head';
-  head.add(sculpt);
+  const [geo, ...simpler] = SIZES.slice(0, 2).map((size) => {
+    const geo = toGeometry(sculpt('head', size, same ? null : { eyes, brows }));
+    // Colours and the nose's weight, per vertex.
+    const pos = geo.attributes.position.array, n = pos.length / 3;
+    const col = new Float32Array(n * 3), aNose = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2], p = F.parts(x, y, z);
+      const wn = ss(0.008, -0.002, p.dn), wm = ss(0.016, 0.005, p.dm), wl = ss(0.03, 0.012, p.dm);
+      let sock = 0;
+      for (const e of eyes) sock = Math.max(sock, ss(0.03, 0.004, sphere(x, y, z, e.c, e.r)));
+      const under = ss(F.nose.c[1] + 0.02, F.nose.c[1] - 0.05, y);   // (ruddier underneath)
+      let r = green[0], g = green[1], b = green[2];
+      const k = 1 - sock * 0.35; r *= k; g *= k; b *= k;
+      r += (pink.r + (ruddy.r - pink.r) * under - r) * wn; g += (pink.g + (ruddy.g - pink.g) * under - g) * wn; b += (pink.b + (ruddy.b - pink.b) * under - b) * wn;
+      r *= 1 - wl * 0.3; g *= 1 - wl * 0.3; b *= 1 - wl * 0.3;   // (shadowed round the crease)
+      r += (0.02 - r) * wm; g += (0.025 - g) * wm; b += (0.012 - b) * wm;
+      col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b; aNose[i] = wn;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aNose', new THREE.BufferAttribute(aNose, 1));
+    return geo;
+  });
+  const skin = withSnowCover(headMaterial(), rig.coverU), heads = [geo, ...simpler].map((g) => { const o = new THREE.Mesh(g, skin); o.name = 'sculpted-head'; return o; });
+  head.add(...heads); levels(heads, strays('head').slice(0, 2), head);
 
   // Fur: fine velvet over the face (not on the nose, in the eyes or in the frown), the coat over
   // the back of his head, and a spiky mop on top.
@@ -191,5 +168,4 @@ export function sculptHead(rig, { furScale = 1 } = {}) {
   // Ears: bigger, pink inside.
   const earMat = withSnowCover(earMaterial(), rig.coverU);
   for (const e of P.ears) { e.ear.scale.setScalar(1.25); e.ear.geometry = earGeometry(green); e.ear.material = earMat; e.inner.visible = false; }
-  return sculpt;
 }

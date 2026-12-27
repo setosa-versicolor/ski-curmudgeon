@@ -44,13 +44,25 @@ const lerp = (a, b, k) => a + (b - a) * k;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (a, b, v) => { const k = clamp01((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 // A smooth way through [s, value] points, level at each of them.
-const through = (pts) => (s) => {
-  if (s <= pts[0][0]) return pts[0][1];
-  for (let i = 1; i < pts.length; i++) if (s < pts[i][0]) return pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * smooth(pts[i - 1][0], pts[i][0], s);
-  return pts[pts.length - 1][1];
+const through = (pts) => {
+  const n = pts.length, S = Float64Array.from(pts, (p) => p[0]), V = Float64Array.from(pts, (p) => p[1]);
+  let i = 1, was = NaN, is = 0;   // (asked for the same place, or one near it, many times running)
+  return (s) => {
+    if (s === was) return is;
+    was = s;
+    if (s <= S[0]) return (is = V[0]);
+    if (!(s < S[n - 1])) return (is = V[n - 1]);
+    if (s < S[i - 1]) i = 1; while (s >= S[i]) i++;
+    return (is = V[i - 1] + (V[i] - V[i - 1]) * smooth(S[i - 1], S[i], s));
+  };
 };
 // Smooth noise, 0 to 1.
-const h2 = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+// (Its sines are the slow part, and the same few corners are asked for over and over: the latest are kept.)
+const HI = new Int32Array(4096).fill(0x7fffffff), HJ = new Int32Array(4096), HV = new Float64Array(4096);
+const h2 = (i, j) => {
+  const k = (Math.imul(i, 73) + Math.imul(j, 1181)) & 4095; if (HI[k] === i && HJ[k] === j) return HV[k];
+  const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; HI[k] = i; HJ[k] = j; return (HV[k] = s - Math.floor(s));
+};
 const noise = (x, y) => {
   const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
   return (h2(i, j) * (1 - a) + h2(i + 1, j) * a) * (1 - b) + (h2(i, j + 1) * (1 - a) + h2(i + 1, j + 1) * a) * b;
@@ -324,7 +336,7 @@ function windingLine({ from, heading, legs, ease = 14 }) {
     const x = x0 + (i + 0.5) * C, y = y0 + (j + 0.5) * C; let best = Infinity;
     for (let k = 0; k <= len; k += 4) { const d = (X[k] - x) ** 2 + (Y[k] - y) ** 2; if (d < best) { best = d; near[j * nx + i] = k; } }
   }
-  const cell = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v / C)));
+  const cell = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v / C))), CH = H.map(Math.cos), SH = H.map(Math.sin);
   let lx = NaN, ly = NaN, last = null;   // (asked for the same spot several times running)
   const frame = (x, y) => {
     if (x === lx && y === ly) return last;
@@ -336,7 +348,7 @@ function windingLine({ from, heading, legs, ease = 14 }) {
     // Then exactly: along the arc through that metre, to where the line is square to (x, y).
     const k = K[i]; let s = 0, w = 0;
     for (let n = 0; n < 3; n++) {
-      const h = H[i] + k * s, c = Math.cos(h), q = Math.sin(h), hm = H[i] + k * s / 2, ex = x - X[i] - Math.cos(hm) * s, ey = y - Y[i] - Math.sin(hm) * s;
+      const turned = k * s, h = H[i] + turned, c = turned ? Math.cos(h) : CH[i], q = turned ? Math.sin(h) : SH[i], hm = H[i] + turned / 2, ex = x - X[i] - (turned ? Math.cos(hm) : c) * s, ey = y - Y[i] - (turned ? Math.sin(hm) : q) * s;
       w = -ex * q + ey * c; if (n < 2) s += (ex * c + ey * q) / Math.max(0.2, 1 - k * w);
       if (i > 0 && i < len) s = Math.max(-1, Math.min(1, s));
     }

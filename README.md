@@ -67,6 +67,8 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/snow/ice.js` | How ice looks: a square of scraped grain, cracks and trapped air drawn once by the graphics card, bent into the surface, with what it mirrors of the sky and the sun flashing off its ridges. |
 | `src/snow/pack.js`, `pack.wgsl.js` | The snow’s physics on those courses and in a ravine, run on the graphics card (WebGPU): four layers that pack down, scrape off, break away in slabs and slide, thousands of colliding grains in the air, and what he feels of it read back into the skiing. Dropping into deep powder punches a hole in it. Without WebGPU the snow stays as `layers.js` lays it. After Goswami, Nordin and Nylén 2022, [Iterative discrete element solver for efficient snow simulation](https://www.diva-portal.org/smash/get/diva2:1669837/FULLTEXT01.pdf). `?nopack` turns it off. |
 | `src/gpu*.js`, `chunks.js`, `weld.js`, `shadowlod.js` | Drawing, and keeping memory low enough for a phone. |
+| `src/lod.js` | Simpler trees, rocks and Chuck parts farther off, where the difference is under a dot of the picture. |
+| `src/sdf.js` | The shapes of Chuck's head, hands and feet. Also the worker that sculpts them while the rest loads. |
 
 ## Making a course
 

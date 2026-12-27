@@ -112,7 +112,7 @@ function cliffs(L, lite) {
 // its walls and standing along its rim.
 // And at the edge of each drop, a red flag either side, to be seen in time from above it.
 function boulders(L, rand, lite) {
-  const R = L.run, C = L.ravine, kinds = Array.from({ length: 5 }, () => chunkGeometry(rand, { cuts: 22, near: 0.58, far: 0.85, hard: 40, rough: 1.3, fine: lite ? 5 : 9 })), lists = kinds.map(() => []), out = new THREE.Group();
+  const R = L.run, C = L.ravine, shape = { cuts: 22, near: 0.58, far: 0.85, hard: 40, rough: 1.3 }, tapes = Array.from({ length: 5 }, () => []), kinds = tapes.map((tape) => chunkGeometry(() => { const q = rand(); tape.push(q); return q; }, { ...shape, fine: lite ? 5 : 9 })), lists = kinds.map(() => []), out = new THREE.Group();
   const put = (x, y, r, sink, tall) => lists[Math.floor(rand() * kinds.length)].push({ x, y, z: L.terrainHeight(x, y) + r * (tall * 0.86 - sink), r, tall, a: rand() * 6.283, lean: (rand() - 0.5) * 0.35 });
   for (const [s, across, r] of C.rocks) {
     const [x, y] = R.at(s, R.centre(s) + across), z = L.terrainHeight(x, y), tall = 0.8 + rand() * 0.25;
@@ -136,10 +136,12 @@ function boulders(L, rand, lite) {
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, userData: { rock: 'all' } }), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   kinds.forEach((g, k) => {
     if (!lists[k].length) return;
+    const [plain, plainer] = [3, 1].map((fine) => { let i = 0; return chunkGeometry(() => tapes[k][i++], { ...shape, fine }); });   // (the same rock, cut the same way)
+    g.userData.shadowAs = plain.userData.shadowAs = plainer;
     const mesh = new THREE.InstancedMesh(g, mat, lists[k].length);
     lists[k].forEach((o, i) => { q.setFromEuler(e.set(o.lean, o.a, o.lean * 0.6)); mesh.setMatrixAt(i, m.compose(V(o.x, o.y, o.z), q, new THREE.Vector3(o.r, o.r * o.tall, o.r))); });
     mesh.castShadow = mesh.receiveShadow = true;
-    out.add(chunkInstanced(mesh, { maxPer: 60 }));
+    out.add(chunkInstanced(mesh, { maxPer: 60, simpler: [{ geometry: plain, stray: 0.025 }, { geometry: plainer, stray: 0.09 }] }));
   });
   return out;
 }
@@ -398,13 +400,14 @@ function fir() {
   return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.38, roughness: 0.95 }));
 }
 
-function treeGeometry({ tiers, green, snow }) {
+// (n: how many sides its cones have; fewer, farther off.)
+function treeGeometry({ tiers, green, snow }, n = 12) {
   const parts = [], add = (g, col) => { tint(g, col); parts.push(g.index ? g.toNonIndexed() : g); };
   tiers.forEach(([r, h, y], i) => {
-    add(new THREE.ConeGeometry(r, h, 12, 2, true).translate(0, y + h / 2 - 1, 0), i === tiers.length - 1 ? '#f6fbff' : snow);
-    add(new THREE.ConeGeometry(r * 0.92, h * 0.6, 12).translate(0, y + h * 0.2 - 1.2, 0), green);
+    add(new THREE.ConeGeometry(r, h, n, n < 12 ? 1 : 2, true).translate(0, y + h / 2 - 1, 0), i === tiers.length - 1 ? '#f6fbff' : snow);
+    add(new THREE.ConeGeometry(r * 0.92, h * 0.6, n).translate(0, y + h * 0.2 - 1.2, 0), green);
   });
-  add(new THREE.CylinderGeometry(0.3, 0.4, 2, 6).translate(0, 0.5, 0), '#5b3d27');
+  add(new THREE.CylinderGeometry(0.3, 0.4, 2, Math.max(4, n / 2), 1, n < 12).translate(0, 0.5, 0), '#5b3d27');
   return mergeGeometries(parts);
 }
 const treeMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, userData: { tree: true } });
@@ -414,8 +417,11 @@ export function plant(list, rand) {
   const g = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   KINDS.forEach((kind, k) => {
     const of = list.filter((t) => t[4] === k); if (!of.length) return;
-    const pine = kind.fir ? fir() : null;
-    const mesh = new THREE.InstancedMesh(pine?.geometry ?? treeGeometry(kind), pine?.material ?? treeMat, of.length);
+    const pine = kind.fir ? fir() : null, fine = pine ? null : treeGeometry(kind), wide = pine ? 0 : kind.tiers[0][0];
+    // (Fewer sides draw a cone's outline in by half of 1 - cos(180°/n), on average.)
+    const simpler = pine ? [] : [8, 6].map((n) => ({ geometry: treeGeometry(kind, n), stray: (wide * (1 - Math.cos(Math.PI / n))) / 2 }));
+    if (fine) fine.userData.shadowAs = simpler[0].geometry;
+    const mesh = new THREE.InstancedMesh(pine?.geometry ?? fine, pine?.material ?? treeMat, of.length);
     mesh.receiveShadow = !!pine;
     of.forEach(([x, y, z, s], i) => {
       e.set((rand() - 0.5) * 0.08, rand() * 6.28, (rand() - 0.5) * 0.08); q.setFromEuler(e);
@@ -424,7 +430,7 @@ export function plant(list, rand) {
       const sh = 0.88 + rand() * 0.2; mesh.setColorAt(i, new THREE.Color(sh, sh * (0.97 + rand() * 0.06), sh));
     });
     mesh.castShadow = true;
-    g.add(chunkInstanced(mesh));   // (in tiles of a few hundred trees, so the ones out of view aren't drawn)
+    g.add(chunkInstanced(mesh, { simpler }));   // (in tiles of a few hundred trees, so the ones out of view aren't drawn)
   });
   return g;
 }

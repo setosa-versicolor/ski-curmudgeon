@@ -9,6 +9,7 @@
 import { prepRealFur, realFurMaterial, realSkinMaterial } from './chuckreal.js';
 import { sculptHead } from './chuckhead.js';
 import { sculptHandsFeet } from './chuckhands.js';
+export { startSculpting } from './sdf.js';
 import { knitScarf } from './chuckscarf.js';
 import { clodNodeMaterial, skinSnowNodeMaterial } from './gpumats.js';
 

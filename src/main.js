@@ -10,6 +10,7 @@ import { makeGpuRenderer, makeGpuPost, convertMaterials, gpuSnow } from './gpu.j
 import { portFx, breathFx } from './gpufx.js';
 import { warmUp, freeUploaded } from './gpumem.js';
 import { lightenShadows } from './shadowlod.js';
+import { pickLevels } from './lod.js';
 import { chunkStatic } from './chunks.js';
 import { weldStatic } from './weld.js';
 import { Player } from './chuck.js';
@@ -50,6 +51,7 @@ const renderer = await makeGpuRenderer(canvas, { lite });
 // runs, phones too; where the browser has none and the renderer falls back to WebGL 2, his simpler
 // model. ?chuck=game for the simpler one anywhere, ?chuck=real for the realistic one even there.
 const realMod = params.get('chuck') === 'real' || (params.get('chuck') !== 'game' && (renderer.backend?.isWebGPUBackend || (L.run.pipe && !lite))) ? await import('./chuckrealize.js') : null;
+const sculpted = realMod?.startSculpting();   // (a second or two of sums, done off to one side meanwhile: sdf.js)
 renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -351,7 +353,7 @@ window.__flightMenu();
 await loadStep('Grooming the run…', 0.6);
 const post = makeGpuPost(renderer, scene, camera, { lite });
 chunkStatic(scene);                       // (big meshes cut into tiles, so the parts out of view aren't drawn)
-realMod?.realizeChuck(player.rig, {});
+await sculpted; realMod?.realizeChuck(player.rig, {});
 (await import('./grain.js')).drawGrain(renderer, { lite, rock: !!L.ravine });
 await convertMaterials(scene);
 await loadStep('Letting it snow…', 0.75);
@@ -469,6 +471,7 @@ function step() {
   snow.update(P.x, -P.y, dt, paused ? null : { player, skis: run.skis, contact, wind });
   flakes.update(dt, camera, P.z, night);
   moveSun();
+  pickLevels(camera, canvas.height);
   post.render();
   // Things first drawn just now: let go of their JavaScript copies too (gpumem.js).
   if ((sweepT += dt) > 4) { sweepT = 0; freedMB += freeUploaded(scene, renderer) / 1048576; }

@@ -19,7 +19,12 @@ const FALL = 0.4;               // the snowfall on open, level ground (m)
 const COAT = 0.06;              // what clings even to the steepest bank
 
 // A smooth hash noise, 0..1, at world (x, y).
-const h2 = (i, j) => { const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return s - Math.floor(s); };
+// (Its sines are the slow part, and the same few corners are asked for over and over: the latest are kept.)
+const HI = new Int32Array(4096).fill(0x7fffffff), HJ = new Int32Array(4096), HV = new Float64Array(4096);
+const h2 = (i, j) => {
+  const k = (Math.imul(i, 73) + Math.imul(j, 1181)) & 4095; if (HI[k] === i && HJ[k] === j) return HV[k];
+  const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; HI[k] = i; HJ[k] = j; return (HV[k] = s - Math.floor(s));
+};
 function noise(x, y) {
   const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
   return (h2(i, j) * (1 - a) + h2(i + 1, j) * a) * (1 - b) + (h2(i, j + 1) * (1 - a) + h2(i + 1, j + 1) * a) * b;
@@ -64,7 +69,7 @@ export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 300
   // neighbours wherever the surface between them is steeper than repose, in proportion to how
   // much steeper.
   const NB = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]].map(([di, dj]) => ({ o: dj * nx + di, di, dj, lim: repose * s * Math.hypot(di, dj) }));
-  const delta = new Float32Array(N), ex = new Float32Array(8);
+  const delta = new Float32Array(N), ex = new Float32Array(8), OFF = Int32Array.from(NB, (n) => n.o), LIM = Float64Array.from(NB, (n) => n.lim);
   // (Only the cells still on the move, and their neighbours, are looked at each round.)
   for (let i = 0; i < nx; i++) { kind[i] = kind[N - nx + i] = FIXED; }   // (the map's edge stays put)
   for (let j = 0; j < ny; j++) { kind[j * nx] = kind[j * nx + nx - 1] = FIXED; }
@@ -81,15 +86,15 @@ export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 300
       const hk = g[k] + d[k];
       let sum = 0, most = 0;
       for (let n = 0; n < 8; n++) {
-        const m = k + NB[n].o, km = kind[m];
-        if (km === FIXED) { ex[n] = 0; continue; }
-        const e = hk - (g[m] + d[m]) - NB[n].lim;
+        const m = k + OFF[n];
+        if (kind[m] === FIXED) { ex[n] = 0; continue; }
+        const e = hk - (g[m] + d[m]) - LIM[n];
         ex[n] = e > 0 ? e : 0; sum += ex[n]; if (ex[n] > most) most = ex[n];
       }
       if (most < 0.004) continue;   // (near enough at rest)
       const take = Math.min(loose, most * 0.5);
       delta[k] -= take; if (stamp[k] !== it) { stamp[k] = it; touched[nt++] = k; }
-      for (let n = 0; n < 8; n++) if (ex[n] > 0) { const m = k + NB[n].o; delta[m] += (take * ex[n]) / sum; if (stamp[m] !== it) { stamp[m] = it; touched[nt++] = m; } }
+      for (let n = 0; n < 8; n++) if (ex[n] > 0) { const m = k + OFF[n]; delta[m] += (take * ex[n]) / sum; if (stamp[m] !== it) { stamp[m] = it; touched[nt++] = m; } }
       moved += take * s * s;
     }
     // Apply the round's moves; wake whatever changed and its neighbours (their slopes changed too).
@@ -97,7 +102,7 @@ export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 300
     for (let q = 0; q < nt; q++) {
       const k = touched[q];
       d[k] += delta[k]; delta[k] = 0;
-      for (let n = -1; n < 8; n++) { const m = n < 0 ? k : k + NB[n].o; if (kind[m] === OPEN && stamp[m] !== mark) { stamp[m] = mark; list[len++] = m; } }
+      for (let n = -1; n < 8; n++) { const m = n < 0 ? k : k + OFF[n]; if (kind[m] === OPEN && stamp[m] !== mark) { stamp[m] = mark; list[len++] = m; } }
     }
   }
 

@@ -49,12 +49,15 @@ export function snowLayers(L) {
     const u = Math.min(U[k], 0.05 * much); U[k] -= u; S[k] += u;
     if (u < 0.05 * much) { const c = Math.min(S[k], packs * much); S[k] -= c; C[k] += c; }
   };
+  // (How readily each spot sheds its powder, and its soft snow: the same every time.)
+  const down = new Int8Array(N), sheds = new Float64Array(N), drops = new Float64Array(N);
+  for (let k = 0; k < N; k++) { const steep = Math.abs(lean[k]); down[k] = lean[k] > 0 ? -1 : 1; sheds[k] = 0.5 * smooth(0.45, 0.9, steep) + 0.4 * smooth(0.02, 0.2, crest[k]); drops[k] = smooth(0.8, 1.3, steep); }
   for (let storm = 0; storm < STORMS; storm++) {
     for (let k = 0; k < N; k++) { P[k] += 0.03; U[k] += P[k] * 0.4; P[k] *= 0.6; }
     for (let pass = 0; pass < 24; pass++) for (let i = 0; i < ns; i++) for (let q = 1; q < nw - 1; q++) {
-      const j = pass % 2 ? q : nw - 1 - q, k = i * nw + j, steep = Math.abs(lean[k]), down = lean[k] > 0 ? -1 : 1;
-      const off = P[k] * (0.5 * smooth(0.45, 0.9, steep) + 0.4 * smooth(0.02, 0.2, crest[k])), fall = U[k] * 0.3 * smooth(0.8, 1.3, steep);
-      P[k] -= off; U[k] -= fall; P[k + down] += off + fall;
+      const k = i * nw + (pass % 2 ? q : nw - 1 - q); if (!sheds[k] && !drops[k]) continue;
+      const off = P[k] * sheds[k], fall = U[k] * 0.3 * drops[k];
+      P[k] -= off; U[k] -= fall; P[k + down[k]] += off + fall;
     }
     for (let n = 0; n < SKIERS; n++) {
       const at = ride(0.35 + 0.6 * rand());

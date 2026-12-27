@@ -5,6 +5,7 @@
 // triangle's middle falls) that share its material: the same triangles, the same look, and each
 // tile is culled on its own.
 import * as THREE from 'three';
+import { levels } from './lod.js';
 
 // Only big, static, plain meshes: anything that changes later, or that other code may hold on
 // to and change (it would be holding the old, removed mesh), is left whole.
@@ -106,7 +107,8 @@ export function chunkStatic(root, { maxTris = 60000, minCell = 56, minRadius = 7
 
 // Instanced copies spread far and wide (the forest): split into one instanced mesh per
 // tile (a few hundred copies each), so whole tiles of trees out of view are skipped.
-export function chunkInstanced(mesh, { maxPer = 400, minCell = 56 } = {}) {
+// simpler: plainer versions of its geometry for farther off, [{ geometry, stray: how far it's off, for a copy of size 1 }] (lod.js).
+export function chunkInstanced(mesh, { maxPer = 400, minCell = 56, simpler = [] } = {}) {
   const m = new THREE.Matrix4(), c = new THREE.Color();
   const xs = new Float32Array(mesh.count), zs = new Float32Array(mesh.count);
   for (let i = 0; i < mesh.count; i++) { mesh.getMatrixAt(i, m); xs[i] = m.elements[12]; zs[i] = m.elements[14]; }
@@ -122,6 +124,13 @@ export function chunkInstanced(mesh, { maxPer = 400, minCell = 56 } = {}) {
     im.castShadow = mesh.castShadow; im.receiveShadow = mesh.receiveShadow;
     im.computeBoundingSphere();
     out.add(im);
+    if (!simpler.length) continue;
+    let big = 0; for (const i of ids) { mesh.getMatrixAt(i, m); big = Math.max(big, m.getMaxScaleOnAxis()); }
+    const all = [im, ...simpler.map(({ geometry }) => {   // (the same copies, in the same places: those lists are shared)
+      const s = new THREE.InstancedMesh(geometry, mesh.material, 1); s.instanceMatrix = im.instanceMatrix; s.instanceColor = im.instanceColor; s.count = im.count;
+      s.castShadow = im.castShadow; s.receiveShadow = im.receiveShadow; s.boundingSphere = im.boundingSphere.clone(); out.add(s); return s;
+    })];
+    levels(all, [0, ...simpler.map((l) => l.stray * big)], im.boundingSphere.center, im.boundingSphere.radius);
   }
   return out;
 }

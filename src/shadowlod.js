@@ -3,6 +3,8 @@
 // smaller than that and can't show. So for that map only, each big mesh is drawn with a shorter
 // list of triangles over the very same vertices: corners closer together than CELL count as one,
 // and triangles that shrink to nothing are left out. What's seen on screen is always the full mesh.
+// (A geometry can name a simpler one to stand in for it: userData.shadowAs. And what comes to nothing at all, like
+// Chuck's fingers, throws no shadow of its own.)
 // ?shadowlod=0 turns it off.
 import * as THREE from 'three';
 
@@ -45,11 +47,12 @@ export function lightenShadows(scene, sun) {
     if (!o.isMesh || !o.castShadow || !P || g.isInstancedBufferGeometry || Array.isArray(o.material) || g.groups.length > 1 || Object.keys(g.morphAttributes).length) return;
     if ((P.data?.usage ?? P.usage) !== THREE.StaticDrawUsage || g.drawRange.start || g.drawRange.count !== Infinity) return;   // (rewritten as it moves, or drawn in part)
     const tris = (g.index ? g.index.count : P.count) / 3;
-    if (tris < MIN_TRIS) return;
+    const as = g.userData.shadowAs;
+    if (tris < MIN_TRIS && !as) return;
     if (!done.has(g)) {
       v.setFromMatrixScale(o.matrixWorld);
-      const list = shortList(g, Math.max(v.x, v.y, v.z) || 1);
-      let low = null;
+      const list = as ? null : shortList(g, Math.max(v.x, v.y, v.z) || 1);
+      let low = as ?? (list?.length === 0 ? 'none' : null);
       if (list?.length) {
         low = new THREE.BufferGeometry();
         for (const [name, a] of Object.entries(g.attributes)) low.setAttribute(name, a);   // (shared, not copied)
@@ -57,10 +60,11 @@ export function lightenShadows(scene, sun) {
         g.userData.shadowIndex = low.index;   // (gpumem.js lets go of its JavaScript copy too)
       }
       done.set(g, low);
-      stats.before += tris; stats.after += low ? low.index.count / 3 : tris; stats.meshes += low ? 1 : 0;
+      stats.before += tris; stats.after += low === 'none' ? 0 : low?.index ? low.index.count / 3 : tris; stats.meshes += low ? 1 : 0;
     }
     const low = done.get(g); if (!low) return;
-    o.onBeforeShadow = (r, ob, cam, shadowCam) => { if (shadowCam === sun.shadow.camera && ob.geometry === g) { low.boundingSphere = g.boundingSphere; ob.geometry = low; } };
+    if (low === 'none') { o.castShadow = false; return; }
+    o.onBeforeShadow = (r, ob, cam, shadowCam) => { if (shadowCam === sun.shadow.camera && ob.geometry === g) { if (!as) low.boundingSphere = g.boundingSphere; ob.geometry = low; } };
     o.onAfterShadow = (r, ob) => { if (ob.geometry === low) ob.geometry = g; };
   });
   return stats;

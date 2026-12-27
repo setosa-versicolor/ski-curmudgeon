@@ -252,12 +252,28 @@ class ClothStrip {
       if (r < rows - 1 && c < cols - 1) { const d = Math.hypot(this.seg, this.across); L(i, i + cols + 1, d); L(i + 1, i + cols, d); }
       if (r < rows - 2) L(i, i + 2 * cols, this.seg * 2);           // a little bending stiffness
     }
+    // (As plain lists of numbers: they're gone over thousands of times a frame. ways: how a stretch is shared between its ends.)
+    this.ends = Int32Array.from(this.links.flatMap(([a, b]) => [a * 3, b * 3])); this.rest = Float64Array.from(this.links, (l) => l[2]);
+    this.ways = Float64Array.from(this.links.flatMap(([a, b]) => { const pa = a < cols ? 0 : 0.5, pb = b < cols ? 0 : 0.5, sum = pa + pb || 1; return [pa / sum, pb / sum]; }));
+    this.tris = Uint16Array.from(idx); this.normals = new Float32Array(n * 3); g.setAttribute('normal', new THREE.BufferAttribute(this.normals, 3).setUsage(THREE.DynamicDrawUsage));
     this.ready = false; this.t = 0;
+  }
+
+  // Its normals: each corner's the mean of the triangles round it, the bigger counting for more.
+  shade() {
+    const { p, tris: T, normals: N } = this; N.fill(0);
+    for (let t = 0; t < T.length; t += 3) {
+      const a = T[t] * 3, b = T[t + 1] * 3, c = T[t + 2] * 3, ux = p[c] - p[b], uy = p[c + 1] - p[b + 1], uz = p[c + 2] - p[b + 2], vx = p[a] - p[b], vy = p[a + 1] - p[b + 1], vz = p[a + 2] - p[b + 2];
+      const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx;
+      N[a] += x; N[a + 1] += y; N[a + 2] += z; N[b] += x; N[b + 1] += y; N[b + 2] += z; N[c] += x; N[c + 1] += y; N[c + 2] += z;
+    }
+    for (let i = 0; i < N.length; i += 3) { const l = Math.sqrt(N[i] * N[i] + N[i + 1] * N[i + 1] + N[i + 2] * N[i + 2]) || 1; N[i] /= l; N[i + 1] /= l; N[i + 2] /= l; }
+    this.mesh.geometry.attributes.normal.needsUpdate = true;
   }
 
   // anchors: world positions for the top row; wind: apparent wind (m/s, world); body: [{c, r}] spheres
   update(dt, anchors, wind, body, groundY = -Infinity) {
-    const { cols, rows, p, o } = this;
+    const { cols, rows, p, o, ends, rest, ways } = this;
     if (!(dt > 0)) return;                 // first frame can have dt = 0
     if (this.ready && Math.hypot(anchors[0].x - this.p[0], anchors[0].y - this.p[1], anchors[0].z - this.p[2]) > 3) this.ready = false;
     if (!this.ready) {
@@ -279,28 +295,25 @@ class ClothStrip {
         const ax = drag * (wind.x - vx) + Math.sin(this.t * 11 + k * 1.3) * f;
         const ay = -9.8 + drag * (wind.y - vy) + Math.sin(this.t * 9 + k * 0.7) * f * 0.6;
         const az = drag * (wind.z - vz) + Math.cos(this.t * 10 + k * 1.1) * f;
-        for (let d = 0; d < 3; d++) {
-          const a = d === 0 ? ax : d === 1 ? ay : az, cur = p[i + d];
-          p[i + d] = cur + (cur - o[i + d]) * 0.985 + a * h * h;
-          o[i + d] = cur;
-        }
+        const x = p[i], y = p[i + 1], z = p[i + 2];
+        p[i] = x + (x - o[i]) * 0.985 + ax * h * h; p[i + 1] = y + (y - o[i + 1]) * 0.985 + ay * h * h; p[i + 2] = z + (z - o[i + 2]) * 0.985 + az * h * h;
+        o[i] = x; o[i + 1] = y; o[i + 2] = z;
       }
       for (let c = 0; c < cols; c++) { const i = c * 3; p[i] = o[i] = anchors[c].x; p[i + 1] = o[i + 1] = anchors[c].y; p[i + 2] = o[i + 2] = anchors[c].z; }
       for (let it = 0; it < 6; it++) {
-        for (const [a, b, rest] of this.links) {
-          const ia = a * 3, ib = b * 3;
+        for (let n = 0; n < rest.length; n++) {
+          const ia = ends[2 * n], ib = ends[2 * n + 1], wa = ways[2 * n], wb = ways[2 * n + 1];
           const dx = p[ib] - p[ia], dy = p[ib + 1] - p[ia + 1], dz = p[ib + 2] - p[ia + 2];
-          const d = Math.hypot(dx, dy, dz) || 1e-6, diff = (d - rest) / d;
-          const pa = a < cols ? 0 : 0.5, pb = b < cols ? 0 : 0.5, sum = pa + pb || 1;
-          p[ia] += dx * diff * (pa / sum); p[ia + 1] += dy * diff * (pa / sum); p[ia + 2] += dz * diff * (pa / sum);
-          p[ib] -= dx * diff * (pb / sum); p[ib + 1] -= dy * diff * (pb / sum); p[ib + 2] -= dz * diff * (pb / sum);
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, diff = (d - rest[n]) / d;
+          p[ia] += dx * diff * wa; p[ia + 1] += dy * diff * wa; p[ia + 2] += dz * diff * wa;
+          p[ib] -= dx * diff * wb; p[ib + 1] -= dy * diff * wb; p[ib + 2] -= dz * diff * wb;
         }
         // Keep the scarf outside his body.
         for (let k = cols; k < cols * rows; k++) {
           const i = k * 3;
-          for (const s of body) {
-            const dx = p[i] - s.c.x, dy = p[i + 1] - s.c.y, dz = p[i + 2] - s.c.z, d = Math.hypot(dx, dy, dz);
-            if (d < s.r && d > 1e-6) { const m = s.r / d; p[i] = s.c.x + dx * m; p[i + 1] = s.c.y + dy * m; p[i + 2] = s.c.z + dz * m; }
+          for (let j = 0; j < body.length; j++) {
+            const s = body[j], dx = p[i] - s.c.x, dy = p[i + 1] - s.c.y, dz = p[i + 2] - s.c.z, near = dx * dx + dy * dy + dz * dz;
+            if (near < s.r * s.r && near > 1e-12) { const d = Math.sqrt(near), m = s.r / d; p[i] = s.c.x + dx * m; p[i + 1] = s.c.y + dy * m; p[i + 2] = s.c.z + dz * m; }
           }
           // Lie on the snow rather than through it, with a little friction.
           if (p[i + 1] < groundY + 0.03) { p[i + 1] = groundY + 0.03; o[i] += (p[i] - o[i]) * 0.3; o[i + 2] += (p[i + 2] - o[i + 2]) * 0.3; o[i + 1] = p[i + 1]; }
@@ -309,7 +322,7 @@ class ClothStrip {
     }
     const attr = this.mesh.geometry.attributes.position;
     attr.array.set(p); attr.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
+    this.shade();
   }
 }
 
@@ -1350,8 +1363,10 @@ export class CharacterRig {
     this.uniforms.uGust.value = gust;
     this.root.updateMatrixWorld(true);
     this.secondary(dt, apparent);
-    const body = this.bodySpheres.map((s) => ({ c: s.o.getWorldPosition(new THREE.Vector3()), r: s.r }));
-    this.tails.forEach((tail, i) => tail.update(dt, this.anchors[i].map((o) => o.getWorldPosition(new THREE.Vector3())), apparent, body, groundY));
+    // (Straight from their matrices, which are up to date.)
+    const body = this.bodyNow ??= this.bodySpheres.map((s) => ({ c: new THREE.Vector3(), r: s.r })), pins = this.pinsNow ??= this.anchors.map((a) => a.map(() => new THREE.Vector3()));
+    this.bodySpheres.forEach((s, i) => body[i].c.setFromMatrixPosition(s.o.matrixWorld)); this.anchors.forEach((a, i) => a.forEach((o, j) => pins[i][j].setFromMatrixPosition(o.matrixWorld)));
+    this.tails.forEach((tail, i) => tail.update(dt, pins[i], apparent, body, groundY));
   }
 
 }
