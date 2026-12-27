@@ -70,6 +70,39 @@ fn layerAt(s: f32, w: f32) -> vec4f {
   textureStore(out, id.xy, vec4f(over, icy(m) * (1. - smoothstep(0.012, 0.05, over)) * max(packed, iced), smoothstep(0.035, 0.13, over) * packed, 0.));
 }`;
 
+// ---------- a slide comes through ----------
+// The slide itself, all of it, is slide.js's. Where it runs over the snow round him it lifts the surface by as much as it's deep,
+// cuts the snow under it loose and takes that along, and throws grains up off its top.
+export const SLIDE = COMMON + /* wgsl */`
+@group(0) @binding(1) var<storage, read_write> mass: array<vec4f>;
+@group(0) @binding(2) var<storage, read_write> velA: array<vec4f>;
+@group(0) @binding(3) var<storage, read_write> base: array<vec4f>;
+@group(0) @binding(4) var<storage, read_write> pos: array<vec4f>;
+struct Grain { v: vec4f, i: vec4f }
+@group(0) @binding(5) var<storage, read_write> grains: array<Grain>;
+@group(0) @binding(6) var<storage, read_write> tally: array<atomic<i32>>;
+@group(0) @binding(7) var slide: texture_2d<f32>;
+@group(0) @binding(8) var<uniform> A: vec4f;   // where its corner is (x, y), how many squares a side, is there any
+fn at(p: vec2f) -> vec4f {
+  let g = p - A.xy - 0.5; if (A.w < 0.5 || g.x < 0. || g.y < 0. || g.x > A.z - 2. || g.y > A.z - 2.) { return vec4f(0.); }
+  let i = vec2i(floor(g)); let f = fract(g);
+  return mix(mix(textureLoad(slide, i, 0), textureLoad(slide, i + vec2i(1, 0), 0), f.x), mix(textureLoad(slide, i + vec2i(0, 1), 0), textureLoad(slide, i + vec2i(1, 1), 0), f.x), f.y);
+}
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= SIDE || id.y >= SIDE) { return; }
+  let c = W.corner.xy + vec2i(id.xy); let k = cellOf(c); let p = (vec2f(c) + 0.5) * CELL; let S = at(vec2f(p.x, -p.y)); let b = base[k];
+  base[k] = vec4f(b.x + S.x - b.w, b.yz, S.x);
+  if (S.y < 0.03) { return; }
+  let vel = vec2f(S.z, -S.w); let speed = length(vel); let deep = clamp(S.y / 0.3, 0., 1.); let v = velA[k];
+  velA[k] = vec4f(mix(v.xy, vel, deep * 0.35), v.z * (1. - deep), v.w);
+  let seed = k * 37u + W.n.y * 6151u; if (speed < 2. || rand(seed) > speed * deep * W.more.x * 0.055) { return; }
+  var m = mass[k]; let have = (m.x + m.y) * CELL * CELL; let kg = min(have * 0.5, 0.02 + 0.05 * rand(seed + 1u)); if (kg < 0.004) { return; }
+  m = vec4f(m.xy * (1. - kg / have), m.zw); mass[k] = m;
+  let j = u32(atomicAdd(&tally[0], 1)) % W.n.z; let r = clamp(pow(kg / (4.19 * 260.), 1. / 3.), 0.012, 0.05); let top = b.x + S.x - b.w + thick(m) - b.y;
+  pos[j] = vec4f(p.x, top + r + 0.1, p.y, r);
+  grains[j] = Grain(vec4f(vel.x * 1.05 + (rand(seed + 2u) - 0.5) * speed * 0.5, 1. + rand(seed + 3u) * min(6., speed * 0.45), vel.y * 1.05 + (rand(seed + 4u) - 0.5) * speed * 0.5, kg), vec4f(0., 0., r, 0.));
+}`;
+
 // ---------- skis and falling grains meet the snow that's lying ----------
 export const PRESS = COMMON + /* wgsl */`
 @group(0) @binding(1) var<storage, read_write> mass: array<vec4f>;

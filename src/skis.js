@@ -365,7 +365,7 @@ export class Skis {
     const g = this.surface(nx, ny, s.z);
     if (g === null) { this.crash('wall'); return; }   // (into a wall: the summit's rocks)
     // Rock faces: he doesn't ski up them.
-    if (g > s.z - 0.4 && this.ctx.L.rockAt(nx, ny) > 0.5 && this.cliff(nx, ny, g)) return;
+    if (g > s.z - 0.4 && this.ctx.L.rockAt(nx, ny) + this.ctx.L.sheerAt(nx, ny) > 0.5 && this.cliff(nx, ny, g)) return;
     s.x = nx; s.y = ny;
     if (!this.park && this.ctx.L.run.rails.length && this.meetRail(dt)) return;
     if (s.air) {
@@ -379,7 +379,7 @@ export class Skis {
       // (Over the last metre to a cliff's edge he keeps the fall he came to it with, and leaves the snow
       // as soon as it curves away: held to the first of the rock face, he'd be flung down it.)
       const sp = Math.hypot(s.vx, s.vy), ax = nx + (s.vx / (sp || 1)) * 1.2, ay = ny + (s.vy / (sp || 1)) * 1.2;
-      const edge = sp > 1.5 && this.ctx.L.rockAt(ax, ay) > 0.3 && (this.surface(ax, ay, s.z) ?? g) < g - 1.3;
+      const edge = sp > 1.5 && this.ctx.L.rockAt(ax, ay) + this.ctx.L.sheerAt(ax, ay) > 0.3 && (this.surface(ax, ay, s.z) ?? g) < g - 1.3;
       // (Over a smooth crest the snow only ever drops away a little at a time: there it's how fast it
       // bends down under him that throws him.)
       const vg = (g - s.z) / dt, was = s.vg ?? vg; s.bent = s.vg === undefined ? 0 : lerp(s.bent, (vg - s.vg) / dt, Math.min(1, dt * 30)); s.vg = vg;
@@ -517,7 +517,7 @@ export class Skis {
     const t = s.takeoff, flown = t ? Math.hypot(s.x - t.x, s.y - t.y) : 0;
     this.lastAir = { t: s.airT, dist: flown, spin: s.spinAcc, flips: s.flipAcc, into, at: Date.now() };
     s.z = g;
-    const packed = !!this.ctx.L.layers, hardest = packed ? CRASH_PACKED : CRASH_INTO + 2.5 * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - 0.4) / 0.5, 0, 1) + (this.ctx.L.ravine ? SOFTER * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - CUSHION) / 0.5, 0, 1) : 0);   // (deep powder's softer)
+    const packed = !!this.ctx.L.layers, hardest = packed ? CRASH_PACKED : CRASH_INTO + 2.5 * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - 0.4) / 0.5, 0, 1) + (this.ctx.L.ravine ? SOFTER * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - CUSHION) / 0.5, 0, 1) : 0) + (this.ctx.L.flowAt ? 7 * clamp(this.ctx.L.flowAt(s.x, s.y).up / 0.8, 0, 1) : 0);   // (deep powder's softer)
     const holding = (s.grab?.k ?? 0) > 0.6;   // (hands still on his skis)
     if (into < -hardest || (sp > 4 && across > 0.62 + tolerance && !((packed || this.ctx.L.ravine) && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2))) || flipOff > 0.8 + tolerance || holding) {
       this.lastAir.crash = into < -hardest ? 'hard' : flipOff > 0.8 + tolerance ? 'flip' : holding ? 'grab' : 'across';
@@ -567,7 +567,7 @@ export class Skis {
 
   crash(why, vz = 0) {
     const s = this.s, { player } = this.ctx;
-    this.crashed = { why, sp: Math.hypot(s.vx, s.vy), x: s.x, y: s.y, at: Date.now(), air: this.lastAir && Date.now() - this.lastAir.at < 200 ? this.lastAir : null };
+    this.crashed = { why, ice: why === 'rock' && this.hit?.ice, sp: Math.hypot(s.vx, s.vy), x: s.x, y: s.y, at: Date.now(), air: this.lastAir && Date.now() - this.lastAir.at < 200 ? this.lastAir : null };
     if (why === 'tree' || why === 'rock') {
       // Glancing off to the side he hit it on, out from under its branches: straight back, he'd
       // only slide down into the tree well and lie hidden there.

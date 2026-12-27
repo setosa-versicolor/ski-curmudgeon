@@ -150,7 +150,8 @@ export class Player {
     return Math.max(...ok);
   }
 
-  blocksCamera(x, y, z) { return z < this.L.terrainHeight(x, y) + 0.5; }
+  // (In a tunnel, by its roof too.)
+  blocksCamera(x, y, z) { const up = this.L.flowAt?.(x, y).up ?? 0; if (z < this.L.terrainHeight(x, y) + 0.5 + (up > 0.1 ? up + this.snowAt(x, y) * 0.9 : 0)) return true; const r = this.L.roofAt(x, y); return r !== null && z > r - 0.6 && z < r + 9; }
 
   // ---------- lying on the snow ----------
   // Lying on his front (belly-sliding, or tumbled), his body follows the ground under it rather
@@ -418,7 +419,8 @@ export class Player {
       const cache = new Map(), S = 0.2;
       const at = (i, j) => {
         const k = i * 1000003 + j; let h = cache.get(k);
-        if (h === undefined) { const x = i * S, y = -j * S; h = this.L.terrainHeight(x, y) + this.snowAt(x, y) * 0.5; cache.set(k, h); }
+        if (h === undefined) { const x = i * S, y = -j * S; const f = this.L.flowAt?.(x, y).up ?? 0;   // (snow that has come down bears him up: he's rolled along on top of it, not under it)
+          h = (this.L.lyingAt ?? this.L.terrainHeight)(x, y) + this.snowAt(x, y) * (0.5 + 0.45 * Math.min(1, Math.max(0, f) / 0.4)); cache.set(k, h); }
         return h;
       };
       this.ragG = (x, z) => {
@@ -436,7 +438,9 @@ export class Player {
   updateTumble(dt) {
     const T = this.tumble, R = this.rag;
     T.t += dt;
-    const before = R.c.clone();
+    const before = R.c.clone(), flow = this.L.flowAt?.(this.pos.x, this.pos.y);
+    // (A slide takes him along, rolling him over, and won't let him up till it's done with him.)
+    if (flow?.h > 0.15) { const k = Math.min(1, flow.h / 0.6), s = Math.hypot(flow.u, flow.v); R.carry(flow.u, -flow.v, s * 0.12 * Math.sin(T.t * 7), Math.min(1, dt * 5 * k)); T.swept = (T.swept ?? 0) + s * dt; if (s > 2 && R.stage === 'lie') R.stageT = 0; }
     this.ragGround(true); R.ground = this.ragGround();
     R.step(dt);
     // Trees stop him (the ragdoll knows only the ground).
@@ -453,7 +457,7 @@ export class Player {
     const hd = new THREE.Vector3(up.x, 0, up.z);
     if (hd.lengthSq() > 1e-4) hd.normalize();
     const px = R.c.x, py = -R.c.z, g = this.ragGround()(R.c.x, R.c.z);
-    this.pos.x = px; this.pos.y = py; this.pos.z = this.L.terrainHeight(px, py);
+    this.pos.x = px; this.pos.y = py; this.pos.z = (this.L.lyingAt ?? this.L.terrainHeight)(px, py);
     const sp = Math.hypot(R.c.x - before.x, R.c.z - before.z) / Math.max(dt, 1e-3);
     // The groove he ploughs sliding on his front, and the print where he stops. (The game's
     // trail hooks take his feet and heading, his body lying 1.1 m ahead of them.)
@@ -504,7 +508,7 @@ export class Player {
     cs.rest += ((this.stillT > 3 ? 1 : 0) - cs.rest) * Math.min(1, dt * 0.6);
     cs.ski += ((this.ride ? 1 : 0) - cs.ski) * Math.min(1, dt * 2);
     // (Skiing down something steep, higher, as the course asks: how much the ground falls away the way it's looking.)
-    const T = this.ride ? this.L.course.camera?.tilt ?? 0 : 0, down = (d) => this.L.terrainHeight(this.pos.x + Math.cos(this.yaw) * d, this.pos.y + Math.sin(this.yaw) * d);
+    const T = this.ride ? this.L.tiltAt?.(this.pos.x, this.pos.y) ?? this.L.course.camera?.tilt ?? 0 : 0, down = (d) => this.L.terrainHeight(this.pos.x + Math.cos(this.yaw) * d, this.pos.y + Math.sin(this.yaw) * d);
     cs.tilt += ((T && T * Math.max(0, Math.atan((down(-3) - down(9)) / 12))) - cs.tilt) * k;
     // Frame the tucked body instead of the space above the skier.
     cs.focus = (cs.focus ?? 0) + ((this.ride && this.grabFocus ? 1 : 0) - (cs.focus ?? 0)) * (1 - Math.exp(-8 * dt));
@@ -546,7 +550,8 @@ export class Player {
     const { f, cx, cy, cz } = best;
     const fx = tx0 + (cx - tx0) * f, fy = ty0 + (cy - ty0) * f;
     let fz = tz0 + (cz - tz0) * f;
-    fz = Math.max(fz, this.L.terrainHeight(fx, fy) + 1.2);
+    { const r = this.L.roofAt(fx, fy); if (r !== null && fz < r + 5) fz = Math.min(fz, r - 0.8); }
+    fz = Math.max(fz, (this.L.lyingAt ?? this.L.terrainHeight)(fx, fy) + 1.2);
     const want = V(fx, fy, fz);
     // (camHold: it stays up here, at least this high, watching him drop out of reach.)
     if (this.camHold != null && !this.snapCamera) { want.copy(cs.held ??= this.camPos.clone()); want.y = Math.max(want.y, this.camHold); } else cs.held = null;

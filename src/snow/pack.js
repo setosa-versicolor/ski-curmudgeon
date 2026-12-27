@@ -24,7 +24,7 @@ const STEP = 1 / 110, MOST = 4;            // (each step this long, or thereabou
 const ALONG = 9, ACROSS = 3, WIDE = 0.45;  // (the patch he feels: so many spots along by so many across, this far apart across)
 const TREACLE = 0.3;                       // (s: what comes back is no use older than this)
 
-export async function makePack(renderer, map, L, { lite = false } = {}) {
+export async function makePack(renderer, map, L, { lite = false, slide = null } = {}) {
   const backend = renderer.backend, device = backend.device, GRAINS = lite ? 6144 : 12288;
   const { STORAGE, UNIFORM, COPY_DST, COPY_SRC, MAP_READ } = GPUBufferUsage;
   // (Anything here this machine's graphics won't have: then there's none of it, and gpu.js goes on without.)
@@ -36,7 +36,7 @@ export async function makePack(renderer, map, L, { lite = false } = {}) {
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   const where = instancedArray(GRAINS, 'vec4');
   renderer.compute(Fn(() => { where.element(instanceIndex).assign(vec4(0)); })().compute(GRAINS));
-  renderer.initTexture(tex); renderer.initTexture(map.tex);
+  renderer.initTexture(tex); renderer.initTexture(map.tex); if (slide) renderer.initTexture(slide.tex);
   const handle = (t) => backend.get(t).texture;
 
   const buffer = (size, usage = STORAGE) => device.createBuffer({ size, usage: usage | COPY_DST | COPY_SRC });
@@ -54,6 +54,7 @@ export async function makePack(renderer, map, L, { lite = false } = {}) {
   const course = new Float32Array(8 + 24 * 8), patches = [map.coarse, ...map.fine].slice(0, 24);
   course.set([patches.length, L.layers ? 0 : 1, 0, 0, Y.ns, Y.nw, Y.dw, L.layers ? 1 : 0]);
   patches.forEach((p, i) => course.set([p.x0, p.y0, p.s, p.row0, p.nx, p.ny, 0, 0], 8 + i * 8));
+  if (slide) B.slid = buffer(16, UNIFORM);
   B.course = buffer(course.byteLength, UNIFORM); device.queue.writeBuffer(B.course, 0, course);
 
   // ---------- the passes ----------
@@ -62,7 +63,7 @@ export async function makePack(renderer, map, L, { lite = false } = {}) {
   const buf = (b) => ({ buffer: b });
   const pass = (code, names) => {
     const pipe = device.createComputePipeline({ layout: 'auto', compute: { module: device.createShaderModule({ code }), entryPoint: 'main' } });
-    const entries = names.map((n, i) => ({ binding: i + 1, resource: n === 'map' ? handle(map.tex).createView() : n === 'out' ? handle(tex).createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) : buf(B[n]) }));
+    const entries = names.map((n, i) => ({ binding: i + 1, resource: n === 'map' ? handle(map.tex).createView() : n === 'slide' ? handle(slide.tex).createView() : n === 'out' ? handle(tex).createView({ dimension: '2d', baseMipLevel: 0, mipLevelCount: 1 }) : buf(B[n]) }));
     return { pipe, groups: worlds.map((w) => device.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: code === S.CLEAR ? entries : [{ binding: 0, resource: buf(w) }, ...entries] })) };
   };
   const P = {
@@ -71,6 +72,7 @@ export async function makePack(renderer, map, L, { lite = false } = {}) {
     force: pass(S.FORCE, ['mass', 'velA', 'base', 'velB']), flux: pass(S.FLUX, ['mass', 'velB', 'flux']), move: pass(S.MOVE, ['mass', 'velA', 'velB', 'flux', 'base', 'out']),
     clear: pass(S.CLEAR, ['count']), guess: pass(S.GUESS, ['pos', 'grains', 'guess', 'count', 'slots']), solve: pass(S.SOLVE, ['guess', 'grains', 'count', 'slots', 'shift']),
     shift: pass(S.SHIFT, ['guess', 'shift']), settle: pass(S.SETTLE, ['pos', 'grains', 'guess', 'shift', 'mass', 'base', 'drop', 'tally']),
+    slide: slide && pass(S.SLIDE, ['mass', 'velA', 'base', 'pos', 'grains', 'tally', 'slide', 'slid']),
     feel: pass(S.FEEL, ['mass', 'velA', 'base', 'tally', 'felt']),
   };
 
@@ -100,7 +102,7 @@ export async function makePack(renderer, map, L, { lite = false } = {}) {
   };
 
   // ---------- a frame of it ----------
-  let frame = 0, dirtyT = 0;
+  let frame = 0, dirtyT = 0, slid = false;
   // me: three.js { x, y, z }, moving at (vx, vz); tools: what's in the snow or the grains' way (see tools(), below).
   const update = (dt, me, tools, wind) => {
     if (dt <= 0) return;
@@ -123,6 +125,8 @@ export async function makePack(renderer, map, L, { lite = false } = {}) {
     const go = (p, w, n) => { run.setPipeline(p.pipe); run.setBindGroup(0, p.groups[w]); run.dispatchWorkgroups(...n); };
     const ALL = [N / 8, N / 8], ROUND = [SIDE / 8, SIDE / 8], EACH = [GRAINS / 64];
     if (Math.hypot(me.x - rx, me.z - rz) > 1) { rx = me.x; rz = me.z; go(P.renew, 0, ALL); }
+    // (A slide, coming through: slide.js has the whole of it, and here it stirs up the snow round him.)
+    if (slide?.used || slid) { slid = !!slide.used; device.queue.writeBuffer(B.slid, 0, new Float32Array([slide.at.value.x, slide.at.value.y, slide.N, slide.used ? 1 : 0])); go(P.slide, 0, ROUND); }
     for (let k = 0; k < steps; k++) {
       const w = k ? 1 : 0;
       go(P.press, w, ROUND); go(P.force, w, ROUND); go(P.flux, w, ROUND); go(P.move, w, ROUND);

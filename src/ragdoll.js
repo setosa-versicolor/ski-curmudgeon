@@ -180,6 +180,11 @@ export class Ragdoll {
     this.updateStage(dt);
   }
 
+  // Moving snow has hold of him: it takes him the way it's going (vx, vz), by k (0 to 1).
+  carry(vx, vz, lift, k) {
+    if (!this.active || this.v0 || this.stage === 'getup') return; const h = this.h ?? 1 / 240;
+    for (let i = 0; i < N; i++) { const d = this.q[i], p = this.p[i]; d.x += (p.x - vx * h - d.x) * k; d.z += (p.z - vz * h - d.z) * k; d.y -= lift * h * k; }
+  }
   substep(h) {
     const { p, q, w } = this;
     this.h = h;

@@ -107,6 +107,12 @@ export class Sound {
   }
   // The snow giving way, all across the mountain.
   whoomph() { if (this.ready) { this.tone({ f: 88, to: 26, dur: 1.4, gain: 0.7, attack: 0.02 }); this.burst({ dur: 1.8, f: 500, to: 70, q: 0.4, gain: 0.6, type: 'lowpass', attack: 0.04 }); this.burst({ dur: 0.12, f: 1800, q: 0.7, gain: 0.25, attack: 0.002 }); } }
+  // Snow about to give (k: how near): a long, low, wavering groan. Then the crack of it, running off; and where it lands.
+  groan(k) { if (!this.ready || k < 0.03) return; const p = 62 + Math.random() * 16; for (const [m, g] of [[1, 1], [1.51, 0.5], [2.02, 0.35], [3.1, 0.14]]) { this.tone({ f: p * m * 1.25, to: p * m * 0.8, dur: 1.3, type: 'sawtooth', gain: 0.13 * g * k, attack: 0.25 }); this.tone({ t: 0.5, f: p * m * 0.85, to: p * m * 1.12, dur: 0.9, type: 'triangle', gain: 0.2 * g * k, attack: 0.2 }); } for (let i = 0; i < 7; i++) this.burst({ t: 0.2 + i * 0.16 * (0.7 + Math.random() * 0.6), dur: 0.05, f: 700 + Math.random() * 900, q: 4, gain: 0.12 * k }); }
+  crack(k) { if (!this.ready || k < 0.03) return; this.burst({ dur: 0.09, f: 2600, to: 900, q: 0.5, gain: 0.65 * k, attack: 0.001 }); this.tone({ f: 190, to: 42, dur: 0.35, gain: 0.5 * k, attack: 0.002 }); for (let i = 1; i < 8; i++) this.burst({ t: i * 0.055 + Math.random() * 0.03, dur: 0.07, f: 1900 - i * 130, q: 1, gain: 0.32 * k * 0.8 ** i, attack: 0.001 }); }
+  crump(k) { if (!this.ready || k < 0.05 || this.ctx.currentTime < (this.crumpAt ?? 0)) return; this.crumpAt = this.ctx.currentTime + 0.07; this.tone({ f: 70 + Math.random() * 25, to: 28, dur: 0.5, gain: 0.42 * k, attack: 0.004 }); this.burst({ dur: 0.7, f: 700, to: 120, q: 0.4, gain: 0.34 * k, type: 'lowpass', attack: 0.008 }); }
+  // An icicle: working loose (soft), or in bits on the floor.
+  tinkle(k, soft = false) { if (this.ready && k > 0.03) for (let i = 0; i < (soft ? 2 : 6); i++) this.tone({ t: i * 0.045 + Math.random() * 0.03, f: 2300 + Math.random() * 3200, dur: soft ? 0.12 : 0.28, gain: (soft ? 0.05 : 0.1) * k, attack: 0.001 }); }
   // The avalanche, each frame (avalanche.js; or null): louder the nearer it is.
   roar(A) {
     if (!this.ctx || this.ctx.state !== 'running' || !this.rumble) return;

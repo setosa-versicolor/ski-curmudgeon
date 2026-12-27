@@ -179,6 +179,6 @@ export class Particles {
   }
 
   setNight(night) {
-    this.uniforms.uColor.value.set(night ? '#dbe5ff' : '#f4f8ff');
+    this.uniforms.uColor.value.set(night ? '#6f8fd6' : '#f4f8ff');
   }
 }

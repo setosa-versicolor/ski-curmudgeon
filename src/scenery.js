@@ -1,6 +1,7 @@
 // Everything standing on and round the mountain: the snowy ground far off, each jump with its dye
 // lines, poles and flags, each berm with its own, the rails, a ravine's cliffs and boulders, the banners over the start and the finish, the
 // forest, the far peaks, moon and stars.
+import { cave, seracs } from './cave.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V, rng, tint, clean, geo, canvasTexture } from './util3d.js';
@@ -13,6 +14,8 @@ export function buildScenery(L, { lite }) {
   const { list, near } = treePlan(L, rand, lite);
   scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), mountains(rand));
   if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`)));
+  if (L.ravine?.roof) scene.add(cave(L, lite));
+  if (L.ravine?.seracs) scene.add(seracs(L, rng(`${L.course.id} seracs`)));
   if (L.run.track) scene.add(berms(L));
   if (L.run.park && L.run.rails.length) scene.add(park(L));
   if (L.run.pipe) scene.add(pipeMarkers(L));
@@ -106,7 +109,7 @@ function cliffs(L, lite) {
 }
 
 // A boulder about 1 m in radius: a ball cut flat on every side by planes, its faces a little rough.
-function boulderGeometry(rand) {
+export function boulderGeometry(rand) {
   const cuts = Array.from({ length: 22 }, () => { const z = rand() * 2 - 1, a = rand() * 6.283, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), z, r * Math.sin(a), 0.58 + rand() * 0.27]; });
   const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position, v = new THREE.Vector3();   // (its corners aren't shared: each triangle is lit flat)
   for (let i = 0; i < P.count; i++) {
@@ -139,6 +142,7 @@ function boulders(L, rand) {
   }
   for (let s = C.band.from + 45; s < C.band.to - 45; s += 2.2) for (const side of [-1, 1]) {
     if (rand() < 0.25 || C.depth(s) < 3) continue;
+    if (C.crest(s) > 1 || (C.roof && s > C.roof.from - 8 && s < C.roof.to + 8)) continue;
     const r = 0.8 + rand() ** 2 * 2.4, w = R.centre(s) + side * (C.half(s) + 6.5 + r + rand() * 7), [x, y] = R.at(s, w);
     put(x, y, r, 0.75 + rand() * 0.4, 0.9 + rand() * 0.9);
     L.addObstacle({ x, y, z: L.terrainHeight(x, y), r: r * 0.7, h: r * 0.8, trunk: r * 0.5, rock: true });

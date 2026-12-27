@@ -5,41 +5,18 @@
 // soft round its edge. They're sorted by hand, far to near, every frame. In front of them blocks of snow bounce along, and
 // a mist runs ahead. When it reaches Chuck's eyes there's nothing but white (veil).
 import * as THREE from 'three/webgpu';
-import { reference, instancedBufferAttribute, positionGeometry, normalize, vec3, float, uv, mix, smoothstep, dot, length, mx_noise_float, varying, cameraPosition, positionWorld, clamp as clampN } from 'three/tsl';
-import { SNOW_UNIFORMS } from './snow/look.js';
+import { instancedBufferAttribute, vec3, uv, mix, smoothstep, length, mx_noise_float, cameraPosition, positionWorld } from 'three/tsl';
+import { puffballs, inst, U } from './snow/cloud.js';
 import { clodGeometry } from './snowcoat.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const DEEP = 30, WIDE = 66;     // how far back it's drawn from its front, and how far across (m)
-const U = (n, t = 'float') => reference('value', t, SNOW_UNIFORMS[n]);
-const inst = (n, size) => new THREE.InstancedBufferAttribute(new Float32Array(n * size), size).setUsage(THREE.DynamicDrawUsage);
-
-// Snow seen through a lot of other snow: white where the sun gets to it, blue in its folds.
-const lit = (n, fold) => {
-  const sun = dot(n, U('uSunDir', 'vec3')).mul(0.5).add(0.5), up = n.y.mul(0.5).add(0.5), night = U('uNight');
-  const shade = mix(vec3(0.3, 0.42, 0.64), vec3(0.012, 0.022, 0.075), night), light = mix(vec3(1.12, 1.1, 1.05), vec3(0.06, 0.09, 0.24), night);
-  return mix(shade, light, clampN(sun.mul(0.75).add(up.mul(0.35)).sub(0.12).add(fold.mul(0.55)), 0, 1));
-};
 
 export class AvalancheLook {
   constructor(L, slide, scene, { lite, puffs }) {
     Object.assign(this, { L, slide, puffs }); const N = this.N = lite ? 120 : 210; this.group = new THREE.Group(); this.t = 0;
     // ---------- the cloud ----------
-    const P = this.P = inst(N, 4), I = this.I = inst(N, 4);   // where, how big; seed, how far through its life, how solid, how squat
-    const p = instancedBufferAttribute(P), q = instancedBufferAttribute(I), dir = normalize(positionGeometry), g = new THREE.IcosahedronGeometry(1, lite ? 5 : 8);
-    const roll = q.y.mul(1.6), at = dir.mul(1.5).add(vec3(q.x.mul(37), q.x.mul(11).sub(roll), q.x.mul(23)));
-    const big = mx_noise_float(at), small = mx_noise_float(at.mul(2.6).add(9)), lump = big.mul(0.34).add(small.mul(0.17));
-    const mat = this.mat = new THREE.MeshBasicNodeMaterial({ transparent: true, depthWrite: true }), where = p.xyz.add(dir.mul(float(1).add(lump)).mul(p.w).mul(vec3(1, q.w, 1)));
-    mat.positionNode = where;
-    // (Which way it faces, from the lumps themselves: the noise again, a little way along.)
-    const e = 0.16, d = (v) => mx_noise_float(at.add(v)).mul(0.34).add(mx_noise_float(at.add(v).mul(2.6).add(9)).mul(0.17)).sub(lump).div(e);
-    const grad = vec3(d(vec3(e, 0, 0)), d(vec3(0, e, 0)), d(vec3(0, 0, e))), n = varying(normalize(dir.sub(grad.mul(1.15)))), fold = varying(lump), solid = varying(q.z), dv = varying(dir), age = varying(q.y), seed = varying(q.x);
-    const fv = dv.mul(4.5).add(vec3(seed.mul(31), age.mul(-3), 0)), fine = mx_noise_float(fv).add(mx_noise_float(fv.mul(2.7).add(5)).mul(0.6));
-    const N1 = normalize(n.add(vec3(fine.mul(0.5), fine.mul(0.35), fine.mul(-0.45))));
-    mat.colorNode = lit(N1, fold.mul(1.5).add(fine.mul(0.32)));
-    const facing = dot(normalize(cameraPosition.sub(positionWorld)), normalize(dv)).abs();
-    mat.opacityNode = smoothstep(0.06, 0.5, facing.add(fine.mul(0.2))).mul(solid).mul(smoothstep(0.6, 5, cameraPosition.distance(positionWorld)));
-    const m = this.cloud = new THREE.Mesh(g, mat); m.count = N; m.frustumCulled = false; m.renderOrder = 4; m.name = 'avalanche';
+    const ball = puffballs(N, lite), m = this.cloud = ball.mesh; this.P = ball.P; this.I = ball.I; m.name = 'avalanche';
     this.lobes = Array.from({ length: N }, (_, i) => ({ u: (i + Math.random()) / N, age: Math.random(), rate: 0.32 + Math.random() * 0.22, seed: Math.random(), big: Math.random(), d: 0, x: 0, y: 0, z: 0, r: 0, a: 0, k: 1 }));
     this.order = this.lobes.slice();
     // ---------- the mist ahead of it ----------

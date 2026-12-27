@@ -51,6 +51,9 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
 | `src/race.js` | A race: the Hoos' own steering, everyone bumping into everyone, who's in front. Who they are and how good is `FIELD`. |
 | `src/avalanche.js`, `src/avalanchelook.js` | The avalanche in a race: where its front is and how fast it comes; and the cloud, mist and blocks of snow it's drawn as. |
+| `src/wild.js` | The back country (The Groaner): snow that breaks off and comes down, and what it does to Chuck: rides under him, sweeps him away, flattens him. |
+| `src/snow/lips.js`, `src/snow/slide.js`, `src/snow/lipslook.js`, `src/snow/cloud.js` | Its physics: lips and bridges of snow, each slab breaking when it bears more than it can, the crack running on along the row; then the slide, an avalanche model (friction and drag after Voellmy) worked out in 1 m squares over the whole ravine, on the processor. It digs up snow, finds its own way down and comes to rest in heaps. Near Chuck it drives the graphics card's snow (`pack.js`). And how all that's drawn. |
+| `src/cave.js` | The ice tunnel, its icicles, and the towers of ice on the glacier. |
 | `src/hoo.js`, `src/hoobody.js`, `src/hoorag.js` | The Hoos who race: how they move; how they're built and dressed (each one mesh); and their ragdoll when they're knocked down. |
 | `src/rails.js`, `src/park.js`, `src/tricks.js` | A park's rails and boxes: how they ride, how they look; and the points for tricks and combos. |
 | `src/chuck.js`, `character.js`, `locomotion.js`, `ragdoll.js` | Chuck on foot, his body, how he moves, how he falls; and the camera. |
@@ -76,7 +79,9 @@ For a park, see `courses/candy-cane-park.json`: a straight line, a packed lane (
 `deck` and a landing (`run`), and `rails`. A course with a `park` is scored instead of timed;
 one with a `race` (`field`: how many) has Hoos to beat. For an open face with an avalanche down it, see
 `courses/the-big-whoomph.json`: a wide `ravine` with a crevasse (`gaps`), and an `avalanche` (where it starts and stops, its
-`pace`, and how much of a lead it allows him by how far down he is: `gap`).
+`pace`, and how much of a lead it allows him by how far down he is: `gap`). For a ridge with a drop either side, spines, a glacier,
+a tunnel, and snow that breaks off, see `courses/the-groaner.json`: `lips` hang from a ridge's `edge` or a wall's `rim`, `bridges` cross the
+`gaps`; `near` is how close to breaking each is (0.84: a hard landing nearby, or him on it for a second or two).
 
 Settings on the address: `?course=the-bobbin`, `?play` skips the how-to card, `?mode=night`, `?wind=0..1`, `?snow=0..1`,
 `?lite` / `?full` for the phone or the desktop version, `?dpr=1` to fix the sharpness, `?timing` for

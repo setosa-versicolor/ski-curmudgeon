@@ -87,7 +87,7 @@ let night = false;
 function setNight(on) {
   night = on;
   const m = MODES[on ? 'night' : 'day'];
-  scene.background.set(m.sky); scene.fog.color.set(m.sky); scene.fog.density = m.fog;
+  scene.background.set(m.sky); scene.fog.color.set(m.sky); scene.fog.density = m.fog * (L.course.fog ? L.course.fog / 0.00045 : 1);   // (a bigger mountain, thinner air)
   hemi.color.set(m.hemi[0]); hemi.groundColor.set(m.hemi[1]); hemi.intensity = m.hemi[2];
   sun.color.set(m.sun[0]); sun.intensity = m.sun[1];
   renderer.toneMappingExposure = m.exposure;
@@ -329,7 +329,7 @@ function tapScroll(el, fn) {
   el.addEventListener('pointerup', (e) => { if (down?.id !== e.pointerId) return; down = null; e.preventDefault(); e.stopPropagation(); fn(); });
 }
 const INTRO = 'skicurmudgeon.intro';
-const INTRO_V = '6';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
+const INTRO_V = '7';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
 const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
@@ -355,7 +355,10 @@ await convertMaterials(scene);
 await loadStep('Letting it snow…', 0.75);
 portFx(scene);
 const breath = breathFx(scene);
-const snow = await gpuSnow(L, trail, scene, renderer, { lite, puffs });
+// (Snow that breaks off and comes down, where there's some; and the ice.)
+let wildLook = null, iceLook = null;
+if (run.wild) { wildLook = run.wild.look = new (await import('./snow/lipslook.js')).LipsLook(L, run.wild.lips, run.wild.slide, scene, { lite }); if (run.wild.ice) iceLook = new (await import('./cave.js')).IciclesLook(run.wild.ice, scene); }
+const snow = await gpuSnow(L, trail, scene, renderer, { lite, puffs, slide: wildLook?.map });
 weldStatic(scene);                        // (each distinct vertex stored once)
 if (lite) lightenShadows(scene, sun);
 // (The avalanche, where there is one.)
@@ -448,7 +451,8 @@ function step() {
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   slideLook?.update(paused ? 0 : dt, camera, night);
-  sound.roar(paused ? null : run.race?.slide);
+  if (wildLook) { wildLook.update(paused ? 0 : dt, camera, player.model.position); wildLook.map.update(paused ? 0 : dt, player.pos.x, player.pos.y); iceLook?.update(); }
+  sound.roar(paused ? null : run.race?.slide ?? run.wild?.roar);
   updatePage();
   // Snow in the air and on the ground.
   const P = player.pos;
@@ -542,7 +546,7 @@ if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (⚙ Settings).');
 playing = true;
-window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook };
+window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook, wildLook, iceLook };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

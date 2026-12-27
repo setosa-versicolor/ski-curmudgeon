@@ -4,6 +4,7 @@
 import { Skis } from './skis.js';
 import { Tricks, num } from './tricks.js';
 import { Race, ordinal } from './race.js';
+import { Wild } from './wild.js';
 
 const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top
 const RECORDS = 'skicurmudgeon.records';
@@ -12,9 +13,10 @@ const CRASHES = {
   tree: ['THWACK!', 'Into a tree'], rock: ['CRUNCH!', 'Into a boulder'], cliff: ['SMACK!', 'Into the cliff'], rail: ['CLANG!', 'Into the side of a rail'],
   hard: ['SPLAT!', 'Landed too hard'], flip: ['Upside down!', 'Landed upside down'], grab: ['Let go!', 'Landed holding his skis'], across: ['Sideways!', 'Landed sideways'],
   hoo: ['OOF!', 'Into a Hoo'], avalanche: ['SWALLOWED!', 'Swallowed by the avalanche'],
+  ice: ['CLONK!', 'Into a tower of ice'], slide: ['SWEPT AWAY!', 'Swept away by the snow'], block: ['BONK!', 'Flattened by a lump of the mountain'], icicle: ['TINKLE!', 'Under a falling icicle'],
   edge: ['Caught an edge!', 'Caught an edge'],
 };
-const crashOf = (c) => CRASHES[c.why] ?? CRASHES[c.air?.crash] ?? CRASHES.edge;
+const crashOf = (c) => CRASHES[c.ice ? 'ice' : c.why] ?? CRASHES[c.air?.crash] ?? CRASHES.edge;
 export const records = () => { try { return JSON.parse(localStorage.getItem(RECORDS) ?? '{}') ?? {}; } catch { return {}; } };
 export const clock = (t, digits = 1) => `${Math.floor(t / 60)}:${(t % 60).toFixed(digits).padStart(digits ? 3 + digits : 2, '0')}`;
 
@@ -33,7 +35,8 @@ export class SkiRun {
       ctx.onSlide = (how, r) => { if (how === 'loose') ctx.toast('WHOOMPH!'); else if (r.chuck) this.swallowed(how); else if (!this.race.chuck.out) ctx.toast(how === 'gap' ? `${r.name} fell short!` : `${r.name} got swallowed!`); };
       ctx.onHit = (what, hoo) => { if (what === 'down') { const n = this.race.bowled(); ctx.toast(n === this.race.racers.length ? 'STRIKE! The whole lot of them!' : n > 1 ? `${n} Hoos bowled over!` : `${hoo.name} is down!`); } else if (what === 'bounce') ctx.toast(`BOING! Off ${hoo.name}!`); };
     }
-    this.skis.onLand = (a) => this.landed(a);
+    if (ctx.L.ravine?.lips) this.wild = new Wild(ctx, this);   // (snow that comes down on him)
+    this.skis.onLand = (a) => { this.wild?.landed(a); this.landed(a); };
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
     this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Steer to turn, but it tips him over: steer back before he falls!'); } };
     this.skis.onCrash = (c) => {
@@ -52,7 +55,7 @@ export class SkiRun {
     const go = () => {
       if (this.wipe && !this.wipe.told) this.tellWipe(true);
       player.cutTumble();
-      this.skis.unequip(); this.tricks?.reset(); this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
+      this.wild?.reset(); this.skis.unequip(); this.tricks?.reset(); this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
       const [x, y] = R.at(R.top);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
       this.skis.equip(x, y, R.headingAt(R.top));
@@ -66,7 +69,7 @@ export class SkiRun {
     const { player, L, toast, touch } = this.ctx, R = L.run;
     this.skis.updateLoose(dt);
     if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
-    this.race?.update(dt);
+    this.race?.update(dt); this.wild?.update(dt);
     // With an avalanche: a look back up at it before the off, and again from the far side of the crevasse, once he's slowed down.
     const A = this.race?.slide, me = this.race?.chuck;
     if (A) {
@@ -92,8 +95,8 @@ export class SkiRun {
       } else if (this.race && !this.done && s > R.finish) this.home();
       else if (!this.done && s > R.finish && !this.tricks) {
         this.done = true;
-        const kmh = Math.round(this.fastest * 3.6), news = [!this.cut && this.time && this.record(`time.${L.course.id}`, +this.time.toFixed(2), 'fastest time', true), this.record('speed', kmh, 'top speed')].filter(Boolean);
-        toast(`${this.crashes ? `Down, with ${this.crashes} wipeout${this.crashes > 1 ? 's' : ''}` : 'All the way down in one piece'}! ${this.cut ? 'No time: you cut through the woods' : clock(this.time ?? 0)}. Top speed ${kmh} km/h.${news.length ? ` New record: ${news.join(', ')}!` : ''} ${touch ? 'Tap Top' : 'Press R'} to go again.`);
+        const kmh = Math.round(this.fastest * 3.6), news = [!this.cut && this.time && this.record(`time.${L.course.id}`, +this.time.toFixed(2), 'fastest time', true), this.record('speed', kmh, 'top speed'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
+        toast(`${this.crashes ? `Down, with ${this.crashes} wipeout${this.crashes > 1 ? 's' : ''}` : 'All the way down in one piece'}! ${this.cut ? 'No time: you cut through the woods' : clock(this.time ?? 0)}. Top speed ${kmh} km/h.${this.wild?.tonnes ? ` ${num(this.wild.tonnes)} tonnes of snow brought down.` : ''}${news.length ? ` New record: ${news.join(', ')}!` : ''} ${touch ? 'Tap Top' : 'Press R'} to go again.`);
       }
     }
     // Too far off, or at the foot of the mountain: back up he goes.

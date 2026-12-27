@@ -219,7 +219,7 @@ function makeRefill(sample, trail, player) {
 }
 
 // ---------- the snow cover ----------
-export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = null, ice: iceTex = null } = {}) {
+export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = null, ice: iceTex = null, slide = null } = {}) {
   // Square grids nested round the player, each twice as coarse as the one inside it: 6 cm apart
   // round him, 2 m at the rim. Each moves with him in steps of two of its own cells, so every
   // vertex stands on a fixed spot in the world (on the snow map's own corners, from 1 m down), and
@@ -296,11 +296,19 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   const base = (m, q) => m.x.add(m.y).sub(fadeFar(q).mul(m.y.add(0.35)));   // far away it tucks under the ground's own snow
   // (Taken farther apart out where the vertices are, so it's as smooth as the shape they make.)
   const e = max(float(1.0), gap);
-  const round = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => { const q = xz.add(vec2(e.mul(a), e.mul(b))), m = sample(q).toVar(); return { h: base(m, q), sw: m.zw }; }), [hL, hR, hD, hU] = round.map((r) => r.h);
+  const round = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => { const q = xz.add(vec2(e.mul(a), e.mul(b))), m = sample(q).toVar(); return { h: base(m, q), sw: m.zw }; }); let [hL, hR, hD, hU] = round.map((r) => r.h);
+  // Where snow has slid, or is sliding (snow/slide.js): how much higher it stands, and lumps in it, that travel with it.
+  // (The lumps: noise carried along by the snow; two lots of it, taking turns, so it never gets drawn out into streaks.)
+  const churn = (q, S) => {
+    const t = slide.time.mul(0.9), flow = vec2(S.z, S.w.negate()), n = (k) => { const f = fract(t.add(k)); return mx_noise_float(vec3(q.sub(flow.mul(f.sub(0.5)).div(0.9)).mul(0.62), k * 17 + 3)).mul(abs(f.sub(0.5)).mul(2).oneMinus()); };
+    return n(0).add(n(0.5)).mul(clamp(abs(S.x).mul(0.45), 0, 0.42));
+  };
+  const heaped = (q) => { const S = slide.read(q, true).toVar(); return S.x.add(churn(q, S)); };
+  if (slide) { hL = hL.add(heaped(xz.add(vec2(e.negate(), 0)))); hR = hR.add(heaped(xz.add(vec2(e, 0)))); hD = hD.add(heaped(xz.add(vec2(0, e.negate())))); hU = hU.add(heaped(xz.add(vec2(0, e)))); }
   const objN = normalize(vec3(hL.sub(hR), e.mul(2), hD.sub(hU)));
   const m0 = sample(xz), ft0 = fadeTrail(xz), t0 = trailSoft(xz);
   const d0 = m0.y;
-  const hBase = m0.x.add(d0).sub(fadeFar(xz).mul(d0.add(0.35)));   // (the surface before anything pressed into it)
+  const hSlid = slide ? heaped(xz) : float(0), hBase = m0.x.add(d0).add(hSlid).sub(fadeFar(xz).mul(d0.add(0.35)));   // (the surface before anything pressed into it)
   // Pressed down by prints (to 15% of the depth at most), pushed up by rims and mounds.
   // (G below 0: snow that slid away, see makeSlump.)
   const hP = pack ? packSoft(xz) : float(0);
@@ -347,6 +355,17 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
     ice = iceLook(iceTex, { p: sw.yx, dx: map.layers ? turn(round[0], round[1]) : vec2(1, 0), dz: map.layers ? turn(round[2], round[3]) : vec2(0, 1), n: vN, patchy: mx_noise_float(vec3(wq.mul(0.19), 11)) });
     ice.k = smoothstep(0.25, 0.8, y.x.add(ice.streak.mul(0.12)).add(grain.mul(0.14)).sub(ice.frost.mul(0.12))).toVar(); loose = smoothstep(0.2, 0.8, y.y.add(grain.mul(0.25)));
     gx = gx.add(ice.lean.x.mul(ice.k)); gz = gz.add(ice.lean.y.mul(ice.k));
+  }
+  // (And its broken lumps, close up. Rock with enough snow heaped over it is snow.)
+  const slid = slide ? slide.read(wq).toVar() : null;
+  if (slide) {
+    const rough = Fn(() => {
+      const g = vec2(0).toVar(), k = clamp(abs(slid.x).mul(1.6), 0, 1).toVar();
+      If(k.greaterThan(0.02), () => { const c = 0.12, f = fract(slide.time.mul(0.9)), at = wq.sub(vec2(slid.z, slid.w.negate()).mul(f.sub(0.5)).div(0.9)), n = (a, b) => { const p = at.add(vec2(a, b)), v = mx_noise_float(vec3(p.mul(1.7), 5)); return v.abs().add(mx_noise_float(vec3(p.mul(4.1), 9)).mul(0.35)); }, h = n(0, 0); g.assign(vec2(n(c, 0).sub(h), n(0, c).sub(h)).div(c).mul(k).mul(0.24)); });
+      return g;
+    })();
+    gx = gx.add(rough.x); gz = gz.add(rough.y);
+    const bury = smoothstep(0.1, 0.4, slid.x).oneMinus(); if (rock) rock.k = rock.k.mul(bury).toVar(); if (ice) ice.k = ice.k.mul(bury).toVar();
   }
   const objNormal = normalize(vN.div(vN.y.max(0.2)).sub(vec3(gx, 0, gz)));
   mat.normalNode = transformNormalToView(rock ? normalize(mix(objNormal, vN.add(rock.bump), rock.k)) : objNormal);
