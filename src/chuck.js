@@ -498,7 +498,7 @@ export class Player {
     // he's going, eases out into a wider, lower framing when he's been standing a while, chases
     // him closer and lower on skis, and gives a little shake on hard landings.
     const k = Math.min(1, dt * 2.5), cs = (this.camS ??= { lx: 0, ly: 0, rest: 0, ski: 0, tilt: 0 });
-    // (lookBack: from in front of him, low, looking back up the hill at what's coming.)
+    // (lookBack: from in front of him, low, looking back up the hill at what's coming; or, with proud, at him.)
     const yaw0 = this.yaw; cs.back = this.snapCamera ? this.lookBack ?? 0 : clamp((cs.back ?? 0) + Math.sign((this.lookBack ?? 0) - (cs.back ?? 0)) * dt * 1.5, 0, 1);
     const back = cs.back * cs.back * (3 - 2 * cs.back); if (back) this.yaw += Math.PI * back;
     const hs = Math.hypot(this.hv.x, this.hv.y), lead = Math.min(2.4, hs * 0.3);
@@ -529,8 +529,8 @@ export class Player {
     this.pitch += 0.5 * cs.steep;
     // (Down among snow that's come down with him: from higher up, or what's heaped round him hides him.)
     cs.heaped = (cs.heaped ?? 0) + ((this.tumble && this.L.lyingAt ? 1 : 0) - (cs.heaped ?? 0)) * Math.min(1, dt * 2.5); this.pitch += 0.55 * cs.heaped; this.dist *= 1 - 0.12 * cs.heaped;
-    if (back) { this.pitch += (-0.42 - this.pitch) * back; this.dist *= 1 + 0.3 * back; }
-    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep + 3 * back - 1.3 * cs.heaped + 1.5 * cs.up);
+    const him = this.proud ? 1 : 0; if (back) { this.pitch += (-0.42 + 0.46 * him - this.pitch) * back; this.dist *= 1 + 0.3 * back; }
+    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep + (3 - 2.7 * him) * back - 1.3 * cs.heaped + 1.5 * cs.up);
     // Pull the camera in front of any ground between it and Chuck, or swing it up over that first,
     // so it doesn't end up in his fur.
     const tx0 = this.pos.x + cs.lx * 0.5, ty0 = this.pos.y + cs.ly * 0.5, tz0 = this.pos.z + lookH;

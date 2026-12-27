@@ -4,10 +4,10 @@
 //   note     something to know, on a slip of paper
 //   trick    a trick's name, what it was worth, how long and how far
 //   wipe     how a crash went
-//   result   how the whole run went: stays up longest
+//   home     over the finish line: how he did, as big as it'll go, and his time
 //
 // A plain string is a shout if it reads like one, and a note if it doesn't. Anything else is
-// { kind, title, big, text, points, tag, rows: [[what, how much]], news: [records broken], hint }.
+// { kind, title, big, text, points, tag, rows: [[what, how much]], news: [records broken] }.
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const SHOUT = 30;
 const cut = (t) => t && String(t).replace(/×/g, 'x');   // (the lettering has no ×)
@@ -18,14 +18,13 @@ const parts = {
   note: (m) => [make('p', '', m.text)],
   trick: (m) => [make('b', 'name', cut(m.title)), m.points && make('span', 'points', m.points), m.text && make('p', '', m.text)],
   wipe: (m) => [make('b', 'name', m.title), m.text && make('p', '', m.text)],
-  result: (m) => [make('b', 'name', m.title), m.big && make('span', 'big', m.big), m.text && make('p', '', m.text)],
+  home: (m) => [...parts.shout(m), m.big && make('span', 'big', m.big)],
 };
-function extras({ rows = [], tag, news = [], hint }) {
+function extras({ rows = [], tag, news = [] }) {
   const out = [], list = rows.filter((r) => r && r[1]);
   if (list.length) { const d = make('dl'); for (const [what, much] of list) { const c = make('div'); c.append(make('dd', '', much), make('dt', '', what)); d.append(c); } out.push(d); }
   if (tag) out.push(make('span', 'tag', cut(tag)));
   if (news.length) { const n = make('div', 'news'); n.append(make('b', '', `New record${news.length > 1 ? 's' : ''}`), make('span', '', news.join(', '))); out.push(n); }
-  if (hint) out.push(make('p', 'hint', hint));
   return out;
 }
 
@@ -36,10 +35,10 @@ export function makeToast(el) {
     if (typeof m === 'string') m = loud(m) ? { kind: 'shout', title: m } : { kind: 'note', text: m };
     kind = m.kind; const box = make('div', kind); box.append(...parts[kind](m).filter(Boolean), ...extras(m));
     el.replaceChildren(box); el.classList.add('on');
-    clearTimeout(timer); timer = setTimeout(off, kind === 'result' ? 11000 : Math.max(1700, el.textContent.length * 60));
+    clearTimeout(timer); timer = setTimeout(off, kind === 'home' ? 4200 : Math.max(1700, el.textContent.length * 60));
   };
   // (He's off to the top for another go: how the last one went can come down.)
-  toast.clear = () => { if (kind === 'result' || kind === 'wipe') { clearTimeout(timer); off(); } };
+  toast.clear = () => { if (kind === 'home' || kind === 'wipe') { clearTimeout(timer); off(); } };
   return toast;
 }
 

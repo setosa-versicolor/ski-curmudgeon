@@ -81,5 +81,7 @@ const ART = {
 };
 // The picture for a course (one it doesn't know gets Curmudgeon Run's).
 export const poster = (id) => `<svg viewBox="0 -30 200 280" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${(ART[id] ?? ART['curmudgeon-run'])()}</svg>`;
+// A medal on its ribbon (3 gold, 2 silver, 1 bronze).
+export const medal = (n) => { const [face, dark, rim] = [[], ['#d08a55', '#a9643a', '#8a4c29'], ['#d5dde6', '#a9b6c4', '#7f8d9d'], ['#f7c04a', '#d9962a', '#ad701b']][n]; return `<svg viewBox="0 0 60 78" aria-hidden="true">` + shape('M12 0H27L35 34H22Z', '#d3242f') + shape('M48 0H33L25 34H38Z', '#a3182a') + `<circle cx="30" cy="51" r="25" fill="${rim}"/><circle cx="30" cy="50" r="22.5" fill="${face}"/>` + shape('M14 66A22.5 22.5 0 0 0 46 34Z', dark, 'opacity=".55"') + shape('M30 35L34.4 44.600L45 45.800L37 52.800L39.3 63.2L30 57.800L20.7 63.2L23 52.800L15 45.800L25.6 44.600Z', '#fff6e3') + '</svg>'; };
 // Those with a sky so dark that the name on it has to be white.
 export const dark = new Set(['the-groaner', 'neon-gully', 'the-big-whoomph', 'last-light', 'tumbledown']);

@@ -26,7 +26,11 @@ import { getJson } from './net.js';
 import { isTouchDevice, blockPageZoom, setupTouch } from './touch.js';
 import { Sound } from './audio.js';
 import { makeToast, makePlate } from './hud.js';
-import { poster, dark } from './posters.js';
+import { poster, dark, medal } from './posters.js';
+import { medalFor, MEDALS } from './story.js';
+import { RunMap } from './runmap.js';
+import { Results } from './results.js';
+import { Confetti } from './confetti.js';
 
 blockPageZoom();
 const $ = (id) => document.getElementById(id);
@@ -126,6 +130,7 @@ trail.wind = wind;   // (prints fill faster while it snows hard)
 const flakes = new Flakes(wind, lite ? { flakes: 6000, drift: 2500, near: 200 } : {});
 const puffs = new Particles(L, wind, trail, lite ? 2500 : 6000);
 scene.add(flakes.group, puffs.points);
+const confetti = new Confetti(L, scene, { lite });   // (for the finish)
 
 // ---------- Chuck ----------
 await loadStep('Waking the curmudgeon…', 0.5);
@@ -230,10 +235,11 @@ function fade(fn) {
   $('fade').classList.add('on');
   setTimeout(() => { try { fn(); } finally { $('fade').classList.remove('on'); fading = false; } }, 240);
 }
+const goalsOf = (id) => courses.find((c) => c.id === id)?.medals;
 // (The Hoos he races, on a course with a race.)
 let hooGear = null, makeHoo = null;
 if (L.course.race) { const { Hoo, HooGear } = await import('./hoo.js'); hooGear = new HooGear(scene, L.course.race.field); makeHoo = (spec, i) => new Hoo(i, scene, hooGear); }
-const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, onRail: (on, r) => sound.rail(on, r?.box) });
+const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, goals: goalsOf(course.id), onHome: (end) => home(end), onResults: (end) => { show('results'); results.show(end); }, onRail: (on, r) => sound.rail(on, r?.box) });
 // (In the dark, by his lamp: before any material's made, so each knows what light there is.)
 const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.lamp, { scene, player, hemi, sun, sky: scenery.sky, lite }) : null;
 
@@ -284,39 +290,56 @@ function updateGrab(dt) {
   $('grabBonus').textContent = flying ? [chain.highlight, chain.names.size > 1 ? chain.names.size + ' moves' : ''].filter(Boolean).join(' · ') : '';
 }
 let paused = false;
-const cards = ['settings', 'intro', 'courses'];
-const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; };
+const cards = ['settings', 'intro', 'courses', 'results'];
+let covered = 0;   // (when a card that hides the whole game came up)
+const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; covered = id === 'courses' || id === 'results' ? performance.now() : 0; };
 function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
 // The courses to choose from, a poster each. Picking one shows what it's like, and his best on it; then off he goes.
 // (Another one is another mountain: the page starts afresh with it, so it's worth a second tap.)
 let picked = course.id;
 const bestOn = (id) => { const best = records(), t = best[`time.${id}`], place = best[`place.${id}`], pts = best[`score.${id}`]; return pts ? `${num(pts)} points` : t ? `${place ? ordinal(place) + ', ' : ''}${clock(t)}` : ''; };
+const medalOn = (id) => { const r = records(); return medalFor(goalsOf(id), { place: r[`place.${id}`], time: r[`time.${id}`], score: r[`score.${id}`] }); };
 const ski = () => { if (picked === course.id) { closeCard(); run.toTop(); } else goTo(picked); };
 function pick(id) {
   picked = id; const c = courses.find((q) => q.id === id), best = bestOn(id);
   for (const b of $('courseList').children) b.setAttribute('aria-pressed', b.dataset.course === id);
   $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet'; $('pickGo').textContent = id === course.id ? 'Start again' : 'Ski it';
 }
-function openCourses() {
+// (after: he's just been down one, and this is what it was worth: its poster gets a stamp, and the next is picked for him.)
+function openCourses(after = null) {
   const list = $('courseList'); list.textContent = '';
   for (const c of courses) {
     const b = document.createElement('button'), name = document.createElement('b'), kind = document.createElement('small'), best = bestOn(c.id);
     b.className = dark.has(c.id) ? 'poster dark' : 'poster'; b.dataset.course = c.id; b.innerHTML = poster(c.id); name.textContent = c.name; kind.textContent = c.kind; name.append(kind); b.append(name);
     if (best) { const t = document.createElement('i'); t.textContent = best; b.append(t); }
+    { const n = medalOn(c.id); if (n) { const m = document.createElement('span'); m.className = `medal${after && c.id === course.id ? ' new' : ''}`; m.innerHTML = medal(n); m.setAttribute('aria-label', `${MEDALS[n]} medal`); b.append(m); } }
     tapScroll(b, () => { if (picked === c.id) ski(); else pick(c.id); });
     list.append(b);
   }
-  pick(course.id); show('courses');
-  list.querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' });
+  const done = courses.filter((c) => bestOn(c.id)), i = courses.findIndex((c) => c.id === course.id), round = [...courses.slice(i + 1), ...courses.slice(0, i)];
+  $('courseTally').textContent = done.length ? `${done.length} of ${courses.length} skied` : '';
+  pick(after ? (round.find((c) => !done.includes(c)) ?? round[0]).id : course.id); show('courses');
+  list.querySelector('[aria-pressed="true"]').scrollIntoView({ block: after ? 'center' : 'nearest' });
 }
+// Over the line: paper in the air, and the map of his run begun. When he's come to a stop, it's shown (run.js, results.js).
+// From there: again, or (or if he does nothing) on to the courses. Either way he's back at the top behind it.
+const results = new Results({ sound, on: { again: () => { run.toTop(true); show(null); results.hide(); }, courses: () => { run.toTop(true); openCourses(true); results.hide(); } } });
+function home(end) {
+  const R = L.run, half = (R.pipe?.lip ?? 5) + 1, s = run.skis.s, salvo = (n, at, up, on) => { for (const w of [-half, half]) { const [x, y] = R.at(at, w), h = R.headingAt(at), side = -Math.sign(w) * 3.5; confetti.fire(n, x, y, L.terrainHeight(x, y) + 2.2, Math.cos(h) * on - Math.sin(h) * side, Math.sin(h) * on + Math.cos(h) * side, up); } };
+  if (!end.cut) { salvo(lite ? 42 : 80, R.finish + 9, 9, Math.hypot(s.vx, s.vy) * 0.75); if (end.medal || end.best || end.first) setTimeout(() => { if (run.end === end && !run.shown) { salvo(lite ? 42 : 80, R.frame(player.pos.x, player.pos.y).s + 2, 10, 1); } }, 2600); }
+  results.prepare(end, new RunMap(L, { trees: scenery.trees, pts: run.story.pts, torches: run.lamp?.torches }));
+}
+tapScroll($('rAgain'), () => results.on.again());
+tapScroll($('rPick'), () => results.on.courses());
 function goTo(id) {
   try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
   const q = new URLSearchParams(location.search); q.set('course', id); location.search = q;
 }
-const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (!paused) run.toTop(); }, night: () => { if (!lampLook) setNight(!night); } };
+const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (paused) return; if (run.end) run.results(); else run.toTop(); }, night: () => { if (!lampLook) setNight(!night); } };
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (paused) {
+    if (results.open) { results.stay = true; const k = e.key === 'Enter' || e.key === 'Escape' ? 'courses' : e.code === 'KeyR' ? 'again' : null; if (k) { e.preventDefault(); results.on[k](); } else if (e.key === ' ') results.skip(); return; }
     const open = $('courses').classList.contains('on'), across = open && /^Arrow/.test(e.key) ? getComputedStyle($('courseList')).gridTemplateColumns.split(' ').length : 0;
     const step = across && { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key];
     if (step) { e.preventDefault(); const to = courses[courses.findIndex((c) => c.id === picked) + step]; if (to) { pick(to.id); $('courseList').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); } }
@@ -353,7 +376,7 @@ const INTRO_V = '7';   // (how-to card's edition: a new one, with something new 
 const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
-tap($('tbCourses'), openCourses);
+tap($('tbCourses'), () => openCourses());
 tapScroll($('coursesDone'), closeCard);
 tapScroll($('pickGo'), ski);
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
@@ -455,6 +478,8 @@ function frame() {
   requestAnimationFrame(frame);
   // Behind a card (dimmed and blurred, the game paused) half the frames are enough. (The resolution
   // isn't judged meanwhile: these gaps aren't slowness.)
+  // Quite hidden, there's nothing to draw at all, once it's gone quiet.
+  if (covered && performance.now() - covered > 700) { res.hold = Math.max(res.hold, 1); return; }
   if (paused) { res.hold = Math.max(res.hold, 1); if ((skipFrame = !skipFrame)) return; }
   if (coolMode) { const now = performance.now(); if (now - coolAt < 1000 / 30 - 5) return; coolAt = now; }
   // One bad frame shouldn't stop the game: report it on screen and keep going.
@@ -467,7 +492,7 @@ function frame() {
 let jumpLabel = '', treesT = 0, nearTrees = [], sweepT = 0, freedMB = 0;
 function step() {
   adaptResolution();
-  const real = Math.min(timer.getDelta(), 0.05), dt = real * (run.lamp?.pace ?? 1);   // (time slows a little for the northern lights)
+  const real = Math.min(timer.getDelta(), 0.05), dt = real * run.pace;   // (time slows a little over the finish line, and for the northern lights)
   wind.update(dt);
   sound.update(dt, { wind: wind.gust });
   // (A gale makes him shiver; the bright day makes him squint a little.)
@@ -487,7 +512,7 @@ function step() {
   if ((treesT -= dt) <= 0) { treesT = 0.5; const reach = lite ? 45 : 70; nearTrees = scenery.trees.filter((t) => Math.hypot(t[0] - P.x, t[1] + P.y) < reach); }
   puffs.trees(nearTrees, dt);
   puffs.whirls(dt, { x: P.x, z: -P.y });
-  puffs.update(dt); puffs.setNight(night);
+  puffs.update(dt); puffs.setNight(night); confetti.update(paused ? 0 : dt); if (run.end) results.work(lite ? 3 : 5);
   trail.update(renderer, dt);
   breath.update(dt, player, wind);
   snow.update(P.x, -P.y, dt, paused ? null : { player, skis: run.skis, contact, wind });
@@ -502,7 +527,7 @@ function updatePage() {
   // The jump button says what it would do: in the air (off his skis) it's a dive into a belly slide.
   const a = run.skis.on ? 'jump' : player.jumpAction;
   if (a !== jumpLabel) { jumpLabel = a; $('btnJump').textContent = a === 'slide' ? 'Slide' : a === 'up' ? 'Get up' : 'Jump'; $('btnJump').classList.toggle('alt', a !== 'jump'); }
-  const off = run.canClipIn;
+  const off = run.canClipIn; setText('topWord', run.end ? 'Results' : 'Top'); $('btnTop').classList.toggle('next', !!run.end); document.body.classList.toggle('home', !!run.end && !run.end.race);
   $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off); $('btnGrab').classList.toggle('on', run.skis.on && !L.run.pipe);
   { const s = run.skis.s, on = run.skis.on && !s.air && !s.rail; setText('btnGrab', on ? 'Pole' : 'Grab'); $('btnGrab').classList.toggle('idle', on && Math.hypot(s.vx, s.vy) > 24); }   // (idle: too fast for poles)
   const m = run.meter();
@@ -553,6 +578,7 @@ setNight(true);   // (by night there's more to draw: made ready now, though he s
   } catch (e) { if (window.__gpuTrouble?.(e)) throw e; window.__report?.('Warm-up error: ' + (e?.message ?? e)); }
   finally { renderer.setPixelRatio(dpr); resize(); }
 }
+confetti.clear();
 // Back after the graphics stopped? (index.html's flight recorder keeps the crash report.)
 let back = null;
 try { back = JSON.parse(sessionStorage.getItem(RESUME) ?? 'null'); if (back?.used || Date.now() - back?.at > 300000) back = null; if (back) sessionStorage.setItem(RESUME, JSON.stringify({ at: back.at, used: true })); } catch { /* private mode */ }
@@ -575,7 +601,7 @@ if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (see Settings).');
 playing = true;
-window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook, wildLook, iceLook, ballsLook, lampLook };
+window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, slideLook, wildLook, iceLook, ballsLook, lampLook };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

@@ -805,6 +805,7 @@ export class Skis {
       moving: false, run: false, onGround: !s.air && !grinding, slide: 0, speed: sp, vx: s.vx, vy: s.vy, vz: s.vz, heading: s.h, pos: player.pos, rootZ: m.position.y, depth: 0,
       look: s.steer * 0.45, accF, accL: -s.lat * G * 0.5, crouch: s.air ? 0.35 - 0.3 * (reach?.k ?? 0) : grinding ? 0.6 : rail ? 0.75 : 0.4 + 0.5 * s.tuck + 0.15 * Math.abs(s.lat), tuck: s.tuck,
       ground: player.footGround, mood: {}, belly: 0, grip: 0, onIce: false, throwT: -1, skiFeet: feet, bodyPitch, reach,
+      cheer: this.cheerK = (this.cheerK ?? 0) + ((s.air || s.rail ? 0 : this.cheer ?? 0) - (this.cheerK ?? 0)) * Math.min(1, dt * 6),
       balance: this.balK = (this.balK ?? 0) + ((s.rail ? 1 : smoothstep(0.3, 0.7, s.slip ?? 0)) - (this.balK ?? 0)) * Math.min(1, dt * 8), tip: s.rail ? s.rail.bal * Math.cos(s.rail.rel) : (s.slip ?? 0) > 0.3 ? clamp((s.yaw ?? 0) * 0.35, -0.8, 0.8) : 0,
     });
     if (run.pipe) {
@@ -819,6 +820,7 @@ export class Skis {
       arm.hand.getWorldPosition(hand);
       const outSide = this.tmpV.copy(hand).sub(m.position).applyQuaternion(this.tmpQ.copy(mq).invert()).x >= 0 ? 1 : -1;
       const dirL = new THREE.Vector3(outSide * (s.air ? 0.5 : 0.18), -1, s.air ? -0.2 : -0.55 - 0.25 * s.tuck).normalize().applyQuaternion(mq);
+      if (this.cheerK > 0.01) dirL.lerp(this.tmpV.set(outSide * 0.62, 0.78, 0.1).applyQuaternion(mq), this.cheerK).normalize();   // (up in the air with his fists)
       if (this.poleK > 0.01) {
         // Planted, a pole leans back just as far as keeps its basket on the snow as he goes by; swung forward again after.
         const fx = Math.cos(s.h), fy = Math.sin(s.h); let lean = 0.9;

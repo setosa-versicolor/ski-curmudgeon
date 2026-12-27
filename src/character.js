@@ -964,6 +964,9 @@ export class CharacterRig {
         // Along a rail: arms out wide, the one on the high side reaching up.
         const b = c.balance ?? 0;
         if (b > 0.001) { x += (-0.25 - x) * b; z += (sd * (1.15 - 0.55 * sd * (c.tip ?? 0)) - z) * b; el += (-0.45 - el) * b; }
+        // Down, and pleased with himself: both fists up, pumping.
+        const j = c.cheer ?? 0, beat = Math.sin(this.t * 8.5 + sd * 0.35);
+        if (j > 0.001) { x += (-0.25 - x) * j; z += (sd * (2.45 + 0.16 * beat) - z) * j; el += (-0.5 + 0.35 * beat - el) * j; }
       }
       // Forward swing: the elbow bends (the forearm dragging behind); back swing: it straightens,
       // and the arm flares out a touch past his hip.

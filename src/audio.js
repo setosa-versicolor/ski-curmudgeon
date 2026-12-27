@@ -97,6 +97,19 @@ export class Sound {
   jump() { if (this.ready) { this.burst({ dur: 0.18, f: 600, to: 2200, q: 0.8, gain: 0.05 }); this.tone({ f: 300, to: 520, dur: 0.14, type: 'triangle', gain: 0.04 }); } }
   // The start: a light (a pip), and the last of them (the off).
   light(go) { if (this.ready) this.tone({ f: go ? 1046 : 523, dur: go ? 0.55 : 0.16, type: 'triangle', gain: 0.16, attack: 0.003 }); }
+  // Over the line: a fanfare (k: 0 only down, up to 3 a win), and the paper cannons going off.
+  finish(k) {
+    if (!this.ready) return;
+    for (const t of [0, 0.09]) { this.burst({ t, dur: 0.3, f: 900, to: 200, q: 0.5, gain: 0.4, type: 'lowpass', attack: 0.002 }); this.tone({ t, f: 160, to: 48, dur: 0.25, gain: 0.3, attack: 0.002 }); }
+    const brass = (t, f, dur, gain = 0.09) => { for (const [m, g] of [[1, 1], [2, 0.5], [3, 0.28]]) this.tone({ t, f: f * m * 0.985, to: f * m, dur, type: m === 1 ? 'sawtooth' : 'triangle', gain: gain * g, attack: 0.02 }); };
+    const T = [[0.16, 392, 0.16], [0.32, 392, 0.12], [0.44, 523.25, 0.2], [0.64, 659.25, 0.22]], end = k >= 3 ? 1046.5 : k >= 1 ? 783.99 : 659.25; for (const [t, f, d] of T) brass(t, f, d);
+    for (const f of k ? [end / 2, (end / 2) * 1.26, end] : [end / 2, end]) brass(0.88, f, 1.3, 0.075);
+    if (k) for (let i = 0; i < 6 + 3 * k; i++) this.bell(1 + i * 0.1, [1046.5, 1318.5, 1568, 2093, 2637][i % 5], 0.045, 0.9);
+  }
+  // The results: his line being drawn (k: how fast he was), a mark going on it, and a medal landing.
+  trace(k) { if (this.ready) this.tone({ f: 300 + 620 * k, dur: 0.05, type: 'triangle', gain: 0.035, attack: 0.002 }); }
+  mark(kind) { if (!this.ready) return; if (kind === 'wipe') { this.tone({ f: 200, to: 80, dur: 0.18, gain: 0.25, attack: 0.002 }); this.burst({ dur: 0.12, f: 700, q: 0.7, gain: 0.12 }); } else { this.bell(0, kind === 'top' ? 1318.5 : 1046.5, 0.1, 0.5); this.burst({ dur: 0.04, f: 2200, q: 1, gain: 0.07, attack: 0.001 }); } }
+  medal(n) { if (!this.ready) return; this.tone({ f: 120, to: 50, dur: 0.22, gain: 0.45, attack: 0.002 }); this.burst({ dur: 0.1, f: 2600, q: 0.8, gain: 0.16, attack: 0.001 }); [523.25, 659.25, 783.99, 1046.5, 1318.5].slice(0, n + 2).forEach((f, i) => this.bell(0.08 + i * 0.09, f * 2, 0.09, 1.3)); }
   // Somebody yodelling, in three goes (k: which), each breaking up into falsetto. pitch: whose voice.
   yodel(k, pitch) {
     if (!this.ready) return;

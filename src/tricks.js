@@ -13,7 +13,7 @@ export class Tricks {
 
   add(name, points) {
     this.list.push({ name, points: Math.round(points / 10) * 10 }); this.t = 0;
-    const n = this.list.length;
+    const n = this.list.length; this.onAdd?.(name, this.list[n - 1].points);
     this.toast({ kind: 'trick', title: name, points: `+${num(this.list[n - 1].points)}`, tag: n > 1 ? `Combo ×${n}` : null });
   }
   // A jump landed (or come down on a rail). a: from skis.js's onLand; name: its spins, flips and grabs.

@@ -55,8 +55,10 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/main.js` | The entry point: sets everything up and runs the loop. |
 | `src/mountain.js` | Turns a course into ground: heights, snow depth, slopes, what's in the way. |
 | `src/scenery.js` | Trees, jump markings and poles, rails, cliffs and boulders, the banner, far peaks, sky. |
-| `src/hud.js` | What the game says while he skis: messages (shouts, notes, tricks, wipeouts, results, each with a look of its own) and the plate along the top with his speed. |
-| `src/posters.js`, `ui/` | The courses' posters, for the card they're picked from (cut-paper pictures, as SVG; a new course needs one, and a `kind` in `courses/index.json`), and the lettering (Londrina Solid, SIL Open Font License). The rest of the menus' looks are in `index.html`. |
+| `src/hud.js` | What the game says while he skis: messages (shouts, notes, tricks, wipeouts, the finish, each with a look of its own) and the plate along the top with his speed. |
+| `src/story.js` | What happened on the way down: his line, his best jump, his worst falls; what it was worth (medals: `medals` in `courses/index.json`, three times or three scores, gold first; a race's go to its first three); and what he has to say about it. |
+| `src/results.js`, `src/runmap.js`, `src/confetti.js` | The finish: paper in the air; then the sheet with a map of the mountain, drawn from the real one, and his line running down it again. From there he goes again, or (or if he does nothing) on to the courses. When it comes up is in `run.js` (`after`): once he's stopped, or in a race once he's had enough of the Hoos. |
+| `src/posters.js`, `ui/` | The courses' posters, for the card they're picked from (cut-paper pictures, as SVG; a new course needs one, and a `kind` and `medals` in `courses/index.json`), and the lettering (Londrina Solid, SIL Open Font License). The rest of the menus' looks are in `index.html`. |
 | `tools/card.mjs`, `ui/card.png` | The picture shown when the game's link is sent to someone, and what draws it. |
 | `src/town.js`, `backdrop/` | Hooville in the distance: a flat picture of each building, and of its lit windows. |
 | `src/run.js` | A run: start, finish, bounds, wipeouts, records. |
