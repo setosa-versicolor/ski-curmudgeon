@@ -500,7 +500,9 @@ export class Player {
     this.dist *= 1 - 0.2 * cs.fast;
     const fov = (this.baseFov ?? 60) + 20 * cs.fast;
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
-    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH);
+    cs.steep = (cs.steep ?? 0) + ((this.L.layers && hs > 3 ? Math.max(0, Math.min(0.8, -this.vz / hs)) * skiing : 0) - (cs.steep ?? 0)) * Math.min(1, dt * 1.5);
+    this.pitch += 0.5 * cs.steep;
+    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep);
     // Pull the camera in front of any ground between it and Chuck, or swing it up over that first,
     // so it doesn't end up in his fur.
     const tx0 = this.pos.x + cs.lx * 0.5, ty0 = this.pos.y + cs.ly * 0.5, tz0 = this.pos.z + lookH;

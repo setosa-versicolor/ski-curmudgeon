@@ -228,8 +228,8 @@ function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctl
 function openCourses() {
   const best = records(), list = $('courseList'); list.textContent = '';
   for (const c of courses) {
-    const b = document.createElement('button'), text = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'), t = best[`time.${c.id}`];
-    name.textContent = c.name; about.textContent = `${c.about}${t ? ` Best: ${clock(t)}` : ''}`;
+    const b = document.createElement('button'), text = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'), t = best[`time.${c.id}`], pts = best[`score.${c.id}`];
+    name.textContent = c.name; about.textContent = `${c.about}${pts ? ` Best: ${pts.toLocaleString('en-US')} points` : t ? ` Best: ${clock(t)}` : ''}`;
     text.append(name, about); b.append(text, c.id === course.id ? '✓' : '›'); b.className = 'set'; b.dataset.course = c.id;
     tapScroll(b, () => { if (c.id === course.id) { closeCard(); run.toTop(); } else goTo(c.id); });
     list.append(b);
@@ -409,7 +409,8 @@ function updatePage() {
   $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off);
   const m = run.meter();
   setText('meterLabel', m.label);
-  $('meterFill').style.width = `${Math.round(Math.max(0, Math.min(1, m.value)) * 100)}%`;
+  const tip = m.tip !== undefined, F = $('meterFill').style; $('meter').classList.toggle('tip', tip);
+  F.width = tip ? '' : `${Math.round(Math.max(0, Math.min(1, m.value)) * 100)}%`; F.left = tip ? `${(50 + 48 * Math.max(-1, Math.min(1, m.tip))).toFixed(1)}%` : '';
   $('meter').classList.toggle('warn', m.warn);
 }
 

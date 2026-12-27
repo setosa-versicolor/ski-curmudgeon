@@ -23,13 +23,13 @@ export class Grind {
 
   // Skiing up to a rail's ramp more or less in line: how fast to turn (rad/s) to meet it squarely.
   guide(s) {
-    if (Math.abs(s.steer) > 0.75) return 0;   // (steering away: his choice)
     const v = Math.hypot(s.vx, s.vy); if (v < 4) return 0;
     for (const r of this.rails) {
       if (!r.ramp) continue;
       const { u, w } = on(r, s.x, s.y), off = wrap(s.h - r.heading);
       if (u < -r.ramp - 16 || u > 0 || Math.abs(w) > 2.4 || Math.abs(off) > 0.5) continue;
-      return clamp((off + Math.atan(w * 0.22)) * 5, -1.6, 1.6);
+      const turn = clamp((off + Math.atan(w * 0.22)) * 5, -1.6, 1.6);
+      return turn * s.steer < -0.6 ? turn * 0.4 : turn;   // (steering away: his choice)
     }
     return 0;
   }
@@ -42,16 +42,20 @@ export class Grind {
       if (u < -0.2 || u > r.len - 0.6 || Math.abs(w) > CATCH + r.half) continue;
       const top = r.z(u), v = s.vx * r.hx + s.vy * r.hy, side = -s.vx * r.hy + s.vy * r.hx;
       if (s.z > top + 0.06 || z0 < top - 0.3 || s.vz - v * r.slope(u) > 0.8 || Math.abs(v) < 2 || Math.abs(side) > 7) continue;
-      const way = Math.sign(v), along = way > 0 ? r.heading : wrap(r.heading + Math.PI);
-      // (Facing whichever way along it he's nearer to: backwards will do.)
-      const h = Math.abs(wrap(s.h - along)) < Math.PI / 2 ? along : wrap(along + Math.PI);
-      s.slide = wrap(s.h - h); s.h = h; s.flip = wrap(s.flip);
-      s.rail = { r, u, w, v, tip: clamp(w * 0.28 + side * 0.05 + s.slide * 0.12, -0.6, 0.6), t: 0, from: u, across: 0, seed: Math.random() * 6 };
-      s.air = false; s.held = s.fwd; this.place(s);
-      this.onCatch?.(r, Math.abs(v));
+      this.mount(s, r, u, w, v, side);
       return true;
     }
     return false;
+  }
+
+  mount(s, r, u, w, v, side) {
+    const way = Math.sign(v), along = way > 0 ? r.heading : wrap(r.heading + Math.PI);
+    // (Facing whichever way along it he's nearer to: backwards will do.)
+    const h = Math.abs(wrap(s.h - along)) < Math.PI / 2 ? along : wrap(along + Math.PI);
+    s.slide = wrap(s.h - h); s.h = h; s.flip = wrap(s.flip);
+    s.rail = { r, u, w, v, tip: clamp(w * 0.28 + side * 0.05 + s.slide * 0.12, -0.6, 0.6), t: 0, from: u, across: 0, seed: Math.random() * 6 };
+    s.air = false; s.held = s.fwd; this.place(s);
+    this.onCatch?.(r, Math.abs(v));
   }
 
   // A moment on a rail.
@@ -89,15 +93,20 @@ export class Grind {
     this.onLeave?.({ rail: r, t: g.t, dist: Math.abs(g.u - g.from), across: g.across, slipped });
   }
 
-  // On the snow, into the side of one: alongside it, or, hard, over it.
+  // On the snow, into the side of one: more or less along it, he hops up on it; square into it, he
+  // bounces over (hard into a tall one, that's a crash); else it turns him along itself.
   blocks(s, x0, y0) {
     for (const r of this.rails) {
       const a = on(r, x0, y0), b = on(r, s.x, s.y);
-      if (b.u < 0.3 || b.u > r.len - 0.1) continue;
+      if (b.u < 0 || b.u > r.len - 0.1) continue;
       const wide = r.half + 0.28; if (Math.abs(b.w) > wide && a.w * b.w > 0) continue;
       const over = r.z(b.u) - s.z; if (over < 0.2 || over > 1.9) continue;   // (on top of it, or room to pass under)
-      const way = a.w >= 0 ? 1 : -1, side = -s.vx * r.hy + s.vy * r.hx;
-      if (Math.abs(side) > 6.5) return true;
+      const way = a.w >= 0 ? 1 : -1, v = s.vx * r.hx + s.vy * r.hy, side = -s.vx * r.hy + s.vy * r.hx;
+      if (over < 1 && b.u < r.len - 2 && Math.abs(v) > 3 && Math.abs(side) < Math.abs(v) * 0.6 && !(s.noRail > 0)) { this.mount(s, r, b.u, way * 0.3, v, side); return false; }
+      if (Math.abs(side) > 6) {
+        if (over > 0.8 && Math.abs(side) > 11) return true;
+        s.z += over + 0.05; s.vz = 1.5; s.vx *= 0.85; s.vy *= 0.85; s.air = true; s.noRail = 0.3; this.skis.leftSnow(); return false;   // (a bump, and over it)
+      }
       s.x += -r.hy * (way * wide - b.w); s.y += r.hx * (way * wide - b.w);
       if (side * way < 0) { s.vx += r.hy * side; s.vy -= r.hx * side; }
       return false;

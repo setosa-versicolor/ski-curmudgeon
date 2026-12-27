@@ -18,7 +18,7 @@ export class SkiRun {
     this.tricks = ctx.L.run.park ? new Tricks(ctx.toast) : null;   // (in a park, tricks score)
     this.skis.onLand = (a) => this.landed(a);
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
-    this.skis.grind.onCatch = (r) => ctx.onRail?.(true, r);
+    this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Keep your balance: steer against the way he tips!'); } };
     this.skis.onCrash = (c) => {
       ctx.onRail?.(false); this.lost = this.tricks?.crash() ?? 0;
       this.wipe = { ...c, from: { x: c.x, y: c.y } }; this.crashes++;
