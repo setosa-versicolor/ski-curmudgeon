@@ -404,6 +404,7 @@ export class Ragdoll {
         this.onImpact?.(this.c.clone(), v.length());
       } else if (this.stageT > 2.5) { this.stage = 'down'; this.stageT = 0; this.pose('limp'); }
     } else if (this.stage === 'down') {
+      if (this.bodyTouch) this.landed = true;   // (after a long fall, he's limp before he's landed)
       if (this.stageT > 0.45 && this.poseKind === 'limp') this.pose('lie');
       const still = this.speed() < 0.25;
       this.restT = still ? this.restT + dt : 0;

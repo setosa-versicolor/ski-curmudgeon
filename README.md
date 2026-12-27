@@ -4,7 +4,7 @@ Chuck, a green curmudgeon on red skis, against the mountain. A plain web page: n
 game engine beyond [three.js](https://threejs.org), which comes from a CDN.
 
 **Playing:** steer with A/D (or the left half of a touch screen), W to tuck, S to snowplough, Space
-to hop. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis; R goes back
+to hop. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis (no need to wait till he's up); R goes back
 to the top. N turns day to night, and C (or the skier button) picks the course.
 
 **Poling:** on the snow, tap Shift or J (or the Pole button, which is Grab in the air) to push with both poles.

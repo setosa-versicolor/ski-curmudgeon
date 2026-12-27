@@ -7,7 +7,7 @@ import { Race, ordinal } from './race.js';
 import { Wild } from './wild.js';
 import { Snowballs } from './snow/balls.js';
 
-const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top
+const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top, or put his skis back on
 const RECORDS = 'skicurmudgeon.records';
 // How a crash is told: shouted as it happens, and afterwards.
 const CRASHES = {
@@ -225,15 +225,26 @@ export class SkiRun {
     return { label: `Best: ${r.air ? `${r.air} s of air` : 'no air yet'}${r.wipeout ? ` · ${r.wipeout.toFixed(0)} m tumble` : ''}${r.spin ? ` · ${r.spin}°` : ''}${r.rail ? ` · ${r.rail} m slide` : ''}`, value: 0, warn: false };
   }
 
-  // Off his skis and on his feet: he can clip back in. (In a race there's no time to lie about: as soon as the worst is over.)
-  get canClipIn() { const T = this.ctx.player.tumble; return !this.skis.on && !this.race?.chuck.out && (!T || (!!this.race && T.t > LIE)); }
+  // Off his skis, he can clip back in as soon as the worst is over: no need to lie there, or get up first.
+  // (But not in mid-air, off a cliff, nor while a slide's still carrying him off.)
+  get canClipIn() {
+    const { player, L } = this.ctx, T = player.tumble, g = player.rag;
+    if (this.skis.on || this.race?.chuck.out) return false;
+    if (!T) return true;
+    if (T.t <= LIE) return false;
+    if (this.race) return true;
+    if (!g.landed && g.stage !== 'lie' && g.stage !== 'getup') return false;
+    const f = L.flowAt?.(player.pos.x, player.pos.y); return !(f?.h > 0.15 && Math.hypot(f.u, f.v) > 2);
+  }
   clipIn() {
     const { player, L, fade, toast } = this.ctx, R = L.run;
     if (!this.canClipIn) return;
-    if (player.tumble) { if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble(); }
+    const early = !!player.tumble;
+    if (early) { if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble(); }
     const { s, w } = R.frame(player.pos.x, player.pos.y);
     if (!R.track || s < 0 || s > R.finish) {
-      this.skis.unequip(); const h = this.race && s < R.finish ? R.headingAt(s) : player.heading; this.skis.equip(player.pos.x, player.pos.y, h);
+      this.skis.unequip(); const h = (this.race || early) && s < R.finish ? R.headingAt(s) + Math.atan((R.centre(s + 3) - R.centre(s - 3)) / 6) : player.heading;   // (not up yet, he has no way he's facing: down the run, or the way the ravine winds)
+      this.skis.equip(player.pos.x, player.pos.y, h);
       if (this.race?.slide && s < R.finish) { this.skis.s.vx = Math.cos(h) * 6; this.skis.s.vy = Math.sin(h) * 6; }   // (no time to lose)
       return;
     }
