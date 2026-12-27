@@ -22,11 +22,12 @@ const G = 20, AIR_G = 16, MU = 0.05, POWDER_MU = 0.05, PLOUGH = 0.5, DRAG = 0.01
 // flip rates in the air (rad/s), the hardest landing he can ski away from (m/s into the slope),
 // and the pop.
 const EDGE = 1.25, R_CARVE = 7, TURN_MAX = 2.6, PIVOT = 1.6, SPIN = 5.5, FLIP = 4.6, CRASH_INTO = 14, CRASH_PACKED = 16.5, POP = 4.6;
-// In a berm: how much of the turn the wall itself makes, and how fast steering turns him on top of
-// that (rad/s): into the turn for a lower, tighter line, away from it to ride up the wall.
-// (Down in the track, between berms, or in a park, steering is calmer than on the open hill: it's narrow. And when he
-// isn't steering, the skis ease round to run along it, as in a groove.)
-const WALL_TURN = 0.85, WALL_HOLD = 1.3, WALL_STEER = 1.15, TRACK_STEER = 1.5, TRACK_EASE = 0.9, TRACK_DRAG = 0.72;   // (and the air holds him back less: it's a fast place)
+// In a berm the turn is his to make: the wall only gives his edges something to push against, and nudges
+// him round a little (WALL_TURN: how much of the turn it makes by itself). Steer too little, or too late,
+// and he rides up it and off over the top. (WALL_STEER: how fast he turns there, rad/s.)
+// (Down in the track, between berms, or in a park, steering is calmer than on the open hill: it's narrow.
+// In a park, when he isn't steering, the skis ease round to run along the lane.)
+const WALL_TURN = 0.25, WALL_STEER = 2.2, TRACK_STEER = 1.7, TRACK_EASE = 0.9, TRACK_DRAG = 0.72;   // (and the air holds him back less: it's a fast place)
 // Snow by its layers (snow/layers.js). Ice: next to no friction, but the edges hardly hold, and answer
 // slowly. Loose snow: slow going.
 const ICE_MU = 0.012, ICE_EDGE = 0.3, ICE_STEER = 0.6, LOOSE_MU = 0.11;
@@ -196,13 +197,7 @@ export class Skis {
       // Steering: the skis bend into an arc, tighter slow than fast; tucked, wider; in powder, slower.
       const sp = Math.abs(v), R = R_CARVE * (1 + 0.6 * s.tuck);
       const own = Math.max(PIVOT, Math.min(sp / R, TURN_MAX)) * (powder ? 0.85 : 1), wall = clamp((G * side) / Math.max(7, sp), -2, 2) * WALL_TURN * Math.sign(v || 1);
-      // (Near the top of a wall it turns him back in harder, unless he means to go over.)
-      let hold = 0;
-      if (track && berm) {
-        const T = this.ctx.L.run.track, f = this.ctx.L.run.frame(s.x, s.y), way = Math.sign(f.w), lip = T.bank(f.s, way).lip;
-        if (Math.sign(side) === way && s.steer * way > -0.3) hold = way * berm * WALL_HOLD * smoothstep(lip - 3, lip - 0.4, Math.abs(f.w)) * smoothstep(-0.12, 0.06, way * wrap(s.h - this.ctx.L.run.headingAt(f.s)));
-      }
-      const w = hold + s.steer * lerp(1, ICE_STEER, ice) * lerp(own, lerp(Math.min(own, TRACK_STEER), WALL_STEER, berm), lane) + wall * berm + (lane ? lane * TRACK_EASE * (1 - Math.abs(s.steer)) * Math.sin(s.h - this.ctx.L.run.headingAt(this.ctx.L.run.frame(s.x, s.y).s)) : 0);
+      const w = s.steer * lerp(1, ICE_STEER, ice) * lerp(own, lerp(Math.min(own, TRACK_STEER), WALL_STEER, berm), lane) + wall * berm + (this.ctx.L.run.park ? lane * TRACK_EASE * (1 - Math.abs(s.steer)) * Math.sin(s.h - this.ctx.L.run.headingAt(this.ctx.L.run.frame(s.x, s.y).s)) : 0);
       s.h -= (w + (this.ctx.L.run.rails.length ? this.grind.guide(s) : 0)) * dt; s.w = w;
       // Along the skis: the slope, the air (less tucked), and friction (more in powder, much more
       // ploughing), which only ever slows them, down to a stop.
