@@ -94,6 +94,19 @@ export class Sound {
     this.burst({ dur: 0.35, f: 500 + Math.random() * 300, to: 250, q: 0.5, gain: 0.05 + 0.05 * k, type: 'lowpass', attack: 0.08, rate: 0.5 });
   }
   jump() { if (this.ready) { this.burst({ dur: 0.18, f: 600, to: 2200, q: 0.8, gain: 0.05 }); this.tone({ f: 300, to: 520, dur: 0.14, type: 'triangle', gain: 0.04 }); } }
+  // The start: a light (a pip), and the last of them (the off).
+  light(go) { if (this.ready) this.tone({ f: go ? 1046 : 523, dur: go ? 0.55 : 0.16, type: 'triangle', gain: 0.16, attack: 0.003 }); }
+  // Skiers knocking into each other, how hard (0 to 1); somebody thrown down in the snow; somebody landed on.
+  bump(k) { if (!this.ready || this.ctx.currentTime < (this.bumpAt ?? 0)) return; this.bumpAt = this.ctx.currentTime + 0.09; this.tone({ f: 150 + 40 * Math.random(), to: 60, dur: 0.12 + 0.1 * k, gain: 0.12 + 0.4 * k, attack: 0.002 }); this.burst({ dur: 0.1, f: 900, to: 400, q: 0.7, gain: 0.05 + 0.16 * k, attack: 0.002 }); }
+  thud(k) { if (this.ready) { this.tone({ f: 95, to: 45, dur: 0.16, gain: 0.3 * k }); this.burst({ dur: 0.2, f: 600, q: 0.6, gain: 0.16 * k, type: 'lowpass' }); } }
+  boing(k) { if (this.ready) for (let i = 0; i < 4; i++) this.tone({ t: i * 0.09, f: 170 + 60 * (i % 2), to: 330 - 40 * i, dur: 0.12, type: 'triangle', gain: (0.22 - 0.045 * i) * k }); }
+  // A Hoo's voice: a yelp going down, or an indignant "oi". k: how near; pitch: whose.
+  hoo(what, k, pitch) {
+    if (!this.ready || k <= 0.02) return;
+    const p = 420 * pitch * (0.95 + Math.random() * 0.1);
+    if (what === 'yelp') { this.tone({ f: p, to: p * 2.1, dur: 0.16, type: 'triangle', gain: 0.16 * k, attack: 0.01 }); this.tone({ t: 0.15, f: p * 2.1, to: p * 0.8, dur: 0.42, type: 'triangle', gain: 0.18 * k, attack: 0.01 }); }
+    else if (this.ctx.currentTime > (this.oiAt ?? 0)) { this.oiAt = this.ctx.currentTime + 0.7; this.tone({ f: p * 0.8, to: p * 1.25, dur: 0.17, type: 'triangle', gain: 0.13 * k, attack: 0.02 }); this.tone({ t: 0.16, f: p * 1.25, to: p, dur: 0.12, type: 'triangle', gain: 0.09 * k, attack: 0.01 }); }
+  }
   land(impact) {
     if (!this.ready) return;
     const s = Math.min(1, impact / 12);

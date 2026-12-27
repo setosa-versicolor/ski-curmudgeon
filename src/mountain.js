@@ -12,6 +12,8 @@
 //             the line), and round the outside of each turn a wall curving up (wall: its radius) to
 //             a lip (metres out from the floor), all cut a little into the hill (sink); rolls,
 //             humps across the straights that throw him (at: s, long and high in metres)
+//             (full: a turn of this radius, or sharper, gets the whole wall)
+//   race      { field }: how many Hoos race him down it, side by side from a gate at the start (race.js)
 //   start     where he sets off (s), and finish, where the slope runs out onto the flat
 //   bounds    how far he may go before he's brought back to the top
 //   powder    how deep the deep snow is, and where it fades in and out; drag: how hard it is to plough through
@@ -329,7 +331,7 @@ function buildPipe(R, pipe, bare) {
 // hill. The sharper the turn the higher the wall; along the straights the banks are lower, but
 // never gone: it's a gully all the way down.
 function buildTrack(R, T, bare) {
-  const n = R.len, z = new Float64Array(n + 1), FULL = 1 / 24, LOW = 0.45, INNER = 4.6;   // (FULL: a bend this sharp has the whole wall)
+  const n = R.len, z = new Float64Array(n + 1), FULL = 1 / (T.full ?? 24), LOW = 0.45, INNER = 4.6;   // (FULL: a bend this sharp has the whole wall)
   const raw = Array.from({ length: n + 1 }, (_, i) => bare(...R.at(i)));
   for (let i = 0; i <= n; i++) { let sum = 0, all = 0; for (let j = -20; j <= 20; j++) { const u = 1 - Math.abs(j) / 21; if (raw[i + j] === undefined) continue; sum += u * raw[i + j]; all += u; } z[i] = sum / all; }
   for (const r of T.rolls ?? []) for (let i = Math.max(0, r.at); i <= Math.min(n, r.at + r.long); i++) z[i] += r.high * Math.sin((Math.PI * (i - r.at)) / r.long) ** 2;

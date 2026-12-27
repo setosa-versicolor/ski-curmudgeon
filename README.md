@@ -19,6 +19,10 @@ to one: line it up yourself. On it, steering turns him, right round if you like,
 too; steer back to right him (the bar at the top) before he falls off. Losing it while he's sideways usually means a
 crash. Space hops off. In Candy Cane Park, slides, turns, tricks and grabs score points.
 
+**Racing:** in The Hootenanny seven Hoos start alongside him. Steer into one to shove them: once unsteadies them,
+twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. After a crash
+he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis on). Cutting through the woods costs him his place.
+
 ## Running it
 
     npm run serve        # then open http://localhost:8000
@@ -40,6 +44,8 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/town.js`, `backdrop/` | Hooville in the distance: a flat picture of each building, and of its lit windows. |
 | `src/run.js` | A run: start, finish, bounds, wipeouts, records. |
 | `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
+| `src/race.js` | A race: the Hoos' own steering, everyone bumping into everyone, who's in front. Who they are and how good is `FIELD`. |
+| `src/hoo.js`, `src/hoobody.js`, `src/hoorag.js` | The Hoos who race: how they move; how they're built and dressed (each one mesh); and their ragdoll when they're knocked down. |
 | `src/rails.js`, `src/park.js`, `src/tricks.js` | A park's rails and boxes: how they ride, how they look; and the points for tricks and combos. |
 | `src/chuck.js`, `character.js`, `locomotion.js`, `ragdoll.js` | Chuck on foot, his body, how he moves, how he falls; and the camera. |
 | `src/chuckreal*.js`, `chuckhead.js`, `chuckhands.js`, `chuckscarf.js` | His detailed look, used wherever WebGPU runs. |
@@ -61,7 +67,8 @@ banks on the inside of the turn run into each other; and leave 6 to 10 m straigh
 turns. Then `npm run stamp`, and open it with `?course=its-id`.
 
 For a park, see `courses/candy-cane-park.json`: a straight line, a packed lane (`park`), `kickers` with a
-`deck` and a landing (`run`), and `rails`. A course with a `park` is scored instead of timed.
+`deck` and a landing (`run`), and `rails`. A course with a `park` is scored instead of timed;
+one with a `race` (`field`: how many) has Hoos to beat.
 
 Settings on the address: `?course=the-bobbin`, `?play` skips the how-to card, `?mode=night`, `?wind=0..1`, `?snow=0..1`,
 `?lite` / `?full` for the phone or the desktop version, `?dpr=1` to fix the sharpness, `?timing` for

@@ -1,0 +1,25 @@
+{
+  "id": "the-hootenanny",
+  "name": "The Hootenanny",
+  "mountain": { "peak": [0, 1700], "height": 800, "radius": 1150, "steepness": 1.1 },
+  "line": {
+    "from": [0, 1680], "heading": -90,
+    "legs": [
+      [118], [38, 45], [26], [36, -92], [34], [34, 98], [92],
+      [34, -104], [26], [36, 53], [112], [34, 54], [24], [32, -108], [30],
+      [32, 104], [26], [38, -50], [150], [240]
+    ]
+  },
+  "track": { "floor": 5.6, "wall": 4.0, "lip": 11, "sink": 1.2, "full": 32, "rolls": [{ "at": 70, "long": 24, "high": 1.3 }, { "at": 560, "long": 22, "high": 1.1 }, { "at": 584, "long": 22, "high": 1.1 }, { "at": 608, "long": 22, "high": 1.1 }] },
+  "race": { "field": 7 },
+  "start": 34,
+  "finish": 1040,
+  "bounds": { "bottom": 1190, "side": 85 },
+  "powder": { "depth": 0.8, "from": [0, 30], "to": [1060, 1140], "side": [80, 110] },
+  "kickers": [
+    { "at": 372, "across": 0, "ramp": 11, "back": 6, "half": 4.6, "edge": 1.4, "lipSlope": -0.4, "groom": 60, "runIn": 6 },
+    { "at": 958, "across": 0, "ramp": 12, "back": 6, "half": 4.6, "edge": 1.4, "lipSlope": -0.32, "groom": 60, "runIn": 6 }
+  ],
+  "trees": { "count": 5500, "clear": 22, "band": [0, 1140], "side": 85, "seed": "the-hootenanny", "view": [[0, 640], [0, 0]], "woods": { "gap": 8, "deep": 40 } },
+  "banner": { "at": 44, "text": "THE HOOTENANNY" }
+}

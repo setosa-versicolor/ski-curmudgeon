@@ -62,8 +62,8 @@ const GRABS = {
 const GRAB_IN = 0.16;   // (seconds to reach the skis, and to let go of them)
 
 // A ski: +z toward the tip, its sole at y = 0 under the boot. A pole: hanging down -y from the grip.
-function skiGeometry() {
-  const p = [], red = '#d62828', white = '#f1faee';
+export function skiGeometry(red = '#d62828', white = '#f1faee') {
+  const p = [];
   const board = new THREE.BoxGeometry(0.085, 0.024, 1.36); board.translate(0, 0.012, -0.04); p.push(tint(board, red));
   const stripe = new THREE.BoxGeometry(0.03, 0.004, 1.2); stripe.translate(0, 0.026, -0.04); p.push(tint(stripe, white));
   // The tip curls up; the tail, a little.
@@ -75,7 +75,7 @@ function skiGeometry() {
   const bind = new THREE.BoxGeometry(0.1, 0.05, 0.32); bind.translate(0, 0.045, 0); p.push(tint(bind, '#26262b'));
   return geo(p);
 }
-function poleGeometry() {
+export function poleGeometry() {
   const p = [];
   const shaft = new THREE.CylinderGeometry(0.011, 0.008, 1.12, 6); shaft.translate(0, -0.56, 0); p.push(tint(shaft, '#c9ccd1'));
   const grip = new THREE.CylinderGeometry(0.022, 0.02, 0.15, 8); grip.translate(0, -0.03, 0); p.push(tint(grip, '#1b1b1f'));
@@ -85,16 +85,21 @@ function poleGeometry() {
 
 export class Skis {
   // ctx: { L, scene, player, puffs, trail }
-  constructor(ctx) {
+  // (gear: his skis and poles, if somebody else is drawing them: race.js.)
+  constructor(ctx, gear = null) {
     this.ctx = ctx;
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.05 });
-    const sg = skiGeometry(), pg = poleGeometry();
-    this.skis = [0, 1].map(() => { const m = new THREE.Mesh(sg, mat); m.castShadow = true; m.visible = false; ctx.scene.add(m); return m; });
-    this.poles = [0, 1].map(() => { const m = new THREE.Mesh(pg, mat); m.castShadow = true; m.visible = false; ctx.scene.add(m); return m; });
+    if (gear) { this.skis = gear.skis; this.poles = gear.poles; } else this.makeGear();
     this.loose = [];
     this.park = !!ctx.L.run.park; this.grind = new Grind(this);   // (a park's rails)
     this.on = false;
     this.tmpQ = new THREE.Quaternion(); this.tmpE = new THREE.Euler(0, 0, 0, 'YXZ'); this.tmpV = new THREE.Vector3(); this.tmpM = new THREE.Matrix4();
+  }
+  makeGear() {
+    const { ctx } = this;
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.05 });
+    const sg = skiGeometry(), pg = poleGeometry();
+    this.skis = [0, 1].map(() => { const m = new THREE.Mesh(sg, mat); m.castShadow = true; m.visible = false; ctx.scene.add(m); return m; });
+    this.poles = [0, 1].map(() => { const m = new THREE.Mesh(pg, mat); m.castShadow = true; m.visible = false; ctx.scene.add(m); return m; });
   }
 
   // The snow he'd ride on at (x, y), from about height z: the highest surface not above his
@@ -129,6 +134,7 @@ export class Skis {
 
   step(dt) {
     const { player } = this.ctx, s = this.s, k = player.keys;
+    if (this.held) { this.popReq = false; this.pose(dt); return; }   // (at the gate, waiting for the off: race.js)
     let steer = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     let fwd = k.has('KeyW') || k.has('ArrowUp'), back = k.has('KeyS') || k.has('ArrowDown');
     if (Math.hypot(player.stick.x, player.stick.y) > 0.15) { steer = clamp(player.stick.x * 1.3, -1, 1); fwd = player.stick.y > 0.4; back = player.stick.y < -0.4; }
@@ -162,7 +168,7 @@ export class Skis {
     }
     const pad = k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyJ') || !!player.grabHeld, spent = this.poling(dt, pad);
     if (!run.pipe) this.grabbing(dt, pad && !spent, steer, flipIn);
-    const n = 4, h = dt / n;
+    const n = this.steps ?? 4, h = dt / n;   // (race.js's Hoos make do with fewer)
     for (let i = 0; i < n && this.on; i++) this.sub(h, flipIn, fwd);
     if (!this.on) return;
     this.hitTrees();

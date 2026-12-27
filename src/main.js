@@ -14,6 +14,7 @@ import { chunkStatic } from './chunks.js';
 import { weldStatic } from './weld.js';
 import { Player } from './chuck.js';
 import { SkiRun, records, clock } from './run.js';
+import { ordinal } from './race.js';
 import { Wind } from './snow/wind.js';
 import { TrailMap } from './snow/trail.js';
 import { Flakes } from './snow/flakes.js';
@@ -226,7 +227,10 @@ function fade(fn) {
   $('fade').classList.add('on');
   setTimeout(() => { try { fn(); } finally { $('fade').classList.remove('on'); fading = false; } }, 240);
 }
-const run = new SkiRun({ L, scene, player, puffs, trail, sound, toast, fade, touch, onRail: (on, r) => sound.rail(on, r?.box) });
+// (The Hoos he races, on a course with a race.)
+let hooGear = null, makeHoo = null;
+if (L.course.race) { const { Hoo, HooGear } = await import('./hoo.js'); hooGear = new HooGear(scene, L.course.race.field); makeHoo = (spec, i) => new Hoo(i, scene, hooGear); }
+const run = new SkiRun({ L, scene, player, puffs, trail, sound, toast, fade, touch, makeHoo, onRail: (on, r) => sound.rail(on, r?.box) });
 
 
 // Keep touch and keyboard separate so releasing one finger can't cancel a key.
@@ -283,8 +287,8 @@ function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctl
 function openCourses() {
   const best = records(), list = $('courseList'); list.textContent = '';
   for (const c of courses) {
-    const b = document.createElement('button'), text = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'), t = best[`time.${c.id}`], pts = best[`score.${c.id}`];
-    name.textContent = c.name; about.textContent = `${c.about}${pts ? ` Best: ${pts.toLocaleString('en-US')} points` : t ? ` Best: ${clock(t)}` : ''}`;
+    const b = document.createElement('button'), text = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'), t = best[`time.${c.id}`], place = best[`place.${c.id}`], pts = best[`score.${c.id}`];
+    name.textContent = c.name; about.textContent = `${c.about}${pts ? ` Best: ${pts.toLocaleString('en-US')} points` : t ? ` Best: ${place ? ordinal(place) + ', ' : ''}${clock(t)}` : ''}`;
     text.append(name, about); b.append(text, c.id === course.id ? '✓' : '›'); b.className = 'set'; b.dataset.course = c.id;
     tapScroll(b, () => { if (c.id === course.id) { closeCard(); run.toTop(); } else goTo(c.id); });
     list.append(b);
@@ -325,7 +329,7 @@ function tapScroll(el, fn) {
   el.addEventListener('pointerup', (e) => { if (down?.id !== e.pointerId) return; down = null; e.preventDefault(); e.stopPropagation(); fn(); });
 }
 const INTRO = 'skicurmudgeon.intro';
-const INTRO_V = '4';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
+const INTRO_V = '5';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
 const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
@@ -438,7 +442,7 @@ function step() {
   sound.update(dt, { wind: wind.gust });
   // (A gale makes him shiver; the bright day makes him squint a little.)
   player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
-  if (!paused) { if (L.run.pipe) updateGrab(dt); player.update(dt); run.update(dt); }
+  if (!paused) { if (L.run.pipe) updateGrab(dt); player.update(dt); run.update(dt); hooGear?.sync(); }
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   updatePage();
@@ -534,7 +538,7 @@ if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (⚙ Settings).');
 playing = true;
-window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show };
+window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

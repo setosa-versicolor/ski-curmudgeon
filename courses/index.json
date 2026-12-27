@@ -23,5 +23,10 @@
     "id": "neon-gully",
     "name": "Neon Gully",
     "about": "Steer up 12-metre walls with A/D or the left stick. Launch, grab and link tricks for a high score."
+  },
+  {
+    "id": "the-hootenanny",
+    "name": "The Hootenanny",
+    "about": "A race! Seven Hoos, one gate, steep banked bends. Bump them, bowl them over, or get bowled over."
   }
 ]
