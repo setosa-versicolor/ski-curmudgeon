@@ -1,0 +1,69 @@
+// The courses' posters, for the card they're picked from (main.js): cut-paper pictures, one for each course, as SVG
+// (200 wide, from -30 at the top to 250; the name goes over what's above 65). Chuck himself is a symbol in index.html, #chuck.
+const him = (x, y, size, turn = 0, flip = false) => `<g transform="translate(${x} ${y}) rotate(${turn})${flip ? ' scale(-1 1)' : ''}"><use href="#chuck" x="${-size / 2}" y="${-size}" width="${size}" height="${size * 1.085}"/></g>`;
+const shape = (d, fill, more = '') => `<path d="${d}" fill="${fill}" ${more}/>`;
+const line = (d, colour, wide, more = '') => `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${wide}" stroke-linecap="round" stroke-linejoin="round" ${more}/>`;
+// A fir, its foot at (x, y), the light on its right; snow: on its boughs.
+const fir = (x, y, h, dark, light, snow = '#fff') => [0, 1, 2].map((i) => { const t = y - h * (0.08 + i * 0.26), w = h * (0.3 - i * 0.065), u = h * 0.42; return shape(`M${x - w} ${t}L${x} ${t - u}L${x + w} ${t}Q${x} ${t + h * 0.05} ${x - w} ${t}Z`, dark) + shape(`M${x} ${t - u}L${x + w} ${t}Q${x + w * 0.5} ${t + h * 0.03} ${x + w * 0.1} ${t}Z`, light) + (snow ? shape(`M${x} ${t - u}l${w * 0.42} ${u * 0.42}l${-w * 0.2} ${-u * 0.06}l${-w * 0.16} ${u * 0.12}l${-w * 0.24} ${-u * 0.1}l${-w * 0.24} ${u * 0.04}Z`, snow) : ''); }).join('');
+// A peak: its top, how far it spreads, down to y; the light on its right, its snow running down in tongues.
+const peak = (x, top, left, right, y, rock, lit, snow, shade) => { const h = y - top, s = h * 0.45, L = (k) => x - left * k, Q = (k) => x + right * k; return shape(`M${x - left} ${y}L${x} ${top}L${x + right} ${y}Z`, rock) + shape(`M${x} ${top}L${x + right} ${y}H${x + right * 0.12}L${x - left * 0.06} ${top + h * 0.55}Z`, lit) + shape(`M${x} ${top}L${L(s / h)} ${top + s}l${left * 0.11} ${-h * 0.09}l${left * 0.07} ${h * 0.16}L${x - left * 0.04} ${top + s * 0.8}Z`, shade) + shape(`M${x} ${top}L${Q(s / h)} ${top + s}l${-right * 0.12} ${-h * 0.05}l${-right * 0.06} ${h * 0.13}l${-right * 0.12} ${-h * 0.16}L${x - left * 0.04} ${top + s * 0.8}Z`, snow); };
+const stars = (list) => list.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`).join('');
+
+const ART = {
+  // The wide open face, first thing in the morning, and the one big jump.
+  'curmudgeon-run': () => shape('M0-30H200V250H0Z', '#f6b73c') + '<circle cx="152" cy="92" r="27" fill="#fff3cf"/>'
+    + peak(52, 84, 80, 70, 190, '#a8485f', '#d2685f', '#fff6e3', '#e9b9a7') + peak(176, 112, 60, 60, 190, '#a8485f', '#d2685f', '#fff6e3', '#e9b9a7')
+    + shape('M0 158Q60 142 112 160T200 168V250H0Z', '#fffaf0') + shape('M0 158Q34 149 62 150Q30 190 34 250H0Z', '#f1d3bd')
+    + fir(14, 186, 34, '#4a1f3f', '#6f3152') + fir(33, 178, 24, '#4a1f3f', '#6f3152') + fir(190, 192, 30, '#4a1f3f', '#6f3152')
+    + shape('M58 226Q84 224 104 202L128 205L134 232Q96 240 58 226Z', '#f1d3bd') + shape('M58 226Q84 224 104 202L128 205Q110 226 92 232Q70 232 58 226Z', '#ffffff')
+    + line('M20 246Q62 236 100 206', '#e3b9a2', 2) + line('M27 249Q66 240 106 208', '#e3b9a2', 2) + line('M112 200Q124 184 138 178', '#fff', 2.5, 'stroke-dasharray="1 7"') + him(152, 188, 46, 14),
+  // Between the cliffs, off a rock, into the powder.
+  'grumble-gulch': () => shape('M0-30H200V250H0Z', '#7cc4c9') + peak(104, 74, 66, 70, 190, '#4d8a97', '#66a5ae', '#f4fbfb', '#bfe0e2')
+    + shape('M52 150Q100 138 148 150L170 250H30Z', '#f7fcfc') + shape('M52 150Q74 145 88 144Q62 190 70 250H30Z', '#cfe6ea') + shape('M92 146Q104 170 96 198Q88 226 112 250H132Q108 222 116 196Q124 168 108 145Z', '#a6dbe6')
+    + shape('M0 64L22 74L30 98L48 112L46 142L62 158L52 190L66 214L58 250H0Z', '#4b2c4a') + shape('M22 74L30 98L48 112L46 142L62 158L52 190L66 214L58 250H44L50 216L36 190L46 160L30 144L32 116L16 100Z', '#7a4a66') + shape('M0 64L22 74L30 98L12 88L0 90ZM30 98L48 112L46 118L28 108ZM46 142L62 158L58 164L44 154Z', '#fff')
+    + shape('M200 78L176 88L168 116L150 126L156 152L140 166L150 196L136 216L146 250H200Z', '#3a213d') + shape('M200 78L176 88L168 116L184 104L200 102ZM168 116L150 126L152 134L170 126ZM156 152L140 166L144 174L160 164ZM150 196L136 216L142 222L154 206Z', '#e4f3f5')
+    + fir(188, 84, 36, '#1f4b52', '#2f6a6d')
+    + line('M140 166Q112 168 100 190', '#fff', 2.5, 'stroke-dasharray="1 7"') + him(92, 212, 44, 18) + shape('M66 236q8-14 16-6q6-10 14 0q10-10 16 2q10-4 12 8Z', '#fff'),
+  // A knife-edge, a glacier, a tunnel through the ice; and the snow above it about to come down.
+  'the-groaner': () => shape('M0-30H200V250H0Z', '#123b52') + stars([[24, 86, 1], [52, 104, 1.4], [178, 88, 1.2], [150, 112, 1], [92, 90, 0.9]]) + '<circle cx="164" cy="98" r="15" fill="#d9f2f1"/><circle cx="157" cy="94" r="14" fill="#123b52"/>'
+    + peak(78, 82, 96, 84, 200, '#1c5a75', '#2f7f98', '#e9f8f8', '#9fd0dc')
+    + shape('M0 178L18 150L34 160L50 134L74 146L96 130L122 144L146 132L166 150L184 140L200 156V250H0Z', '#7fcbdc') + shape('M18 150L34 160L30 250H0V178ZM50 134L74 146L70 250H48ZM96 130L122 144L118 250H92ZM146 132L166 150L166 250H142Z', '#a9e0ea') + shape('M34 160L50 134L52 142L40 168ZM122 144L146 132L146 140L128 154ZM184 140L200 156V166L186 150Z', '#eafafb')
+    + shape('M62 250V206Q64 166 104 166T146 206V250Z', '#0e4a68') + shape('M74 250V210Q76 178 104 178T134 210V250Z', '#0a3047') + shape('M84 250V214Q88 192 104 192T124 214V250Z', '#ffd98a')
+    + ['76 184 3 18', '88 176 3 22', '101 174 3.5 16', '115 176 3 24', '128 183 3 17'].map((q) => { const [x, y, w, h] = q.split(' ').map(Number); return shape(`M${x - w} ${y}h${2 * w}l${-w} ${h}Z`, '#d8f4f8'); }).join('')
+    + shape('M0 236Q50 220 104 228T200 232V250H0Z', '#f3fcfc') + shape('M0 236Q26 228 50 225L40 250H0Z', '#bfe0e8')
+    + shape('M200 150Q158 142 150 156Q148 166 160 168Q168 180 200 178Z', '#fff') + shape('M150 156Q148 166 160 168Q168 180 200 178V170Q172 170 166 160Q156 160 150 156Z', '#b9dce6') + line('M176 146l4 9l-5 6l5 8', '#123b52', 1.8) + him(104, 240, 40, 4),
+  // Banked all the way: a ribbon thrown down the hill.
+  'the-bobbin': () => shape('M0-30H200V250H0Z', '#ef7a52') + peak(150, 82, 90, 70, 160, '#b9434a', '#d9584d', '#ffe9d6', '#f2b8a0') + peak(40, 96, 60, 80, 160, '#b9434a', '#d9584d', '#ffe9d6', '#f2b8a0')
+    + shape('M0 148Q100 124 200 148V250H0Z', '#fff4e8') + shape('M0 148Q34 140 60 137Q36 190 60 250H0Z', '#f6d3bf')
+    + [['#c75a4c', 0, 6], ['#8fd0e0', 0, 0], ['#d7f0f4', 0, -3.5]].map(([c, x, y], i) => line('M96 136Q150 142 146 156T70 172T58 194T150 212T176 250', c, 0, `transform="translate(${x} ${y})" style="stroke-width:${[26, 25, 13][i]}px"`)).join('')
+    + line('M96 133Q144 140 140 153T68 168T60 188T148 206T170 250', '#fff', 3) + fir(22, 178, 32, '#5a2242', '#86355a') + fir(182, 176, 28, '#5a2242', '#86355a') + fir(118, 190, 20, '#5a2242', '#86355a') + fir(26, 238, 40, '#5a2242', '#86355a') + fir(104, 246, 30, '#5a2242', '#86355a')
+    + him(142, 222, 42, 16),
+  // Candy canes for rails.
+  'candy-cane-park': () => shape('M0-30H200V250H0Z', '#f79bb0') + '<circle cx="44" cy="104" r="20" fill="#ffe3e6"/>' + peak(140, 88, 90, 80, 176, '#c9567c', '#e0718f', '#fff', '#f8cbd6')
+    + shape('M0 162Q90 146 200 166V250H0Z', '#fff') + shape('M0 162Q30 156 52 155Q40 196 58 250H0Z', '#fbd9e0') + shape('M18 236Q40 232 54 214L76 216L82 240Z', '#fbd9e0') + shape('M18 236Q40 232 54 214L76 216Q60 238 18 236Z', '#fff')
+    + line('M112 238V214M176 214V184', '#7b2d5e', 4) + line('M84 220L176 180Q192 172 188 160Q182 148 172 158', '#fff', 11) + line('M84 220L176 180Q192 172 188 160Q182 148 172 158', '#d8263b', 11, 'stroke-dasharray="8 9" stroke-linecap="butt" style="stroke-linecap:butt"')
+    + fir(16, 184, 30, '#24705a', '#37936f') + fir(66, 170, 20, '#24705a', '#37936f')
+    + line('M46 206Q62 176 92 178', '#d8263b', 2.5, 'stroke-dasharray="1 7"') + him(122, 206, 46, -20),
+  // The half pipe, lit up at night.
+  'neon-gully': () => shape('M0-30H200V250H0Z', '#1d1146') + stars([[20, 92, 1.3], [44, 110, 0.9], [70, 86, 1], [180, 100, 1.4], [158, 82, 1], [128, 94, 0.8], [190, 126, 0.9]])
+    + peak(100, 98, 56, 60, 156, '#38246f', '#4b318c', '#cbb8ff', '#8f7ad6')
+    + shape('M0 128L84 152H116L200 128V250H0Z', '#4a3aa6')
+    // (Looking up it: a wall either side, curving down to the floor.)
+    + shape('M0 156L84 157Q84 171 93 172L58 250H0Z', '#7f6fe2') + shape('M0 156L84 157Q84 165 87 168L0 226Z', '#5d4cc4') + shape('M200 156L116 157Q116 171 107 172L142 250H200Z', '#a99bf4') + shape('M200 156L116 157Q116 165 113 168L200 226Z', '#8778e6')
+    + shape('M93 172H107L142 250H58Z', '#e4deff')
+    + line('M0 156L84 157', '#ff3fa4', 5) + line('M200 156L116 157', '#26e0e6', 5) + line('M0 191L85.5 164M0 226L87 168', '#ff3fa4', 1.8, 'opacity=".8"') + line('M200 191L114.5 164M200 226L113 168', '#26e0e6', 1.8, 'opacity=".8"') + line('M84 157Q84 172 100 172T116 157', '#ffe14d', 2.5)
+    + line('M66 240Q22 176 48 138Q66 112 92 124', '#fff', 2.5, 'stroke-dasharray="1 8"') + him(116, 122, 52, 158),
+  // Seven Hoos, one gate.
+  'the-hootenanny': () => { const hoo = (x, y, c, d, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})">` + line('M-11 0H9q4 0 5-3', d, 2.6) + shape('M-7-1Q-8-17 0-17T7-1Z', c) + shape('M0-17Q7-17 7-1H1Z', d, 'opacity=".55"') + '<circle cx="0" cy="-21" r="5.5" fill="#ffd9b8"/>' + shape('M-6-23Q-3-40 9-41Q3-34 6-23Z', c) + '<circle cx="9" cy="-41" r="2.6" fill="#fff"/>' + line('M5-10L12 0M-5-10L-12 0', '#3a2146', 1.3) + '</g>'; return shape('M0-30H200V250H0Z', '#3f9fd0') + shape('M0 118q14-14 30-6q12-16 30-2q16-4 20 8H0ZM132 100q10-12 24-5q14-12 26 2q14-2 18 8H128Z', '#d9f1fb')
+    + peak(100, 92, 96, 100, 182, '#2a6d9d', '#3a86b5', '#fff', '#c3e2f2') + shape('M0 172Q100 150 200 172V250H0Z', '#fff') + shape('M0 172Q24 166 44 163Q30 200 52 250H0Z', '#d3e9f4')
+    + line('M34 222V148M166 222V148', '#f08a24', 5) + shape('M30 146H170V168H30Z', '#c5202f') + shape('M30 146H170V150H30ZM30 164H170V168H30Z', '#ffd45e') + [0, 1, 2, 3, 4, 5, 6].map((i) => shape(`M${40 + i * 18} 153h12l-6 9Z`, '#fff')).join('')
+    + hoo(46, 206, '#f2b33d', '#c27a12', 0.85) + hoo(74, 200, '#d8405a', '#8d1b3c', 0.8) + hoo(126, 200, '#38a37c', '#1c6650', 0.8) + hoo(154, 206, '#8a5bc4', '#553083', 0.85) + hoo(34, 238, '#e76f2e', '#9c3f10', 1.1) + hoo(170, 238, '#2f7fd0', '#174b86', 1.1) + him(102, 240, 54, 0); },
+  // It's behind him.
+  'the-big-whoomph': () => { const puff = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`, under = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#f3b9a4"/>`, P = [[14, 146, 30], [44, 118, 30], [84, 100, 30], [122, 106, 28], [158, 122, 30], [190, 146, 28], [60, 148, 32], [108, 140, 34], [150, 158, 26], [26, 176, 24], [84, 176, 24], [126, 180, 20]];
+    return shape('M0-30H200V250H0Z', '#cf2f33') + peak(150, 74, 80, 70, 190, '#8e1c2f', '#a92734', '#ffd9c4', '#d9796a') + shape('M0 250V178Q60 160 200 214V250Z', '#ffeadb') + P.map(([x, y, r]) => under(x - 3, y + 6, r)).join('') + P.map(([x, y, r]) => puff(x, y, r)).join('') + [[44, 126, 24, 28], [104, 118, 26, 26], [158, 132, 22, 24], [72, 158, 22, 22], [122, 162, 20, 20]].map(([x, y, r]) => `<path d="M${x - r} ${y}A${r} ${r} 0 0 0 ${x + r} ${y}A${r * 1.25} ${r * 1.25} 0 0 1 ${x - r} ${y}Z" fill="#f8d0bf" transform="rotate(38 ${x} ${y})"/>`).join('')
+    + shape('M0 250V196Q50 190 90 200Q150 214 200 244V250Z', '#fff7ef') + [[70, 214, 7], [112, 206, 5], [40, 220, 5], [96, 226, 4]].map(([x, y, r]) => under(x, y + 2, r) + puff(x, y, r)).join('') + line('M96 222L122 229M90 232L118 239', '#f3b9a4', 2.5) + him(148, 238, 48, 18); },
+};
+// The picture for a course (one it doesn't know gets Curmudgeon Run's).
+export const poster = (id) => `<svg viewBox="0 -30 200 280" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${(ART[id] ?? ART['curmudgeon-run'])()}</svg>`;
+// Those with a sky so dark that the name on it has to be white.
+export const dark = new Set(['the-groaner', 'neon-gully', 'the-big-whoomph']);

@@ -25,6 +25,8 @@ import { SNOW_UNIFORMS } from './snow/look.js';
 import { getJson } from './net.js';
 import { isTouchDevice, blockPageZoom, setupTouch } from './touch.js';
 import { Sound } from './audio.js';
+import { makeToast, makePlate } from './hud.js';
+import { poster, dark } from './posters.js';
 
 blockPageZoom();
 const $ = (id) => document.getElementById(id);
@@ -99,7 +101,7 @@ function setNight(on) {
   scenery.sky.visible = on;
   town.setNight(on); player.rig.setNight(on); post.setNight(on);
   shadowAt = -1e9;
-  $('tbNight').textContent = on ? '☀︎' : '☾';
+  $('tbNight').firstElementChild.firstElementChild.setAttribute('href', on ? '#i-sun' : '#i-moon');
 }
 // The shadow map covers the ground round Chuck. On a phone it's redrawn about 30 times a second,
 // not every frame: a shadow hardly moves in between. (When he's going so fast that his would trail
@@ -220,11 +222,8 @@ player.rig.onClumpFall = (p) => {
 // ---------- on the page ----------
 // Per-frame text is written only when it changes (each write makes the browser lay the page out again).
 const setText = (id, text) => { const e = $(id); if (e.__text !== text) { e.__text = text; e.textContent = text; } };
-let toastTimer = 0, fading = false;
-function toast(text) {
-  $('toast').textContent = text; $('toast').classList.add('on');
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), Math.max(1600, text.length * 60));
-}
+const toast = makeToast($('toast')), plate = makePlate($('meterLabel'));
+let fading = false;
 function fade(fn) {
   if (fading) return; fading = true;
   $('fade').classList.add('on');
@@ -285,18 +284,27 @@ let paused = false;
 const cards = ['settings', 'intro', 'courses'];
 const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; };
 function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
-// The courses to choose from, each with his best time down it. (Another one is another mountain: the
-// page starts afresh with it.)
+// The courses to choose from, a poster each. Picking one shows what it's like, and his best on it; then off he goes.
+// (Another one is another mountain: the page starts afresh with it, so it's worth a second tap.)
+let picked = course.id;
+const bestOn = (id) => { const best = records(), t = best[`time.${id}`], place = best[`place.${id}`], pts = best[`score.${id}`]; return pts ? `${num(pts)} points` : t ? `${place ? ordinal(place) + ', ' : ''}${clock(t)}` : ''; };
+const ski = () => { if (picked === course.id) { closeCard(); run.toTop(); } else goTo(picked); };
+function pick(id) {
+  picked = id; const c = courses.find((q) => q.id === id), best = bestOn(id);
+  for (const b of $('courseList').children) b.setAttribute('aria-pressed', b.dataset.course === id);
+  $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet'; $('pickGo').textContent = id === course.id ? 'Start again' : 'Ski it';
+}
 function openCourses() {
-  const best = records(), list = $('courseList'); list.textContent = '';
+  const list = $('courseList'); list.textContent = '';
   for (const c of courses) {
-    const b = document.createElement('button'), text = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'), t = best[`time.${c.id}`], place = best[`place.${c.id}`], pts = best[`score.${c.id}`];
-    name.textContent = c.name; about.textContent = `${c.about}${pts ? ` Best: ${pts.toLocaleString('en-US')} points` : t ? ` Best: ${place ? ordinal(place) + ', ' : ''}${clock(t)}` : ''}`;
-    text.append(name, about); b.append(text, c.id === course.id ? '✓' : '›'); b.className = 'set'; b.dataset.course = c.id;
-    tapScroll(b, () => { if (c.id === course.id) { closeCard(); run.toTop(); } else goTo(c.id); });
+    const b = document.createElement('button'), name = document.createElement('b'), kind = document.createElement('small'), best = bestOn(c.id);
+    b.className = dark.has(c.id) ? 'poster dark' : 'poster'; b.dataset.course = c.id; b.innerHTML = poster(c.id); name.textContent = c.name; kind.textContent = c.kind; name.append(kind); b.append(name);
+    if (best) { const t = document.createElement('i'); t.textContent = best; b.append(t); }
+    tapScroll(b, () => { if (picked === c.id) ski(); else pick(c.id); });
     list.append(b);
   }
-  show('courses');
+  pick(course.id); show('courses');
+  list.querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' });
 }
 function goTo(id) {
   try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
@@ -305,7 +313,13 @@ function goTo(id) {
 const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (!paused) run.toTop(); }, night: () => setNight(!night) };
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (paused) { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); closeCard(); } return; }
+  if (paused) {
+    const open = $('courses').classList.contains('on'), across = open && /^Arrow/.test(e.key) ? getComputedStyle($('courseList')).gridTemplateColumns.split(' ').length : 0;
+    const step = across && { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key];
+    if (step) { e.preventDefault(); const to = courses[courses.findIndex((c) => c.id === picked) + step]; if (to) { pick(to.id); $('courseList').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); } }
+    else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (open && e.key === 'Enter') ski(); else closeCard(); }
+    return;
+  }
   if (e.code === 'KeyE') actions.skis();
   if (e.code === 'KeyR') actions.top();
   if (e.code === 'KeyN') actions.night();
@@ -338,6 +352,7 @@ tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
 tap($('tbCourses'), openCourses);
 tapScroll($('coursesDone'), closeCard);
+tapScroll($('pickGo'), ski);
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
 $('setSound').setAttribute('aria-checked', sound.on);
 tapScroll($('setCool'), () => setCool(!coolMode));
@@ -484,10 +499,10 @@ function updatePage() {
   $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off); $('btnGrab').classList.toggle('on', run.skis.on && !L.run.pipe);
   { const s = run.skis.s, on = run.skis.on && !s.air && !s.rail; setText('btnGrab', on ? 'Pole' : 'Grab'); $('btnGrab').classList.toggle('idle', on && Math.hypot(s.vx, s.vy) > 24); }   // (idle: too fast for poles)
   const m = run.meter();
-  setText('meterLabel', m.label);
+  plate(m.label);
   const tip = m.tip !== undefined, F = $('meterFill').style; $('meter').classList.toggle('tip', tip);
   F.width = tip ? '' : `${Math.round(Math.max(0, Math.min(1, m.value)) * 100)}%`; F.left = tip ? `${(50 + 48 * Math.max(-1, Math.min(1, m.tip))).toFixed(1)}%` : '';
-  $('meter').classList.toggle('warn', m.warn);
+  $('meter').classList.toggle('warn', m.warn); $('meter').classList.toggle('alarm', !!(m.warn && (tip || m.alarm)));
 }
 
 // ---------- when the phone's graphics give out ----------
@@ -551,7 +566,7 @@ $('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading'
 let seenIntro = false; try { seenIntro = localStorage.getItem(INTRO) === INTRO_V; } catch { /* private mode */ }
 if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from the top.');
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
-else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (⚙ Settings).');
+else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (see Settings).');
 playing = true;
 window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook, wildLook, iceLook, ballsLook };
 timer.getDelta();

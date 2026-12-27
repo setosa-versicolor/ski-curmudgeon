@@ -14,7 +14,7 @@ export class Tricks {
   add(name, points) {
     this.list.push({ name, points: Math.round(points / 10) * 10 }); this.t = 0;
     const n = this.list.length;
-    this.toast(`${name}! ${num(this.list[n - 1].points)}${n > 1 ? ` · combo ×${n}` : ''}`);
+    this.toast({ kind: 'trick', title: name, points: `+${num(this.list[n - 1].points)}`, tag: n > 1 ? `Combo ×${n}` : null });
   }
   // A jump landed (or come down on a rail). a: from skis.js's onLand; name: its spins, flips and grabs.
   air(a, name, spins, flips, grabs = []) {
@@ -40,7 +40,7 @@ export class Tricks {
   bank() {
     const n = this.list.length; if (!n) return;
     const got = this.pending * n; this.total += got; this.list = []; this.t = 0;
-    if (n > 1) this.toast(`Combo ×${n}: ${num(got)} points!`);
+    if (n > 1) this.toast({ kind: 'trick', title: `Combo ×${n}`, points: `+${num(got)}` });
   }
   crash() { this.chain = new GrabChain(); const lost = this.pending * this.list.length; this.list = []; return lost; }
   get label() { const n = this.list.length; return `${num(this.total)}${n ? ` + ${num(this.pending)}${n > 1 ? ` ×${n}` : ''}` : ''}`; }

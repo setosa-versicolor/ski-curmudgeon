@@ -5,114 +5,206 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="theme-color" content="#0e1a3a">
+<meta name="theme-color" content="#2e1433">
 <title>Ski Curmudgeon</title>
+<link rel="preload" as="font" type="font/woff2" crossorigin href="ui/londrina-solid-900.woff2">
 <style>
+  /* Cut paper: flat colours, hard shadows, everything a little askew. No blurring of what's behind (it costs
+     a phone's graphics every frame). The colours are Chuck's: plum and gold (scarf), red (skis), green (him). */
+  @font-face { font-family: Londrina; src: url(ui/londrina-solid-900.woff2) format('woff2'); font-weight: 900; font-display: swap; }
   :root {
-    --ink: #fff; --panel: rgba(20, 28, 48, 0.62); --accent: #8fd14f;
+    --plum: #2e1433; --plum2: #4a2352; --paper: #fff6e3; --paper2: #f3e2c3; --gold: #f2b33d; --red: #d3242f; --green: #5f9e35; --leaf: #4c8a26;
+    --cut: 900 1em/1 Londrina, "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
     --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px);
     --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
   }
   html, body {
-    margin: 0; height: 100%; overflow: hidden; background: #0e1a3a;
+    margin: 0; height: 100%; overflow: hidden; background: var(--plum);
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     /* No page zoom, scroll, bounce, text selection or long-press menus. */
     touch-action: none; overscroll-behavior: none;
     -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   }
   body { position: fixed; inset: 0; }
+  button { font: inherit; color: inherit; -webkit-appearance: none; appearance: none; }
+  button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
   canvas#game { display: block; width: 100vw; height: 100vh; height: 100dvh; touch-action: none; }
-  .panel { position: fixed; background: var(--panel); color: var(--ink); border-radius: 10px; padding: 10px 14px; backdrop-filter: blur(4px); pointer-events: none; }
-  #prompt { left: 50%; bottom: 18%; transform: translateX(-50%); font-size: 16px; display: none; }
-  #prompt.on { display: block; }
-  #toast { left: 50%; top: 22%; transform: translateX(-50%); font-size: 18px; opacity: 0; transition: opacity 0.3s; }
-  #toast.on { opacity: 1; }
-  #toast { max-width: min(560px, 86vw); text-align: center; line-height: 1.35; }
-  #meter { left: 50%; top: calc(64px + var(--st)); transform: translateX(-50%); font-size: 13px; display: none; text-align: center; min-width: 200px; }
+  .art { position: absolute; width: 0; height: 0; overflow: hidden; }
+
+  /* ---------- the plate along the top: how he's doing ---------- */
+  #meter { position: fixed; left: 50%; top: calc(62px + var(--st)); transform: translateX(-50%); display: none; pointer-events: none; min-width: 176px; box-sizing: border-box; padding: 5px 14px 9px; border-radius: 12px; background: var(--plum); color: var(--paper); border: 2.5px solid var(--paper); box-shadow: 0 3px 0 rgba(46, 20, 51, 0.45); }
   #meter.on { display: block; }
-  #meterBar { height: 7px; border-radius: 4px; background: rgba(255,255,255,0.15); overflow: hidden; margin-top: 4px; }
-  #meterFill { height: 100%; width: 0%; background: linear-gradient(90deg, #8fd14f, #f2c14e 55%, #e2504f); transition: width 0.15s; }
-  #meter.warn #meterLabel { color: #ffb4a8; }
+  #meterLabel { display: flex; justify-content: center; align-items: baseline; gap: 12px; white-space: nowrap; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #meterLabel .speed { order: -1; } #meterLabel .speed b { display: inline-block; min-width: 1.05em; text-align: right; font: var(--cut); font-size: 27px; color: var(--gold); }
+  #meterLabel .speed i { font-style: normal; font-size: 12px; font-weight: 600; margin-left: 3px; }
+  #meterBar { height: 7px; border-radius: 4px; background: var(--plum2); overflow: hidden; margin-top: 4px; }
+  #meterFill { height: 100%; width: 0%; background: var(--green); transition: width 0.15s; }
+  #meter.warn .speed b { color: #ff8a5c; } #meter.warn #meterFill { background: #ff7a4d; }
+  /* (Red all over: there's an avalanche after him, or he's about to tip off a rail.) */
+  #meter.alarm { background: var(--red); } #meter.alarm .speed b { color: #fff; } #meter.alarm #meterBar { background: #8e1420; } #meter.alarm #meterFill { background: var(--gold); }
   /* On a rail: a needle, to keep in the middle. */
-  #meter.tip #meterBar { background: linear-gradient(90deg, #e2504f, #f2c14e 28%, #8fd14f 45%, #8fd14f 55%, #f2c14e 72%, #e2504f); overflow: visible; }
-  #meter.tip #meterFill { width: 6px; height: 15px; margin-left: -3px; position: relative; top: -4px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 1.5px rgba(20,24,34,0.8); transition: none; }
-  #fade { position: fixed; inset: 0; background: #05070d; opacity: 0; pointer-events: none; transition: opacity 0.22s; z-index: 30; }
+  #meter.tip #meterBar { height: 9px; background: linear-gradient(90deg, #ff7a4d 24%, var(--gold) 24% 38%, #86c04f 38% 62%, var(--gold) 62% 76%, #ff7a4d 76%); overflow: visible; }
+  #meter.tip #meterFill { width: 8px; height: 19px; margin-left: -4px; position: relative; top: -5px; border-radius: 3px; background: #fff; box-shadow: 0 0 0 2.5px var(--plum); transition: none; }
+  .pipe #meter { left: calc(12px + var(--sl)); top: calc(12px + var(--st)); transform: none; min-width: 140px; max-width: calc(100vw - 180px - var(--sl) - var(--sr)); }
+  .pipe #meterLabel { flex-wrap: wrap; gap: 0 10px; justify-content: flex-start; }
+
+  /* ---------- messages (hud.js) ---------- */
+  #toast { position: fixed; z-index: 4; left: 50%; top: 22%; width: max-content; max-width: min(470px, 88vw); transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity 0.25s; color: var(--plum); text-align: center; }
+  #toast.on { opacity: 1; transition: none; }
+  #toast.on > div { animation: slap 0.24s cubic-bezier(0.2, 1.5, 0.5, 1); }
+  @keyframes slap { from { scale: 0.7; opacity: 0; } }
+  #toast > div { rotate: -1.2deg; background: var(--paper); border-radius: 6px 9px 5px 10px; padding: 11px 18px 12px; box-shadow: 4px 5px 0 rgba(46, 20, 51, 0.5); }
+  #toast p { margin: 0; font-size: 16px; line-height: 1.35; font-weight: 600; text-wrap: balance; }
+  #toast .name { display: block; font: var(--cut); font-size: 30px; text-wrap: balance; }
+  #toast .points { display: inline-block; font: var(--cut); font-size: 38px; color: var(--leaf); margin-top: 1px; }
+  #toast .tag { display: inline-block; margin: 6px 0 0; padding: 4px 10px 3px; border-radius: 5px; background: var(--plum); color: var(--gold); font: var(--cut); font-size: 18px; }
+  #toast .points + .tag { margin-left: 10px; vertical-align: 7px; }
+  #toast dl { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 20px; margin: 6px 0 0; }
+  #toast dl div { max-width: 120px; } #toast dd { margin: 0; font: var(--cut); font-size: 26px; } #toast dt { font-size: 13px; line-height: 1.2; font-weight: 600; }
+  #toast .news { margin: 10px -18px -12px; padding: 7px 14px 8px; border-radius: 0 0 5px 10px; background: var(--gold); font-size: 14px; font-weight: 600; }
+  #toast .news b { font: var(--cut); font-size: 18px; margin-right: 8px; }
+  #toast .hint { margin-top: 10px; font-size: 14px; } #toast .news + .hint { margin: 12px -18px -12px; padding: 8px 14px; background: var(--plum); color: var(--paper); border-radius: 0 0 5px 10px; }
+  #toast .news:has(+ .hint) { margin-bottom: -12px; border-radius: 0; }
+  #toast .trick { rotate: -2deg; } #toast .note { max-width: 330px; }
+  /* (Room at the side: not in front of him, then.) */
+  @media (max-width: 799px) and (min-height: 481px) { #toast:has(.result) { top: calc(124px + var(--st)); } }
+  @media (min-width: 800px) { #toast:has(.result, .wipe) { left: 25%; } }
+  #toast .wipe .name { margin: -11px -18px 8px; padding: 9px 18px 8px; border-radius: 6px 9px 0 0; background: var(--red); color: #fff; font-size: 34px; }
+  #toast .wipe { rotate: 1.6deg; }
+  #toast .result { min-width: 236px; } #toast .result .name { margin: -11px -18px 9px; padding: 10px 18px 9px; border-radius: 6px 9px 0 0; background: var(--plum); color: var(--gold); font-size: 32px; }
+  #toast .result .big { display: block; font: var(--cut); font-size: 58px; line-height: 0.95; }
+  /* A shout: no paper at all. (The outline's its own copy behind it: a plain text-stroke eats into the letters.) */
+  #toast .shout { background: none; box-shadow: none; padding: 0; rotate: -5deg; }
+  #toast b.shout { rotate: none; position: relative; z-index: 0; display: block; font: var(--cut); font-size: min(76px, calc(140vw / var(--long))); line-height: 0.95; color: var(--gold); text-wrap: balance; }
+  #toast b.shout::before { content: attr(data-t); position: absolute; z-index: -1; inset: 0; -webkit-text-stroke: 11px var(--plum); color: var(--plum); text-shadow: 3px 5px 0 var(--plum); }
+  .pipe.flying #toast { display: none; }
+  @media (max-height: 480px) {
+    #meter { top: calc(10px + var(--st)); }
+    #toast { top: calc(74px + var(--st)); max-width: min(520px, 60vw); }
+    #toast .result .big { font-size: 42px; } #toast .result .name, #toast .wipe .name { font-size: 25px; padding-block: 7px 6px; margin-bottom: 6px; } #toast dl { margin-top: 3px; } #toast dd { font-size: 22px; } #toast .hint { margin-top: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { #toast.on > div { animation: none; } #loading .snow { display: none; } }
+
+  #prompt { position: fixed; left: 50%; bottom: 16%; transform: translateX(-50%) rotate(-1deg); display: none; pointer-events: none; background: var(--green); color: #fff; font-size: 17px; font-weight: 700; padding: 10px 18px; border-radius: 6px 10px 5px 9px; box-shadow: 4px 5px 0 rgba(46, 20, 51, 0.5); background: var(--leaf); }
+  #prompt.on { display: block; }
+  #prompt b { display: inline-block; background: var(--paper); color: var(--plum); font: var(--cut); font-size: 20px; padding: 4px 9px 3px; border-radius: 5px; margin: 0 3px; }
+
+  /* Half pipe tricks. */
+  #grabPad, #grabCall, #grabHint { display: none; }
+  .pipe:not(.touch) #grabHint { display: block; position: fixed; bottom: 4%; left: 50%; transform: translateX(-50%); width: max-content; max-width: 90vw; box-sizing: border-box; padding: 9px 16px; border-radius: 6px 10px 5px 9px; background: var(--paper); color: var(--plum); box-shadow: 3px 4px 0 rgba(46, 20, 51, 0.5); font-size: 15px; font-weight: 700; text-align: center; white-space: pre-wrap; pointer-events: none; }
+  .pipe.touch.flying #grabPad { display: grid; position: fixed; right: calc(16px + var(--sr)); bottom: calc(18px + var(--sb)); grid-template-columns: repeat(2, 78px); gap: 7px; z-index: 6; }
+  .pipe.touch.flying #btnTop, .pipe.touch.flying #btnJump { display: none; }
+  #grabPad button { touch-action: none; padding: 2px; height: 62px; border: 3px solid var(--plum); border-radius: 12px 16px 11px 17px; background: var(--paper); color: var(--plum); font: var(--cut); font-size: 17px; }
+  #grabPad button:nth-child(2) { background: #f79bb0; } #grabPad button:nth-child(3) { background: #9fdbe6; } #grabPad button:nth-child(4) { background: var(--gold); }
+  #grabPad button:active { background: var(--plum); color: var(--gold); }
+  .pipe.flying #grabCall:not(:empty) { display: block; position: fixed; left: 50%; top: calc(116px + var(--st)); transform: translateX(-50%) rotate(-4deg); padding: 9px 18px 7px; background: var(--gold); color: var(--plum); border-radius: 5px 9px 6px 10px; box-shadow: 4px 5px 0 var(--plum); font: var(--cut); font-size: clamp(22px, 6vw, 40px); pointer-events: none; white-space: nowrap; }
+  #grabBonus:not(:empty) { position: fixed; left: 50%; top: calc(172px + var(--st)); transform: translateX(-50%) rotate(2deg); padding: 5px 12px 4px; font: var(--cut); font-size: 17px; border-radius: 5px; color: #fff; background: #b3245f; white-space: nowrap; pointer-events: none; }
+
+  #fade { position: fixed; inset: 0; background: var(--plum); opacity: 0; pointer-events: none; transition: opacity 0.22s; z-index: 30; }
   #fade.on { opacity: 1; }
   #veil { position: fixed; inset: 0; opacity: 0; pointer-events: none; z-index: 1; }
-  /* ---------- loading ---------- */
-  #loading { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: radial-gradient(ellipse at 50% 35%, #1d3266 0%, #0b1430 70%); color: #dfe8ff; overflow: hidden; transition: opacity 0.6s; }
+
+  /* ---------- loading: up on the lift ---------- */
+  #loading { position: fixed; inset: 0; z-index: 40; background: #f6b73c; color: var(--plum); overflow: hidden; transition: opacity 0.6s; }
   #loading.gone { opacity: 0; pointer-events: none; }
   #loading.off { display: none; }
   /* (Up again if the phone's graphics give out: quicker, no progress bar.) */
   #loading.busy { transition: opacity 0.2s; }
   #loading.busy .bar { display: none; }
-  #loading .lcard { display: grid; justify-items: center; gap: 14px; text-align: center; padding: 20px; }
-  #loading h1 { margin: 0; font: 700 clamp(28px, 7vw, 46px)/1.1 Georgia, serif; color: #fff3c4; letter-spacing: 0.02em; text-shadow: 0 2px 18px rgba(255, 200, 110, 0.45); }
-  #loading .flake { width: 84px; height: 84px; animation: spin 6s linear infinite; filter: drop-shadow(0 0 10px rgba(180, 220, 255, 0.7)); }
-  #loading .bar { width: min(260px, 70vw); height: 8px; border-radius: 4px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
-  #loading .fill { height: 100%; width: 3%; border-radius: 4px; background: linear-gradient(90deg, #8fd14f, #ffd166); transition: width 0.4s ease-out; }
-  #loading .step { font-size: 14px; opacity: 0.8; min-height: 1.4em; }
-  #loading .snow { position: absolute; top: -10px; color: #fff; opacity: 0.8; animation: fall linear infinite; pointer-events: none; }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes fall { to { transform: translate3d(40px, 110vh, 0) rotate(240deg); } }
+  #loading > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }   /* (drawn far wider than its frame, for screens on their side) */
+  #loading .lcard { position: absolute; left: 0; right: 0; top: calc(8% + var(--st)); padding: 0 20px; text-align: center; }
+  #loading h1 { margin: 0; font: var(--cut); font-size: clamp(58px, min(19vw, 19vh), 128px); line-height: 0.86; rotate: -3deg; }
+  #loading .foot { position: absolute; left: 0; right: 0; bottom: calc(5% + var(--sb)); display: grid; justify-items: center; gap: 12px; padding: 0 24px; text-align: center; }
+  #loading .bar { width: min(330px, 76vw); height: 14px; border-radius: 8px; border: 3px solid var(--plum); background: #fff; }
+  #loading .fill { height: 100%; width: 3%; border-radius: 4px; background: var(--red); transition: width 0.4s ease-out; }
+  #loading .step { font-size: 16px; font-weight: 700; min-height: 1.4em; max-width: 420px; line-height: 1.35; }
+  #loading .snow { position: absolute; top: -12px; border-radius: 50%; background: #fff; animation: fall linear infinite; pointer-events: none; }
+  @keyframes fall { to { transform: translate3d(40px, 112vh, 0); } }
 
   /* ---------- menus and cards ---------- */
-  .overlay { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: rgba(8, 14, 34, 0.55); backdrop-filter: blur(3px); padding: 16px; }
+  .overlay { position: fixed; inset: 0; z-index: 30; display: none; place-items: center; background: rgba(46, 20, 51, 0.72); padding: calc(14px + var(--st)) calc(14px + var(--sr)) calc(14px + var(--sb)) calc(14px + var(--sl)); }
   .overlay.on { display: grid; }
-  .card { background: rgba(20, 28, 52, 0.92); color: #eef2ff; border-radius: 16px; padding: 20px 22px; max-width: 420px; width: 100%; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.4); max-height: calc(100dvh - 32px); overflow: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
-  .card h2 { margin: 0 0 4px; font: 700 26px/1.15 Georgia, serif; color: #fff3c4; }
-  .card p { margin: 6px 0 14px; opacity: 0.85; line-height: 1.45; font-size: 14px; }
-  .set { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; border: 0; border-radius: 12px; padding: 11px 16px; margin: 8px 0; font: inherit; color: #fff; background: rgba(255, 255, 255, 0.1); cursor: pointer; }
-  .set > span { flex: 1; } .set b { display: block; font-size: 16px; } .set small { display: block; font-size: 13px; line-height: 1.35; opacity: 0.8; margin-top: 1px; }
+  .card { box-sizing: border-box; background: var(--paper); color: var(--plum); border-radius: 8px 14px 9px 13px; padding: 0 20px 18px; max-width: 440px; width: 100%; box-shadow: 6px 8px 0 rgba(20, 6, 24, 0.55); max-height: calc(100dvh - 28px - var(--st) - var(--sb)); overflow: auto; touch-action: pan-y; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .card::-webkit-scrollbar { display: none; }
+  /* The head of a card: a strip of red paper, Chuck looking over its edge. */
+  .head { position: relative; height: 92px; margin: 0 -20px 16px; background: var(--red); color: #fff; overflow: hidden; }
+  .head h2 { position: absolute; left: 20px; bottom: 24px; margin: 0; font: var(--cut); font-size: min(40px, 9.6vw); }
+  .head svg { position: absolute; right: 6px; top: 8px; width: 122px; height: 132px; }
+  .head::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 13px; background: var(--paper); clip-path: polygon(0 60%, 9% 10%, 21% 55%, 34% 15%, 47% 62%, 58% 25%, 71% 60%, 83% 8%, 92% 48%, 100% 20%, 100% 100%, 0 100%); }
+  .card p { margin: 0 0 14px; line-height: 1.45; font-size: 15px; }
+  .set { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 54px; text-align: left; border: 0; border-top: 2px dashed #dcc59d; padding: 11px 2px; margin: 0; background: none; cursor: pointer; }
+  .head + .set { border-top: 0; }
+  .set > span { flex: 1; } .set b { display: block; font: var(--cut); font-size: 23px; } .set small { display: block; font-size: 14px; line-height: 1.35; margin-top: 3px; }
   .set i { display: none; }
-  .set[role="switch"] i { display: block; flex: none; position: relative; width: 46px; height: 28px; border-radius: 14px; background: rgba(255, 255, 255, 0.22); transition: background 0.15s; }
-  .set i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
-  .set[aria-checked="true"] i { background: #5cab45; } .set[aria-checked="true"] i::after { transform: translateX(18px); }
-  .row { display: flex; gap: 10px; margin-top: 8px; }
-  .row button { flex: 1; border: 0; border-radius: 10px; padding: 11px; font: 600 15px system-ui, sans-serif; color: #fff; background: rgba(255, 255, 255, 0.12); cursor: pointer; }
-  .row button.primary { background: #3f8f3a; }
-  .ctl { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; font-size: 14px; margin: 10px 0 6px; }
-  .ctl kbd { background: rgba(255, 255, 255, 0.16); border-radius: 5px; padding: 1px 7px; font-family: inherit; white-space: nowrap; justify-self: start; }
+  .set:not([role])::after { content: ''; width: 10px; height: 10px; border: solid var(--red); border-width: 4px 4px 0 0; rotate: 45deg; margin-right: 8px; }
+  .set[role="switch"] i { box-sizing: border-box; display: block; flex: none; position: relative; width: 58px; height: 34px; border-radius: 17px; border: 3px solid var(--plum); background: var(--paper2); }
+  .set i::after { content: ''; position: absolute; top: 2px; left: 2px; width: 24px; height: 24px; border-radius: 50%; background: var(--plum); transition: transform 0.15s; }
+  .set[aria-checked="true"] i { background: #86c04f; } .set[aria-checked="true"] i::after { transform: translateX(24px); }
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  .row button, .go { flex: 1; min-height: 50px; border: 0; border-radius: 7px 11px 8px 12px; padding: 11px 16px 9px; font: var(--cut); font-size: 22px; color: var(--plum); background: var(--paper2); cursor: pointer; }
+  .row button.primary, .go { background: var(--leaf); color: #fff; box-shadow: 0 4px 0 #2d5a15; }
+  .row button.primary:active, .go:active { translate: 0 3px; box-shadow: 0 1px 0 #2d5a15; }
+  .ctl { display: grid; grid-template-columns: auto 1fr; gap: 9px 12px; font-size: 15px; line-height: 1.35; }
+  .ctl h3 { grid-column: 1 / -1; margin: 10px 0 0; font: var(--cut); font-size: 23px; color: var(--red); }
+  .ctl kbd { align-self: start; justify-self: start; background: var(--plum); color: var(--paper); border-radius: 5px; padding: 6px 9px 4px; font: var(--cut); font-size: 16px; white-space: nowrap; }
+  .ctl span { padding-top: 2px; }
+  #intro .row { position: sticky; bottom: -18px; margin: 14px -20px -18px; padding: 12px 20px 18px; background: var(--paper); border-top: 2px dashed #dcc59d; }
+  #crashText:empty { display: none; }
+  #crashText { max-height: 46vh; overflow: auto; font: 11px/1.4 ui-monospace, monospace; white-space: pre-wrap; background: var(--paper2); padding: 10px; border-radius: 6px; margin: 0; -webkit-user-select: text; user-select: text; }
+
+  /* ---------- the courses: a wall of posters ---------- */
+  #courses { background: var(--plum); padding: 0; }
+  .wall { width: 100%; height: 100%; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; color: var(--paper); }
+  .wall > * { padding-left: max(16px, var(--sl), calc(50vw - 520px)); padding-right: max(16px, var(--sr), calc(50vw - 520px)); }
+  .wall header { display: flex; align-items: center; justify-content: space-between; padding-top: calc(14px + var(--st)); padding-bottom: 10px; }
+  .wall h2 { margin: 0; font: var(--cut); font-size: 38px; }
+  #coursesDone { width: 46px; height: 46px; border: 0; border-radius: 50%; background: var(--plum2); display: grid; place-items: center; cursor: pointer; padding: 0; } #coursesDone svg { width: 22px; height: 22px; }
+  #courseList { max-width: none; max-height: none; background: none; color: inherit; box-shadow: none; border-radius: 0; padding-top: 8px; padding-bottom: 18px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; grid-auto-rows: max-content; align-content: start; }
+  .poster { position: relative; container-type: inline-size; border: 0; padding: 0; overflow: hidden; border-radius: 6px 10px 7px 9px; color: var(--plum); text-align: left; cursor: pointer; box-shadow: 0 0 0 0 var(--gold); }
+  .poster > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .poster::before { content: ''; display: block; padding-top: 140%; }
+  .poster.dark { color: #fff; }
+  .poster b { position: absolute; left: 12px; right: 8px; top: 12px; font: var(--cut); font-size: 28px; font-size: 16.4cqw; line-height: 0.92; }
+  .poster small { display: block; margin-top: 5px; font: 700 clamp(12px, 8cqw, 16px)/1.15 system-ui, sans-serif; }
+  .poster i { position: absolute; left: 8px; bottom: 8px; padding: 5px 8px; border-radius: 4px; background: var(--paper); color: var(--plum); font: 700 13px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; rotate: -2deg; }
+  .poster[aria-pressed="true"] { box-shadow: 0 0 0 4px var(--plum), 0 0 0 9px var(--gold); }
+  .wall footer { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 16px; padding-top: 14px; padding-bottom: calc(16px + var(--sb)); background: var(--paper); color: var(--plum); }
+  .wall footer b { display: block; font: var(--cut); font-size: 27px; } .wall footer p { margin: 4px 0 0; font-size: 14.5px; line-height: 1.38; min-height: 4.14em; } #pickBest { font-size: 14px; font-weight: 700; color: var(--leaf); }
+  .wall footer .go { min-width: 128px; }
+  @media (min-width: 700px) { #courseList { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; } .wall footer p { min-height: 2.76em; } }
+  @media (max-height: 480px) { .wall header { padding-top: calc(8px + var(--st)); padding-bottom: 4px; } .wall h2 { font-size: 28px; } #courseList { grid-template-columns: repeat(5, minmax(0, 1fr)); } .wall footer { padding-top: 8px; padding-bottom: calc(8px + var(--sb)); } .wall footer p { min-height: 0; } .wall footer b { font-size: 22px; } }
+  @media (max-width: 699px) and (min-height: 481px) { .wall footer { grid-template-columns: minmax(0, 1fr); } .wall footer .go { width: 100%; } }
 
   /* ---------- top bar: small round icon buttons ---------- */
   #topbar { position: fixed; z-index: 20; top: calc(10px + var(--st)); right: calc(10px + var(--sr)); display: flex; gap: 8px; }
-  #topbar button { width: 38px; height: 38px; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.3); background: rgba(20, 28, 48, 0.6); color: #fff; font: 600 17px system-ui, sans-serif; display: grid; place-items: center; padding: 0; backdrop-filter: blur(4px); cursor: pointer; touch-action: none; }
-
+  #topbar button { width: 42px; height: 42px; border-radius: 50%; border: 2.5px solid var(--paper); background: var(--plum); color: var(--paper); display: grid; place-items: center; padding: 0; cursor: pointer; touch-action: none; box-shadow: 0 3px 0 rgba(46, 20, 51, 0.45); }
+  #topbar svg { width: 23px; height: 23px; }
 
   /* ---------- touch ---------- */
   #touch { display: none; }
   body.touch #touch { display: block; }
   body.touch #prompt { display: none !important; }
-  #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; background: rgba(255,255,255,0.12); border: 2px solid rgba(255,255,255,0.35); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
-  #stick.on { opacity: 1; }
-  #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,0.55); transform: translate(-50%, -50%); }
-  .tbtn {
-    position: fixed; border: 0; border-radius: 50%; color: #fff; font: 600 14px system-ui, sans-serif;
-    background: rgba(20, 28, 48, 0.6); border: 2px solid rgba(255,255,255,0.35); backdrop-filter: blur(4px);
-    touch-action: none; display: grid; place-items: center; padding: 0;
-  }
-  .tbtn.pressed { background: rgba(143, 209, 79, 0.7); }
-  #btnJump.alt { background: rgba(70, 140, 200, 0.7); border-color: rgba(220, 240, 255, 0.8); }
-  #btnJump { right: calc(22px + var(--sr)); bottom: calc(26px + var(--sb)); width: 78px; height: 78px; font-size: 15px; }
-  #btnTop { right: calc(30px + var(--sr)); bottom: calc(116px + var(--sb)); width: 62px; height: 62px; font-size: 14px; background: rgba(214, 40, 40, 0.6); line-height: 1.1; z-index: 5; cursor: pointer; }
-  #btnTop small { display: block; font-size: 10px; font-weight: 500; opacity: 0.8; }
+  #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; box-sizing: border-box; border-radius: 50%; background: rgba(46, 20, 51, 0.28); border: 3px solid var(--paper); pointer-events: none; opacity: 0; transition: opacity 0.15s; }
+  #stick.on { opacity: 0.9; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 54px; height: 54px; box-sizing: border-box; border-radius: 50%; background: var(--gold); border: 3px solid var(--plum); transform: translate(-50%, -50%); }
+  .tbtn { position: fixed; box-sizing: border-box; border-radius: 50%; color: var(--plum); font: var(--cut); font-size: 20px; background: var(--paper); border: 3px solid var(--plum); box-shadow: 0 4px 0 var(--plum); opacity: 0.94; touch-action: none; display: grid; place-items: center; align-content: center; padding: 0; }
+  .tbtn.pressed { translate: 0 4px; box-shadow: none; }
+  #btnJump { right: calc(20px + var(--sr)); bottom: calc(26px + var(--sb)); width: 84px; height: 84px; font-size: 25px; background: var(--gold); }
+  #btnJump.alt { background: #9fdbe6; font-size: 21px; }
+  #btnTop { right: calc(30px + var(--sr)); bottom: calc(124px + var(--sb)); width: 64px; height: 64px; background: var(--red); color: #fff; z-index: 5; cursor: pointer; }
+  #btnTop small { display: block; font: 700 12px/1 system-ui, sans-serif; margin-top: 2px; }
   body.touch #btnTop small { display: none; }
-  #btnGrab { right: calc(112px + var(--sr)); bottom: calc(40px + var(--sb)); width: 72px; height: 72px; display: none; }
+  #btnGrab { right: calc(116px + var(--sr)); bottom: calc(38px + var(--sb)); width: 74px; height: 74px; display: none; }
   #btnGrab.on { display: grid; }
   #btnGrab.idle { opacity: 0.45; }
-  #btnSkis { right: calc(112px + var(--sr)); bottom: calc(40px + var(--sb)); width: 72px; height: 72px; background: rgba(98, 216, 78, 0.75); display: none; }
+  #btnSkis { right: calc(116px + var(--sr)); bottom: calc(38px + var(--sb)); width: 78px; height: 78px; background: #86c04f; display: none; line-height: 0.95; }
   #btnSkis.on { display: grid; }
-  .pipe #meter { top: calc(12px + var(--st)); left: calc(12px + var(--sl)); transform: none; min-width: 140px; max-width: calc(100vw - 202px); }
-  #grabPad, #grabCall, #grabHint { display: none; }
-  .pipe:not(.touch) #grabHint { display: block; bottom: 4%; left: 50%; transform: translateX(-50%); font-size: 14px; white-space: nowrap; }
-  .pipe.touch.flying #grabPad { display: grid; position: fixed; right: calc(16px + var(--sr)); bottom: calc(18px + var(--sb)); grid-template-columns: repeat(2, 74px); gap: 6px; z-index: 6; }
-  .pipe.touch.flying #btnTop, .pipe.touch.flying #btnJump { display: none; }
-  #grabBonus:not(:empty) { position: fixed; left: 50%; top: calc(65px + var(--st)); transform: translateX(-50%); padding: 4px 12px; font: bold 14px system-ui; border-radius: 12px; color: white; background: #8e1855eb; white-space: nowrap; pointer-events: none; }
-  .pipe:not(.touch) #grabHint { white-space: pre-wrap; text-align: center; width: max-content; max-width: 90vw; }
-  .pipe.flying #toast { display: none; }
-  #grabPad button { touch-action: none; padding: 2px; height: 58px; border: 2px solid white; border-radius: 18px; background: #122445d9; color: white; font: bold 15px system-ui; }
-  #grabPad button:active { background: #bd2857; }
-  .pipe.flying #grabCall:not(:empty) { display: block; position: fixed; left: 50%; top: calc(100px + var(--st)); transform: translateX(-50%) rotate(-4deg); padding: 3px 14px; background: #132442e8; border-left: 6px solid #ff4166; color: #ffeb74; font: italic 900 clamp(17px,3vw,32px) system-ui; text-transform: uppercase; pointer-events: none; white-space: nowrap; }
+
+  /* ---------- a phone on its side ---------- */
+  @media (max-height: 480px) {
+    .head { height: 66px; margin-bottom: 4px; } .head h2 { bottom: 18px; font-size: 32px; } .head svg { top: 2px; width: 90px; height: 98px; } .set { min-height: 46px; padding-block: 7px; } .row { margin-top: 8px; }
+    .pipe.flying #grabCall:not(:empty) { top: calc(64px + var(--st)); } #grabBonus:not(:empty) { top: calc(120px + var(--st)); }
+  }
 </style>
 <script type="importmap">
 {
@@ -123,68 +215,70 @@
     "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js",
     "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.min.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-    "./src/audio.js": "./src/audio.js?v=9a80f8ff96",
-    "./src/avalanche.js": "./src/avalanche.js?v=9a80f8ff96",
-    "./src/avalanchelook.js": "./src/avalanchelook.js?v=9a80f8ff96",
-    "./src/cave.js": "./src/cave.js?v=9a80f8ff96",
-    "./src/character.js": "./src/character.js?v=9a80f8ff96",
-    "./src/chuck.js": "./src/chuck.js?v=9a80f8ff96",
-    "./src/chuckhands.js": "./src/chuckhands.js?v=9a80f8ff96",
-    "./src/chuckhead.js": "./src/chuckhead.js?v=9a80f8ff96",
-    "./src/chuckreal.js": "./src/chuckreal.js?v=9a80f8ff96",
-    "./src/chuckrealize.js": "./src/chuckrealize.js?v=9a80f8ff96",
-    "./src/chuckscarf.js": "./src/chuckscarf.js?v=9a80f8ff96",
-    "./src/chunks.js": "./src/chunks.js?v=9a80f8ff96",
-    "./src/freestyle.js": "./src/freestyle.js?v=9a80f8ff96",
-    "./src/gpu.js": "./src/gpu.js?v=9a80f8ff96",
-    "./src/gpufx.js": "./src/gpufx.js?v=9a80f8ff96",
-    "./src/gpumats.js": "./src/gpumats.js?v=9a80f8ff96",
-    "./src/gpumem.js": "./src/gpumem.js?v=9a80f8ff96",
-    "./src/gpusnow.js": "./src/gpusnow.js?v=9a80f8ff96",
-    "./src/gputrees.js": "./src/gputrees.js?v=9a80f8ff96",
-    "./src/grain.js": "./src/grain.js?v=9a80f8ff96",
-    "./src/hoo.js": "./src/hoo.js?v=9a80f8ff96",
-    "./src/hoobody.js": "./src/hoobody.js?v=9a80f8ff96",
-    "./src/hoorag.js": "./src/hoorag.js?v=9a80f8ff96",
-    "./src/locomotion.js": "./src/locomotion.js?v=9a80f8ff96",
-    "./src/lod.js": "./src/lod.js?v=9a80f8ff96",
-    "./src/main.js": "./src/main.js?v=9a80f8ff96",
-    "./src/mountain.js": "./src/mountain.js?v=9a80f8ff96",
-    "./src/net.js": "./src/net.js?v=9a80f8ff96",
-    "./src/park.js": "./src/park.js?v=9a80f8ff96",
-    "./src/race.js": "./src/race.js?v=9a80f8ff96",
-    "./src/ragdoll.js": "./src/ragdoll.js?v=9a80f8ff96",
-    "./src/rails.js": "./src/rails.js?v=9a80f8ff96",
-    "./src/run.js": "./src/run.js?v=9a80f8ff96",
-    "./src/scenery.js": "./src/scenery.js?v=9a80f8ff96",
-    "./src/sdf.js": "./src/sdf.js?v=9a80f8ff96",
-    "./src/shadowlod.js": "./src/shadowlod.js?v=9a80f8ff96",
-    "./src/skis.js": "./src/skis.js?v=9a80f8ff96",
-    "./src/snow/balls.js": "./src/snow/balls.js?v=9a80f8ff96",
-    "./src/snow/ballslook.js": "./src/snow/ballslook.js?v=9a80f8ff96",
-    "./src/snow/cloud.js": "./src/snow/cloud.js?v=9a80f8ff96",
-    "./src/snow/clumps.js": "./src/snow/clumps.js?v=9a80f8ff96",
-    "./src/snow/contact.js": "./src/snow/contact.js?v=9a80f8ff96",
-    "./src/snow/flakes.js": "./src/snow/flakes.js?v=9a80f8ff96",
-    "./src/snow/ice.js": "./src/snow/ice.js?v=9a80f8ff96",
-    "./src/snow/layers.js": "./src/snow/layers.js?v=9a80f8ff96",
-    "./src/snow/lips.js": "./src/snow/lips.js?v=9a80f8ff96",
-    "./src/snow/lipslook.js": "./src/snow/lipslook.js?v=9a80f8ff96",
-    "./src/snow/look.js": "./src/snow/look.js?v=9a80f8ff96",
-    "./src/snow/pack.js": "./src/snow/pack.js?v=9a80f8ff96",
-    "./src/snow/pack.wgsl.js": "./src/snow/pack.wgsl.js?v=9a80f8ff96",
-    "./src/snow/particles.js": "./src/snow/particles.js?v=9a80f8ff96",
-    "./src/snow/settle.js": "./src/snow/settle.js?v=9a80f8ff96",
-    "./src/snow/slide.js": "./src/snow/slide.js?v=9a80f8ff96",
-    "./src/snow/trail.js": "./src/snow/trail.js?v=9a80f8ff96",
-    "./src/snow/wind.js": "./src/snow/wind.js?v=9a80f8ff96",
-    "./src/snowcoat.js": "./src/snowcoat.js?v=9a80f8ff96",
-    "./src/touch.js": "./src/touch.js?v=9a80f8ff96",
-    "./src/town.js": "./src/town.js?v=9a80f8ff96",
-    "./src/tricks.js": "./src/tricks.js?v=9a80f8ff96",
-    "./src/util3d.js": "./src/util3d.js?v=9a80f8ff96",
-    "./src/weld.js": "./src/weld.js?v=9a80f8ff96",
-    "./src/wild.js": "./src/wild.js?v=9a80f8ff96"
+    "./src/audio.js": "./src/audio.js?v=92af6ab3c1",
+    "./src/avalanche.js": "./src/avalanche.js?v=92af6ab3c1",
+    "./src/avalanchelook.js": "./src/avalanchelook.js?v=92af6ab3c1",
+    "./src/cave.js": "./src/cave.js?v=92af6ab3c1",
+    "./src/character.js": "./src/character.js?v=92af6ab3c1",
+    "./src/chuck.js": "./src/chuck.js?v=92af6ab3c1",
+    "./src/chuckhands.js": "./src/chuckhands.js?v=92af6ab3c1",
+    "./src/chuckhead.js": "./src/chuckhead.js?v=92af6ab3c1",
+    "./src/chuckreal.js": "./src/chuckreal.js?v=92af6ab3c1",
+    "./src/chuckrealize.js": "./src/chuckrealize.js?v=92af6ab3c1",
+    "./src/chuckscarf.js": "./src/chuckscarf.js?v=92af6ab3c1",
+    "./src/chunks.js": "./src/chunks.js?v=92af6ab3c1",
+    "./src/freestyle.js": "./src/freestyle.js?v=92af6ab3c1",
+    "./src/gpu.js": "./src/gpu.js?v=92af6ab3c1",
+    "./src/gpufx.js": "./src/gpufx.js?v=92af6ab3c1",
+    "./src/gpumats.js": "./src/gpumats.js?v=92af6ab3c1",
+    "./src/gpumem.js": "./src/gpumem.js?v=92af6ab3c1",
+    "./src/gpusnow.js": "./src/gpusnow.js?v=92af6ab3c1",
+    "./src/gputrees.js": "./src/gputrees.js?v=92af6ab3c1",
+    "./src/grain.js": "./src/grain.js?v=92af6ab3c1",
+    "./src/hoo.js": "./src/hoo.js?v=92af6ab3c1",
+    "./src/hoobody.js": "./src/hoobody.js?v=92af6ab3c1",
+    "./src/hoorag.js": "./src/hoorag.js?v=92af6ab3c1",
+    "./src/hud.js": "./src/hud.js?v=92af6ab3c1",
+    "./src/locomotion.js": "./src/locomotion.js?v=92af6ab3c1",
+    "./src/lod.js": "./src/lod.js?v=92af6ab3c1",
+    "./src/main.js": "./src/main.js?v=92af6ab3c1",
+    "./src/mountain.js": "./src/mountain.js?v=92af6ab3c1",
+    "./src/net.js": "./src/net.js?v=92af6ab3c1",
+    "./src/park.js": "./src/park.js?v=92af6ab3c1",
+    "./src/posters.js": "./src/posters.js?v=92af6ab3c1",
+    "./src/race.js": "./src/race.js?v=92af6ab3c1",
+    "./src/ragdoll.js": "./src/ragdoll.js?v=92af6ab3c1",
+    "./src/rails.js": "./src/rails.js?v=92af6ab3c1",
+    "./src/run.js": "./src/run.js?v=92af6ab3c1",
+    "./src/scenery.js": "./src/scenery.js?v=92af6ab3c1",
+    "./src/sdf.js": "./src/sdf.js?v=92af6ab3c1",
+    "./src/shadowlod.js": "./src/shadowlod.js?v=92af6ab3c1",
+    "./src/skis.js": "./src/skis.js?v=92af6ab3c1",
+    "./src/snow/balls.js": "./src/snow/balls.js?v=92af6ab3c1",
+    "./src/snow/ballslook.js": "./src/snow/ballslook.js?v=92af6ab3c1",
+    "./src/snow/cloud.js": "./src/snow/cloud.js?v=92af6ab3c1",
+    "./src/snow/clumps.js": "./src/snow/clumps.js?v=92af6ab3c1",
+    "./src/snow/contact.js": "./src/snow/contact.js?v=92af6ab3c1",
+    "./src/snow/flakes.js": "./src/snow/flakes.js?v=92af6ab3c1",
+    "./src/snow/ice.js": "./src/snow/ice.js?v=92af6ab3c1",
+    "./src/snow/layers.js": "./src/snow/layers.js?v=92af6ab3c1",
+    "./src/snow/lips.js": "./src/snow/lips.js?v=92af6ab3c1",
+    "./src/snow/lipslook.js": "./src/snow/lipslook.js?v=92af6ab3c1",
+    "./src/snow/look.js": "./src/snow/look.js?v=92af6ab3c1",
+    "./src/snow/pack.js": "./src/snow/pack.js?v=92af6ab3c1",
+    "./src/snow/pack.wgsl.js": "./src/snow/pack.wgsl.js?v=92af6ab3c1",
+    "./src/snow/particles.js": "./src/snow/particles.js?v=92af6ab3c1",
+    "./src/snow/settle.js": "./src/snow/settle.js?v=92af6ab3c1",
+    "./src/snow/slide.js": "./src/snow/slide.js?v=92af6ab3c1",
+    "./src/snow/trail.js": "./src/snow/trail.js?v=92af6ab3c1",
+    "./src/snow/wind.js": "./src/snow/wind.js?v=92af6ab3c1",
+    "./src/snowcoat.js": "./src/snowcoat.js?v=92af6ab3c1",
+    "./src/touch.js": "./src/touch.js?v=92af6ab3c1",
+    "./src/town.js": "./src/town.js?v=92af6ab3c1",
+    "./src/tricks.js": "./src/tricks.js?v=92af6ab3c1",
+    "./src/util3d.js": "./src/util3d.js?v=92af6ab3c1",
+    "./src/weld.js": "./src/weld.js?v=92af6ab3c1",
+    "./src/wild.js": "./src/wild.js?v=92af6ab3c1"
   }
 }
 </script>
@@ -198,149 +292,174 @@
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/SMAANode.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/FXAANode.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/math/MeshSurfaceSampler.js">
-<link rel="modulepreload" href="./src/main.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/freestyle.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/tricks.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/mountain.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/layers.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/util3d.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/scenery.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/cave.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/look.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/ice.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/lipslook.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/cloud.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/lips.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/clumps.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/chunks.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/lod.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/park.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/town.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/net.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/gpu.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/gpumats.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snowcoat.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/grain.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/gputrees.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/gpusnow.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/settle.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/pack.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/pack.wgsl.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/gpufx.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/gpumem.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/shadowlod.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/weld.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/chuck.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/character.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/locomotion.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/ragdoll.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/run.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/skis.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/rails.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/race.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/hoorag.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/avalanche.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/wild.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/slide.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/balls.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/wind.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/trail.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/flakes.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/particles.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/contact.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/touch.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/audio.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/chuckrealize.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/chuckreal.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/chuckhead.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/sdf.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/chuckhands.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/chuckscarf.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/hoo.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/hoobody.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/snow/ballslook.js?v=9a80f8ff96">
-<link rel="modulepreload" href="./src/avalanchelook.js?v=9a80f8ff96">
-<link rel="preload" as="image" fetchpriority="low" crossorigin href="backdrop/town-day.webp?v=9a80f8ff96">
-<link rel="preload" as="image" fetchpriority="low" crossorigin href="backdrop/town-night.webp?v=9a80f8ff96">
-<link rel="preload" as="fetch" crossorigin href="backdrop/town.json?v=9a80f8ff96">
-<link rel="preload" as="fetch" crossorigin href="courses/index.json?v=9a80f8ff96">
+<link rel="modulepreload" href="./src/main.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/freestyle.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/tricks.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/mountain.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/layers.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/util3d.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/scenery.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/cave.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/look.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/ice.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/lipslook.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/cloud.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/lips.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/clumps.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/chunks.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/lod.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/park.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/town.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/net.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/gpu.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/gpumats.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snowcoat.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/grain.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/gputrees.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/gpusnow.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/settle.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/pack.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/pack.wgsl.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/gpufx.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/gpumem.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/shadowlod.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/weld.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/chuck.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/character.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/locomotion.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/ragdoll.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/run.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/skis.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/rails.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/race.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/hoorag.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/avalanche.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/wild.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/slide.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/balls.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/wind.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/trail.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/flakes.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/particles.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/contact.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/touch.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/audio.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/hud.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/posters.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/chuckrealize.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/chuckreal.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/chuckhead.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/sdf.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/chuckhands.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/chuckscarf.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/hoo.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/hoobody.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/snow/ballslook.js?v=92af6ab3c1">
+<link rel="modulepreload" href="./src/avalanchelook.js?v=92af6ab3c1">
+<link rel="preload" as="image" fetchpriority="low" crossorigin href="backdrop/town-day.webp?v=92af6ab3c1">
+<link rel="preload" as="image" fetchpriority="low" crossorigin href="backdrop/town-night.webp?v=92af6ab3c1">
+<link rel="preload" as="fetch" crossorigin href="backdrop/town.json?v=92af6ab3c1">
+<link rel="preload" as="fetch" crossorigin href="courses/index.json?v=92af6ab3c1">
 <!-- /preload -->
 </head>
 <body>
 <canvas id="game"></canvas>
+<svg class="art" aria-hidden="true">
+<symbol id="chuck" viewBox="0 -10 118 128" overflow="visible"><path d="M98 66 76 112M34 74 20 113" stroke="#5b4a63" stroke-width="2.6" stroke-linecap="round"/><path d="M14 113H98q11 0 15-8" fill="none" stroke="#a3182a" stroke-width="5" stroke-linecap="round" transform="translate(-6 -5)"/><path d="M53.0 96.0L55.1 104.1L51.7 103.6L50.4 110.8L48.3 108.7L44.3 113.7L43.9 109.9L38.4 109.9L39.8 106.6L34.8 102.2L37.3 99.9L33.5 92.5L37.3 92.1L35.7 82.8L39.8 85.4L42.1 77.8L43.9 82.1L49.2 78.4L48.3 83.3L54.0 85.4L51.7 88.4L57.0 94.5Z" fill="#3f7426"/><path d="M73.0 97.0L75.0 105.1L71.6 104.6L70.0 112.0L67.7 109.7L63.3 114.0L62.7 110.9L56.8 111.0L58.1 107.6L50.9 103.9L55.4 100.9L50.5 93.3L55.4 93.1L54.1 83.9L58.1 86.4L60.9 78.8L62.7 83.1L68.1 80.7L67.7 84.3L73.9 86.3L71.6 89.4L77.3 95.4Z" fill="#5f9e35"/><path d="M14 113H98q11 0 15-8" fill="none" stroke="#e0263a" stroke-width="5.5" stroke-linecap="round"/><path d="M42.1 73.4L40.0 83.5L36.7 80.5L31.4 88.2L31.1 83.6L24.4 85.8L27.3 81.5L23.7 76.9L26.8 75.0L25.3 66.2L29.9 66.6L32.1 56.6L35.3 59.5L40.5 52.6L40.9 56.4L46.5 55.5L44.7 58.5L49.2 62.9L45.2 65.0L45.6 73.3Z" fill="#3f7426"/><path d="M77.8 76.8L82.5 84.3L76.3 83.1L78.8 91.5L73.3 88.8L73.1 96.8L69.0 93.5L66.5 100.4L63.8 96.9L60.0 104.6L58.0 98.7L52.5 104.1L52.0 98.8L45.0 103.4L46.2 97.3L38.3 99.7L41.0 94.1L33.5 93.6L36.7 89.6L29.8 86.9L33.7 84.0L27.1 79.7L32.2 77.8L27.3 71.8L32.2 71.2L29.6 64.5L33.7 64.9L32.6 57.5L36.7 59.2L36.4 50.6L41.0 54.5L43.8 48.3L46.2 51.1L50.4 45.9L52.0 49.3L57.5 43.7L58.0 49.2L64.4 46.3L63.8 50.7L71.2 49.1L69.0 53.9L76.4 54.5L73.3 58.4L80.0 61.1L76.3 64.0L84.1 68.1L77.8 70.2L82.0 76.1Z" fill="#5f9e35"/><path d="M36 60q-9 20 6 36q-14-8-12-24q1-8 6-12Z" fill="#3f7426"/><path d="M50 9 46-2 53 5 57-7 60 4 67-4 66 9Z" fill="#3f7426"/><path d="M42 22 32 2 34 18 29 13 35 32Z" fill="#3f7426"/><path d="M74 20 86 1 83 17 89 13 80 31Z" fill="#5f9e35"/><path d="M77 23 84 9 80 27Z" fill="#d98a86"/><path d="M79.0 30.0L82.5 36.1L78.1 35.9L79.3 42.5L75.7 41.4L75.8 48.8L71.8 45.9L69.3 52.2L66.7 49.1L62.6 54.7L61.0 50.8L55.4 56.0L55.0 50.8L48.6 53.2L49.3 49.1L42.0 50.1L44.2 45.9L36.3 45.3L40.3 41.4L34.9 37.9L37.9 35.9L33.7 31.0L37.0 30.0L34.0 24.0L37.9 24.1L35.4 16.8L40.3 18.6L40.3 11.2L44.2 14.1L46.7 7.9L49.3 10.9L53.4 5.4L55.0 9.2L60.5 5.5L61.0 9.2L67.5 6.5L66.7 10.9L73.1 11.0L71.8 14.1L79.3 15.0L75.7 18.6L83.1 21.4L78.1 24.1L84.7 28.9Z" fill="#5f9e35"/><path d="M40 22q-4 14 6 26q-10-4-11-14q0-8 5-12Z" fill="#3f7426"/><path d="M36 52 8 42 4 50 34 60Z" fill="#7b2d5e"/><path d="M29 49.5 22 47 18.5 55 25.5 57.4ZM15 44.5 8 42 4 50 11 52.3Z" fill="#f2b33d"/><path d="M35 46q22 12 45 0l2 11q-24 13-48 0Z" fill="#7b2d5e"/><path d="M43 49.5 50 51.5 49.5 63 41.5 60.5ZM60 52 67 51 69 62.2 60.5 63.3ZM75 48.5 80 46 82 57 77 59.5Z" fill="#f2b33d"/><path d="M98.1 71.1L98.6 76.1L95.1 73.5L91.3 78.3L89.1 73.9L82.2 74.9L81.8 72.1L73.7 71.4L75.0 68.7L66.8 66.3L70.7 64.6L65.8 60.3L69.9 60.9L69.9 56.4L72.9 58.5L76.8 53.8L78.9 58.1L86.1 55.9L86.2 59.9L95.1 59.8L93.0 63.3L99.8 66.0L97.3 67.4L101.0 71.4Z" fill="#5f9e35"/><ellipse cx="55" cy="28" rx="6.5" ry="7" fill="#fff"/><ellipse cx="70" cy="28" rx="6" ry="6.5" fill="#fff"/><circle cx="58" cy="29.5" r="2.7" fill="#2e1433"/><circle cx="72.5" cy="29.5" r="2.6" fill="#2e1433"/><path d="M44 17 62 25 61 29 44 23ZM81 16 64.5 25 65.5 29 81 22Z" fill="#23401a"/><ellipse cx="66" cy="37" rx="6.5" ry="5" fill="#d8455a"/><path d="M54 46q9-6 19-1" fill="none" stroke="#23401a" stroke-width="2.5" stroke-linecap="round"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.500A8.5 8.5 0 1 1 10 3.500a7 7 0 0 0 10 11Z" fill="currentColor"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.8" fill="currentColor"/><path d="M12 2v2.500M12 19.500V22M2 12h2.500M19.5 12H22M4.9 4.900l1.8 1.800M17.3 17.300l1.8 1.800M19.1 4.900l-1.8 1.800M6.7 17.300l-1.8 1.8" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></symbol>
+<symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5.7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.100M19.1 4.9 17 7M7 17l-2.1 2.1" stroke="currentColor" stroke-width="3.6" stroke-linecap="round"/></symbol>
+<symbol id="i-peak" viewBox="0 0 24 24"><path d="M1.5 21 9.5 7l4 6.5 2.5-3.5 6.5 11Z" fill="currentColor"/><path d="M9.5 8V1.500L15.5 3.8 9.5 6Z" fill="#f2b33d"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5 19 19M19 5 5 19" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></symbol>
+</svg>
 <div id="loading">
-  <div class="lcard">
-    <svg class="flake" viewBox="-50 -50 100 100" aria-hidden="true"><g stroke="#e8f3ff" stroke-width="5" stroke-linecap="round" fill="none">
-      <g id="arm"><path d="M0 0V-44M0-26l-10-10M0-26l10-10M0-12l-8-8M0-12l8-8"/></g>
-      <use href="#arm" transform="rotate(60)"/><use href="#arm" transform="rotate(120)"/><use href="#arm" transform="rotate(180)"/><use href="#arm" transform="rotate(240)"/><use href="#arm" transform="rotate(300)"/></g>
-      <circle r="6" fill="#ffd166"/></svg>
-    <h1>Ski Curmudgeon</h1>
-    <div class="bar"><div class="fill" id="loadFill"></div></div>
+  <svg viewBox="0 0 400 800" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <circle cx="328" cy="376" r="50" fill="#fff3cf"/>
+    <path d="M-1300 640-420 392 200 640Z" fill="#8c3a58"/><path d="M-420 392 200 640H-380L-436 500Z" fill="#b9525c"/><path d="M-420 392-300 440-344 446-372 478-408 440-440 470-520 420Z" fill="#fff6e3"/><path d="M500 640 960 360 1700 640Z" fill="#a8485f"/><path d="M960 360 1700 640H1010L950 480Z" fill="#d2685f"/><path d="M960 360 1100 413 1060 420 1036 452 990 412 950 446 860 421Z" fill="#fff6e3"/><path d="M-500 640 60 330 330 640Z" fill="#a8485f"/><path d="M60 330 330 640H94L48 470Z" fill="#d2685f"/><path d="M60 330 165 451 132 440 118 478 88 430 62 486 34 428-8 446-60 396Z" fill="#fff6e3"/><path d="M60 330 34 428-8 446-60 396Z" fill="#e9b9a7"/>
+    <path d="M170 640 370 420 900 640Z" fill="#8c3a58"/><path d="M370 420 900 640H398L362 520Z" fill="#b9525c"/><path d="M370 420 478 465 440 468 420 496 388 458 360 484 318 477Z" fill="#fff6e3"/>
+    <path d="M-1400 560Q0 520 220 590T1800 540V800H-1400Z" fill="#fffaf0"/><path d="M-1400 560Q-100 535 70 556Q20 640 60 800H-1400Z" fill="#f1d3bd"/>
+    <path d="M-1400 672 1800 224" stroke="#2e1433" stroke-width="4" fill="none"/>
+    <g fill="#4a1f3f"><path d="m26 640 34-104 34 104ZM300 632l24-74 24 74ZM352 660l32-98 32 98ZM-70 660l30-92 30 92Z"/></g><g fill="#6f3152"><path d="m60 536 34 104H64ZM324 558l24 74h-21ZM384 562l32 98h-28ZM-40 568l30 92h-26Z"/></g>
+    <path d="m60 536 12 36-9-4-7 7-8-5ZM324 558l9 27-7-3-5 5-6-3ZM384 562l11 34-8-4-7 7-7-5Z" fill="#fff"/>
+    <path d="M200 448V482M200 482Q154 482 154 520V612M140 612H262" stroke="#2e1433" stroke-width="7" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="200" cy="448" r="9" fill="#2e1433"/>
+    <use href="#chuck" x="142" y="492" width="126" height="137"/><path d="M138 604H262V616H138Z" fill="#d3242f"/>
+    <path d="M-1400 700Q0 650 240 690T1800 660V1200H-1400Z" fill="#fff"/>
+  </svg>
+  <div class="lcard"><h1>Ski<br>Curmudgeon</h1></div>
+  <div class="foot">
     <div class="step" id="loadStep">Riding the lift up…</div>
+    <div class="bar"><div class="fill" id="loadFill"></div></div>
   </div>
 </div>
 <div id="settings" class="overlay"><div class="card">
-  <h2>Settings</h2>
+  <div class="head"><svg aria-hidden="true"><use href="#chuck"/></svg><h2>Settings</h2></div>
   <button class="set" id="setSound" role="switch" aria-checked="true"><span><b>Sound</b></span><i></i></button>
   <button class="set" id="setCool" role="switch" aria-checked="false"><span><b>Cool mode</b><small>30 frames a second: cooler, and easier on the battery. Off is smoother.</small></span><i></i></button>
-  <button class="set" id="setHelp"><span><b>How to play</b></span>›</button>
-  <button class="set" id="crashBtn" style="display:none"><span><b>Crash reports (<span id="crashCount">0</span>)</b></span>›</button>
+  <button class="set" id="setHelp"><span><b>How to play</b></span></button>
+  <button class="set" id="crashBtn" style="display:none"><span><b>Crash reports: <span id="crashCount">0</span></b></span></button>
   <div class="row"><button class="primary" id="setDone">Done</button></div>
 </div></div>
 <div id="intro" class="overlay"><div class="card">
-  <h2>Ski Curmudgeon</h2>
-  <p>You’re Chuck, a green curmudgeon on red skis. Get down the mountain fast, off the jumps, along the rails, or wipe out in style. Blue ice is fast, but your edges slip on it; loose snow is slow, but deep powder softens a big drop. The skier button at the top picks the course.</p>
+  <div class="head"><svg aria-hidden="true"><use href="#chuck"/></svg><h2>How to ski</h2></div>
+  <p>You’re Chuck, a green curmudgeon on red skis. Get down the mountain fast, off the jumps, along the rails, or wipe out in style. Blue ice is fast, but your edges slip on it; loose snow is slow, but deep powder softens a big drop. The mountain button at the top picks the course.</p>
   <div class="ctl" id="ctlTouch">
+    <h3>Getting down</h3>
     <kbd>Left side</kbd><span>drag to steer; up to tuck, down to snowplough</span>
-    <kbd>In the air</kbd><span>steer to spin, up or down to flip</span>
-    <kbd>Jump</kbd><span>a little hop, onto a rail or a log, say</span>
     <kbd>Pole</kbd><span>on the snow, tap to push yourself along: in a steady rhythm it’s stronger. Best when you’re slow</span>
+    <kbd>Jump</kbd><span>a little hop, onto a rail or a log, say</span>
+    <kbd>Top</kbd><span>back up for another go</span>
+    <kbd>Skis on</kbd><span>after a wipeout: clip back in where you are, without waiting for him to get up</span>
+    <kbd>Right side</kbd><span>drag to look, pinch to zoom</span>
+    <h3>Tricks</h3>
+    <kbd>In the air</kbd><span>steer to spin, up or down to flip</span>
     <kbd>Grab</kbd><span>the same button in the air: hold it to grab your skis; let go before you land</span>
     <kbd>On a rail</kbd><span>steering turns him, but tips him over that way too: steer back before he falls. Sideways scores more, and is wobblier</span>
     <kbd>Halfpipe</kbd><span>hold or slide between moves. Spin or flip to change the options.</span>
+    <h3>Trouble</h3>
     <kbd>In a race</kbd><span>steer into a Hoo to shove them: once unsteadies them, twice or hard bowls them over. Hit one too fast and it’s you who goes flying</span>
     <kbd>Avalanche!</kbd><span>stay ahead of it and on your feet. If you fall, get your skis back on fast. Take the crevasse at speed</span>
     <kbd>The Groaner</kbd><span>snow hanging over an edge can break off: under you, or on top of you. If you hear it groan, move! Caught in a slide, go with it</span>
-    <kbd>Right side</kbd><span>drag to look, pinch to zoom</span>
-    <kbd>Skis on</kbd><span>after a wipeout: clip back in where you are, without waiting for him to get up</span>
-    <kbd>Top</kbd><span>back up for another go</span>
   </div>
   <div class="ctl" id="ctlKeys">
+    <h3>Getting down</h3>
     <kbd>A D</kbd><span>steer; in the air, spin</span>
     <kbd>W S</kbd><span>tuck and snowplough; in the air, flip</span>
-    <kbd>Space</kbd><span>a little hop, onto a rail or a log, say</span>
     <kbd>Shift</kbd><span>(or J) on the snow, tap to push with your poles: in a steady rhythm it’s stronger. Best when you’re slow</span>
+    <kbd>Space</kbd><span>a little hop, onto a rail or a log, say</span>
+    <kbd>R</kbd><span>back to the top</span>
+    <kbd>E</kbd><span>after a wipeout: clip back in where you are, without waiting for him to get up</span>
+    <h3>Tricks</h3>
     <kbd>Shift</kbd><span>(or J) in the air, hold to grab your skis; spinning or flipping changes the grab. Let go before you land</span>
     <kbd>On a rail</kbd><span>A D turns him, but tips him over that way too: steer back before he falls. Sideways scores more, and is wobblier</span>
     <kbd>1–4</kbd><span>halfpipe tricks · press sideways, backwards or upside down for new moves. Hold through a rotation for a bonus.</span>
+    <h3>Trouble</h3>
     <kbd>In a race</kbd><span>steer into a Hoo to shove them: once unsteadies them, twice or hard bowls them over. Hit one too fast and it’s you who goes flying</span>
     <kbd>Avalanche!</kbd><span>stay ahead of it and on your feet. If you fall, get your skis back on fast. Take the crevasse at speed</span>
     <kbd>The Groaner</kbd><span>snow hanging over an edge can break off: under you, or on top of you. If you hear it groan, move! Caught in a slide, go with it</span>
-    <kbd>E</kbd><span>after a wipeout: clip back in where you are, without waiting for him to get up</span>
-    <kbd>R</kbd><span>back to the top</span>
+    <h3>The rest</h3>
     <kbd>Drag</kbd><span>look (double-click locks the mouse) · scroll to zoom</span>
     <kbd>C</kbd><span>pick a course</span>
     <kbd>N</kbd><span>day and night</span>
   </div>
   <div class="row"><button class="primary" id="introOk">Let’s ski</button></div>
 </div></div>
-<div id="courses" class="overlay"><div class="card">
-  <h2>Pick a course</h2>
-  <div id="courseList"></div>
-  <div class="row"><button class="primary" id="coursesDone">Back</button></div>
+<div id="courses" class="overlay"><div class="wall">
+  <header><h2>Pick a course</h2><button id="coursesDone" aria-label="Back to the game"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <div id="courseList" class="card"></div>
+  <footer><div><b id="pickName"></b><p id="pickAbout"></p><span id="pickBest"></span></div><button class="go" id="pickGo">Ski it</button></footer>
 </div></div>
 <div id="topbar">
-  <button id="tbCourses" title="Courses (C)" aria-label="Pick a course">⛷︎</button>
-  <button id="tbNight" title="Day / night" aria-label="Day or night">☾</button>
-  <button id="tbSettings" title="Settings" aria-label="Settings">⚙︎</button>
+  <button id="tbCourses" title="Courses (C)" aria-label="Pick a course"><svg aria-hidden="true"><use href="#i-peak"/></svg></button>
+  <button id="tbNight" title="Day / night" aria-label="Day or night"><svg aria-hidden="true"><use href="#i-moon"/></svg></button>
+  <button id="tbSettings" title="Settings" aria-label="Settings"><svg aria-hidden="true"><use href="#i-gear"/></svg></button>
 </div>
-<div id="prompt" class="panel">Press <b>E</b> to clip back into your skis</div>
-<div id="meter" class="panel on"><span id="meterLabel"></span><div id="meterBar"><div id="meterFill"></div></div></div>
-<div id="toast" class="panel"></div>
+<div id="prompt">Press <b>E</b> to clip back into your skis</div>
+<div id="meter" class="on"><span id="meterLabel"></span><div id="meterBar"><div id="meterFill"></div></div></div>
+<div id="toast" role="status"></div>
 <div id="fade"></div>
 <button class="tbtn" id="btnTop" data-act="top">Top<small>R</small></button>
 <div id="grabPad"></div><div id="grabCall"></div>
-<div class="panel" id="grabHint">Hold 1–4 in the air</div><div id="grabBonus"></div>
+<div id="grabHint">Hold 1–4 in the air</div><div id="grabBonus"></div>
 <div id="touch">
   <div id="stick"><div id="knob"></div></div>
   <button class="tbtn" id="btnJump" data-act="jump">Jump</button>
@@ -351,7 +470,7 @@
 // Loading progress, called by main.js between its steps (awaiting it lets the page paint).
 (() => {
   const L = document.getElementById('loading');
-  for (let i = 0; i < 26; i++) { const f = document.createElement('span'); f.className = 'snow'; f.textContent = '❄'; f.style.left = Math.random() * 100 + 'vw'; f.style.fontSize = 8 + Math.random() * 14 + 'px'; f.style.animationDuration = 5 + Math.random() * 7 + 's'; f.style.animationDelay = -Math.random() * 10 + 's'; L.appendChild(f); }
+  for (let i = 0; i < 26; i++) { const f = document.createElement('span'); f.className = 'snow'; f.style.left = Math.random() * 100 + 'vw'; f.style.width = f.style.height = 4 + Math.random() * 7 + 'px'; f.style.animationDuration = 5 + Math.random() * 7 + 's'; f.style.animationDelay = -Math.random() * 10 + 's'; L.appendChild(f); }
   window.__load = (text, frac) => {
     document.getElementById('loadStep').textContent = text;
     if (frac != null) document.getElementById('loadFill').style.width = Math.round(frac * 100) + '%';
@@ -430,7 +549,7 @@
     let o = document.getElementById('crashes');
     if (!o) {
       o = document.createElement('div'); o.id = 'crashes'; o.className = 'overlay on'; o.style.zIndex = 60;
-      o.innerHTML = '<div class="card" style="max-width:min(640px,92vw)"><h2>Crash reports</h2><p id="crashSum"></p><pre id="crashText" style="max-height:50vh;overflow:auto;font:11px/1.35 ui-monospace,monospace;white-space:pre-wrap;background:rgba(0,0,0,.25);padding:8px;border-radius:8px"></pre><div class="row"><button id="crashClear">Clear</button><button id="crashCopy">Copy</button><button class="primary" id="crashClose">Close</button></div></div>';
+      o.innerHTML = '<div class="card" style="max-width:640px"><div class="head"><svg aria-hidden="true"><use href="#chuck"/></svg><h2>Crash reports</h2></div><p id="crashSum"></p><pre id="crashText"></pre><div class="row"><button id="crashClear">Clear</button><button id="crashCopy">Copy</button><button class="primary" id="crashClose">Close</button></div></div>';
       document.body.appendChild(o);
       const on = (id, f) => document.getElementById(id).addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); f(); });
       on('crashClose', () => o.remove());
@@ -456,7 +575,7 @@
     let box = document.getElementById('errbox');
     if (!box) {
       box = document.createElement('div'); box.id = 'errbox';
-      Object.assign(box.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', maxHeight: '40vh', overflow: 'auto', font: '11px/1.35 ui-monospace, monospace', color: '#ffe0e0', background: 'rgba(60,0,0,.85)', padding: '6px 8px', borderRadius: '8px', zIndex: 99, whiteSpace: 'pre-wrap' });
+      Object.assign(box.style, { position: 'fixed', left: '8px', right: '8px', bottom: '8px', maxHeight: '40vh', overflow: 'auto', font: '11px/1.35 ui-monospace, monospace', color: '#fff', background: '#8e1420', padding: '6px 8px', borderRadius: '8px', zIndex: 99, whiteSpace: 'pre-wrap' });
       box.onclick = () => box.remove();
       (document.body ?? document.documentElement).appendChild(box);
     }
@@ -495,7 +614,7 @@
   // Watch the files come in, a look a second while the page is on show. None for a while, with some still to come:
   // say so, then start over. (Slow isn't stuck: on a poor line they all come side by side, so there can be long gaps.)
   if (document.createElement('link').relList.supports?.('modulepreload') && performance.getEntriesByType) {
-    const want = new Set([...document.querySelectorAll('link[rel=modulepreload], link[rel=preload]')].map((l) => l.href).filter((u) => !/\.webp/.test(u))); let had = 0   /* (the town's pictures: the game doesn't wait for those) */, still = 0;
+    const want = new Set([...document.querySelectorAll('link[rel=modulepreload], link[rel=preload]')].map((l) => l.href).filter((u) => !/\.(webp|woff2)/.test(u))); let had = 0   /* (the town's pictures and the lettering: the game doesn't wait for those) */, still = 0;
     const watch = setInterval(() => {
       if (window.__game || failed) return clearInterval(watch);
       const here = new Set(performance.getEntriesByType('resource').map((r) => r.name).filter((u) => want.has(u))), n = here.size;
@@ -546,6 +665,6 @@ if (new URLSearchParams(location.search).has('timing')) {
   }, 20);
 }
 </script>
-<script type="module" src="./src/main.js?v=9a80f8ff96"></script>
+<script type="module" src="./src/main.js?v=92af6ab3c1"></script>
 </body>
 </html>
