@@ -69,7 +69,7 @@ export async function makePack(renderer, map, L, { lite = false, slide = null } 
   const P = {
     renew: pass(S.RENEW, ['mass', 'velA', 'base', 'tile', 'drop', 'layers', 'course', 'map', 'out']),
     press: pass(S.PRESS, ['mass', 'velA', 'base', 'drop', 'pos', 'grains', 'tally']),
-    force: pass(S.FORCE, ['mass', 'velA', 'base', 'velB']), flux: pass(S.FLUX, ['mass', 'velB', 'flux']), move: pass(S.MOVE, ['mass', 'velA', 'velB', 'flux', 'base', 'out']),
+    force: pass(S.FORCE, ['mass', 'velA', 'base', 'velB']), flux: pass(S.FLUX, ['mass', 'velB', 'flux', 'base']), move: pass(S.MOVE, ['mass', 'velA', 'velB', 'flux', 'base', 'out']),
     clear: pass(S.CLEAR, ['count']), guess: pass(S.GUESS, ['pos', 'grains', 'guess', 'count', 'slots']), solve: pass(S.SOLVE, ['guess', 'grains', 'count', 'slots', 'shift']),
     shift: pass(S.SHIFT, ['guess', 'shift']), settle: pass(S.SETTLE, ['pos', 'grains', 'guess', 'shift', 'mass', 'base', 'drop', 'tally']),
     slide: slide && pass(S.SLIDE, ['mass', 'velA', 'base', 'pos', 'grains', 'tally', 'slide', 'slid']),

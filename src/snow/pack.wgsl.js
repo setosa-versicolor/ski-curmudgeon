@@ -1,9 +1,9 @@
 // The snow's physics, as it runs on the graphics card (pack.js sets it going, and says what it's all for).
 // All in three.js's coordinates: x and z along the ground, y up; metres, seconds, kilograms.
-export const N = 512, CELL = 0.125, SIDE = 208, TOOLS = 14, PROBES = 27, BUCKETS = 16384, SLOTS = 4;   // (cells a side in all, how big each is, and how many a side are worked on round him)
+export const N = 512, CELL = 0.125, SIDE = 208, TOOLS = 14, PROBES = 27, BUCKETS = 16384, SLOTS = 4, LID = 0.9;   // (cells a side in all, how big each is, and how many a side are worked on round him; and no heap's ever higher than LID, m, over the snow as it lay)
 
 const COMMON = /* wgsl */`
-const N = ${N}; const CELL = ${CELL}; const SIDE = ${SIDE}u; const BUCKETS = ${BUCKETS}u; const SLOTS = ${SLOTS}u;
+const N = ${N}; const CELL = ${CELL}; const SIDE = ${SIDE}u; const BUCKETS = ${BUCKETS}u; const SLOTS = ${SLOTS}u; const LID = ${LID};
 // How dense each layer is (kg/m3): powder, settled, firm, ice. And how hard it must be pressed (kPa) before it
 // gives and packs down into the next: Goswami et al.'s threshold, which grows with e^(density / 100).
 const RHO = vec4f(100., 220., 400., 880.);
@@ -183,7 +183,9 @@ fn top(c: vec2i) -> f32 { let k = cellOf(c); return base[k].x + thick(mass[k]) -
   let bond = mix(620., 330., ice) * v.z;
   // (Whatever's lain there undisturbed has stood up to everything so far.)
   if (speed < 0.03 && (v.z > 0.95 || pull < 0.78 * press + bond)) { velB[k] = vec4f(0., 0., min(1., v.z + dt * 0.04), 0.); return; }
-  var u = v.xy - G * g / (q * q) * dt; let s = length(u);
+  // (However steep, it's pushed back at least as hard as on a slope of 50 degrees. By the slope alone, a heap pushed back less the steeper
+  // it stood: once past that, whatever ran into it stayed, and it shot up into the sky.)
+  var u = v.xy - G * g / (1. + min(steep * steep, 1.7)) * dt; let s = length(u);
   let rub = (mix(0.5, 0.3, ice) * G / q + 0.35 * s * s) * dt;
   u *= max(0., s - rub) / max(s, 1e-5);
   let most = 0.42 * CELL / dt; u *= min(1., most / max(length(u), 1e-5));
@@ -195,7 +197,13 @@ export const FLUX = COMMON + /* wgsl */`
 @group(0) @binding(1) var<storage, read> mass: array<vec4f>;
 @group(0) @binding(2) var<storage, read> velB: array<vec4f>;
 @group(0) @binding(3) var<storage, read_write> flux: array<vec4f>;
-fn over(v: f32, a: u32, b: u32) -> vec2f { let go = clamp(v * W.me.w / CELL, -0.24, 0.24); return go * mass[select(b, a, go > 0.)].xy; }
+@group(0) @binding(4) var<storage, read> base: array<vec4f>;
+fn top(k: u32) -> f32 { return base[k].x + thick(mass[k]) - base[k].y; }
+// (Uphill, or up onto a heap, only as far as its speed takes it.)
+fn over(v: f32, a: u32, b: u32) -> vec2f {
+  let go = clamp(v * W.me.w / CELL, -0.24, 0.24); let src = select(b, a, go > 0.); let dst = select(a, b, go > 0.);
+  return go * mass[src].xy * clamp((top(src) - top(dst) + v * v / (2. * W.wind.w)) / 0.04 + 1., 0., 1.);
+}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= SIDE || id.y >= SIDE) { return; }
   let c = W.corner.xy + vec2i(id.xy); let k = cellOf(c); let l = u32(cellOf(c + vec2i(1, 0))); let t = cellOf(c + vec2i(0, 1));
@@ -218,8 +226,11 @@ export const MOVE = COMMON + /* wgsl */`
   // Its speed: its own, and that of what's come in.
   let i = vec4f(max(0., L.x + L.y), max(0., -(R.x + R.y)), max(0., D.x + D.y), max(0., -(U.x + U.y))); let came = i.x + i.y + i.z + i.w; let stay = max(0., now.x + now.y - came);
   let w = (stay * v.xyz + i.x * velB[l].xyz + i.y * velB[r].xyz + i.z * velB[t].xyz + i.w * velB[u].xyz) / max(1e-5, stay + came);
-  m = vec4f(now, m.zw); mass[k] = m; velA[k] = vec4f(w, v.w);
-  let b = base[k]; let h = thick(m) - b.y; let lies = m.x / RHO.x + m.y / RHO.y;
+  // At the edge of the square nothing heaps up: what gets there has gone on, out of his reach. (Stopped there, it was a dam.)
+  let b = base[k]; let edge = min(min(id.x, id.y), min(SIDE - 1u - id.x, SIDE - 1u - id.y)); let was = thick(m); let firm = m.z / RHO.z + m.w / RHO.w;
+  let most = select(b.y + LID, max(was, b.y), edge < 3u); let bulk = now.x / RHO.x + now.y / RHO.y;
+  m = vec4f(now * clamp((most - firm) / max(bulk, 1e-6), 0., 1.), m.zw); mass[k] = m; velA[k] = vec4f(w, v.w);
+  let h = thick(m) - b.y; let lies = m.x / RHO.x + m.y / RHO.y;
   textureStore(out, wrap(c), vec4f(h, icy(m) * (1. - smoothstep(0.012, 0.05, lies)) * b.z, smoothstep(0.035, 0.13, lies) * b.z, length(w.xy)));
 }`;
 
