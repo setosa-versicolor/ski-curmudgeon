@@ -358,7 +358,7 @@ const mute = { bank: -0.6, torso: GRAB_POSES.Safety.torso,
 const cross = { bank: 0.52, torso: [0.96,0,0], arms: [crossFront, [0.9,1.2,-0.3]], legs: [[0.2,-0.35,1,-0.4],noseLeg] };
 const stale = { bank: -0.35, torso: [0,0,0], arms: [crossRear, [-2.8,0.3,-0.1]], legs: [kick,tailLeg] };
 const truck = { bank: 0.22, torso: [0,0,0], arms: [crossRear,tailArm], legs: [[-1.35,-0.5,0.32,0],tailLeg] };
-const spread = bilateral(0,0.16,[0,1.7,-0.2],[-0.35,1.28,0.35,-0.1]);
+const spread = bilateral(0,0.16,[0,1.7,-0.2],[-0.22,1.52,0.22,-0.1]);
 Object.assign(GRAB_POSES, {
   Mute: mute, 'Stale Tail': stale, 'Spread Eagle': spread, 'Cross Nose': cross,
   'Switch Nose': mirror(GRAB_POSES.Nose), 'Switch Tail': mirror(GRAB_POSES.Tail),
@@ -369,7 +369,7 @@ Object.assign(GRAB_POSES, {
   Pike: bilateral(0,0.64,[-1.3,0.2,-0.18],[-1.35,0.12,0.25,-0.12]),
   Octopus: bilateral(-0.42,0.96,[-0.915,-0.787,-0.512],noseLeg),
   'Truck Driver': truck, Venom: mirror(stale),
-  Daffy: { bank: 0.16, torso: [0.16,0.4,0], arms: [wing,[-2.6,0.6,-0.2]], legs: [[-1.54,-0.2,0.22,0],[0.6,0.22,0.86,-0.23]] },
+  Daffy: { bank: 0.16, torso: [0.16,0.4,0], arms: [wing,[-2.6,0.6,-0.2]], legs: [[-1.78,-0.2,0.19,0],[0.92,0.22,0.92,-0.23]] },
   'Back Scratch': bilateral(0,-0.24,[-2.8,0.67,-0.25],[0.4,0.25,2.05,-0.72]),
   Claw: mirror(cross), Scorpion: mirror(truck),
   Starfish: { ...spread, bank: 0.48, arms: [reach,[-2.7,0.46,-0.2]] },
@@ -1033,12 +1033,16 @@ export class CharacterRig {
   // After the normal ski pose, blend to the grab and carry the skis with
   // the boots. On touchdown the ground solver immediately owns them again.
   poseGrab(dt, state, skis) {
-    if (!state.air) { this.grabWeights?.clear(); return; }
+    if (!state.air) { this.grabWeights?.clear(); this.lastPose = null; return; }
     const weights = this.grabWeights ??= new Map();
     const target = GRAB_POSES[state.pipeGrab];
     if (target && !weights.has(target)) weights.set(target, 0);
     if (!weights.size) return;
-    const step = 1 - Math.exp(-24 * dt);
+    const step = 1 - Math.exp(-32 * dt);
+    // Snap into the reach, then settle into a deeper bank. Rotate around
+    // the hips so the grabbing hands stay planted on their ski targets.
+    if (target !== this.lastPose) { this.lastPose = target; this.poseAge = 0; }
+    this.poseAge = (this.poseAge ?? 0) + dt;
     let total = 0;
     for (const [pose, w] of weights) {
       const next = lerp(w, pose === target ? 1 : 0, step);
@@ -1055,7 +1059,8 @@ export class CharacterRig {
         const r = joint.rotation;
         r.set(lerp(r.x, x, t), lerp(r.y, y, t), lerp(r.z, z, t));
       };
-      blend(this.hips, 0, 0, pose.bank);
+      const punch = 0.34 * Math.sin(Math.PI * Math.min(1, this.poseAge / 0.34));
+      blend(this.hips, 0, 0, pose.bank * 1.35 + Math.sign(pose.bank) * punch);
       blend(this.torso, ...pose.torso);
       this.head.rotation.x = lerp(this.head.rotation.x, -0.52 * pose.torso[0], t);
       for (let i = 0; i < 2; i++) {

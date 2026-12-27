@@ -188,24 +188,27 @@ export class Skis {
   // A grab that got there, and was held a moment, counts.
   grabDone() { const s = this.s, b = s.grab; s.grab = null; if (b && b.t > 0.08) (s.grabs ??= []).push({ name: b.g.name, t: b.t }); }
 
-  // A straight halfpipe. Pump across the flat and up each transition, spending
-  // some of that speed climbing the wall. Braking pulls us back to the centre.
+  // Resolve speed along the fall line and across the curved snow surface.
+  // There is no preferred lateral position or next wall.
   pipeStep(dt, run) {
     const s = this.s, P = run.pipe, { s: down, w } = run.frame(s.x, s.y);
     const h = run.headingAt(down), dx = Math.cos(h), dy = Math.sin(h);
     const v = s.vx * dx + s.vy * dy;
     const speed = lerp(v, 17 + 4 * s.tuck - 11 * s.plough, dt * 0.8);
     const wall = Math.sign(w), a = Math.abs(w);
-    const slope = wall * 2 * P.height * Math.max(0, a - P.floor) / (P.lip - P.floor) ** 2;
-    // Leave room for the longest boosted flight before the walls flatten.
-    const centre = down + speed * 2.8 >= P.end || s.plough > 0.5;
-    if (!s.pipeSide || centre || speed < 4) s.pipeSide = a > P.floor ? -wall : s.steer > 0 ? -1 : 1;
-    // Carve harder into a wall for a bigger hit. Across the flat the momentum
-    // from the previous landing keeps carrying him even with the stick neutral.
-    const drive = -s.steer * s.pipeSide;
-    const target = centre ? clamp(-3 * w, -14, 14)
-      : s.pipeSide * (17 + 3 * drive + 2 * s.tuck) * smoothstep(4, 12, speed) / Math.hypot(1, slope);
-    s.cross = lerp(s.cross ?? 0, target, Math.min(1, dt * 12));
+    const rise = clamp((a - P.floor) / (P.lip - P.floor), 0, 1);
+    const slope = wall * 2 * P.height * rise / (P.lip - P.floor)
+      * (1 - smoothstep(P.end, P.end + 60, down));
+    const stretch = Math.hypot(1, slope);
+    // Project gravity onto the wall. Edge grip fades on the steep face,
+    // so momentum carries a carve up and gravity brings it back down.
+    const grip = 1 - smoothstep(0.25, 1.45, Math.abs(slope));
+    const target = -s.steer * Math.min(26 + 2 * s.tuck, speed * 3.2) * (1 - 0.8 * s.plough);
+    let lateral = s.lateral ?? (s.vy * dx - s.vx * dy) * stretch;
+    lateral += (target - lateral) * grip * (2.6 + 3 * Math.abs(s.steer)) * dt;
+    lateral -= (G * slope / stretch + 3 * s.plough * lateral) * dt;
+    s.lateral = lateral;
+    s.cross = lateral / stretch;
     const nw = w + s.cross * dt;
     const [x, y] = run.at(down + speed * dt, nw);
     const g = this.surface(x, y, s.z);
@@ -216,14 +219,17 @@ export class Skis {
     s.pitch = Math.atan2(-s.vz, Math.hypot(speed, s.cross));
     s.bank = Math.atan(slope); s.roll = lerp(s.roll, s.bank, dt * 10);
     s.lat = -s.bank; s.flip *= Math.exp(-10 * dt);
-    if (centre || a < P.floor) s.pump = false;
+    if (a <= P.floor || wall * lateral <= 0) s.pump = false;
     // Leave just inside the rim so both skis come down on the steep face.
     // Preserve downhill travel and redirect the cross-pipe kick straight up.
-    if (!centre && a >= P.lip - 0.65 && wall === s.pipeSide && wall * s.cross > 0) {
+    if (a >= P.lip - 0.15 && wall * lateral > 0 && down < P.end) {
       const fall = this.surface(x + dx, y + dy, g) - g;
+      // A forceful carve earns more hang time. Ease the kick as the landing flattens.
+      const kick = Math.min(22, Math.hypot(10, 1.15 * lateral) + (s.pump ? 4 : 0))
+        * (1 - 0.6 * smoothstep(P.end - 65, P.end, down));
       s.vx = speed * dx; s.vy = speed * dy;
-      s.vz = speed * fall + 15 + 2 * drive + 1.5 * s.tuck + (s.pump ? 3 : 0);
-      s.pipeSide = -wall; s.cross = 0; s.pump = false;
+      s.vz = speed * fall + kick;
+      s.lateral = s.cross = 0; s.pump = false;
       this.takeOff();
     }
   }
@@ -287,13 +293,14 @@ export class Skis {
       if (Math.abs(s.steer) < 0.2) s.balancing = false;
       if (Math.abs(s.steer) > 0.35 && (!s.balancing || s.airT > 0.3)) s.square = false;
       const easy = this.ctx.L.layers ? smoothstep(0.05, 0.4, s.airT) : 1;   // (on a packed course a spin winds up, so a nudge at the lip isn't one)
-      const spin = s.square || s.turning ? 0 : s.steer * SPIN * easy * (1 + 0.15 * (s.grab?.k ?? 0)) * dt; s.h -= spin; s.spinAcc += spin;
+      const rate = run.pipe ? (s.pipeGrab ? 1.55 : 1.32) : 1;
+      const spin = s.square || s.turning ? 0 : s.steer * SPIN * rate * easy * (1 + 0.15 * (s.grab?.k ?? 0)) * dt; s.h -= spin; s.spinAcc += spin;
       if (s.square && sp > 1) s.h += this.offLine(Math.atan2(s.vy, s.vx)) * Math.min(1, dt * 14);
       // (On a packed course, left alone, his skis come round to the way he's flying, or square backwards.)
       if (!run.pipe && this.ctx.L.layers && Math.abs(s.steer) < 0.25 && sp > 4) { const off = wrap(s.h - Math.atan2(s.vy, s.vx)), to = (Math.abs(off) > Math.PI / 2 ? wrap(off - Math.PI) : off) * Math.min(1, dt * 3.5); s.h -= to; s.spinAcc += to; }
       // Square up to the line of flight, leaving deliberate spins intact.
       if (run.pipe) s.h += wrap(Math.atan2(s.vy, s.vx) - s.spinAcc - s.h) * dt * 6;
-      const fl = flipIn * FLIP * dt; s.flip += fl; s.flipAcc += fl;
+      const fl = flipIn * FLIP * rate * dt; s.flip += fl; s.flipAcc += fl;
       s.pitch += (Math.atan2(-s.vz, Math.max(4, sp)) * 0.6 - s.pitch) * Math.min(1, dt * 3);
       s.roll += (0 - s.roll) * Math.min(1, dt * 4);
     }
@@ -466,6 +473,13 @@ export class Skis {
       if (into < -3) puffs.burst(s.x, -s.y, g + 0.1 + (df - 1) * 0.15, Math.round((10 + -into * 4) * df), (0.6 + -into / 12) * Math.sqrt(df)); }
     if (across > 0.62) s.h = wrap(d > Math.PI / 2 ? dir + Math.PI : dir);   // (a little hop, or a nudge, come down crooked: the snow turns them straight)
     const keep = 1 - Math.min(0.3, -into * 0.015);
+    if (this.ctx.L.run.pipe) {
+      // Keep the component of impact velocity tangent to the landing wall.
+      const run = this.ctx.L.run, h = run.headingAt(run.frame(s.x, s.y).s);
+      const crossSlope = sl.y * Math.cos(h) - sl.x * Math.sin(h);
+      const crossSpeed = s.vy * Math.cos(h) - s.vx * Math.sin(h);
+      s.lateral = keep * (crossSpeed * Math.hypot(1, crossSlope) + into * crossSlope);
+    }
     s.vx *= keep; s.vy *= keep; s.vz = gz * keep; s.air = false;
     s.flip = wrap(s.flip); s.square = false;
     this.noteAir(); this.lastAir.line = s.line; s.line = [];
@@ -646,7 +660,10 @@ export class Skis {
     const bodyPitch = s.flip + s.pitch * 0.5 * this.airK + (rl ? rl.bal * 0.45 * Math.sin(rl.rel) : 0);   // (going over sideways on a rail, he tips forward or back)
     m.rotation.order = 'YXZ';
     m.position.copy(V(s.x, s.y, z0 + 0.03));
-    m.rotation.set(bodyPitch, s.h + s.slide + Math.PI / 2, s.air ? s.roll : s.roll * 0.8);
+    // Bank off axis during combined spins and flips, unwinding on a full turn.
+    const cork = this.ctx.L.run.pipe && s.air
+      ? 0.85 * Math.sin(s.spinAcc) * Math.sin(s.flipAcc * 0.5) : 0;
+    m.rotation.set(bodyPitch, s.h + s.slide + Math.PI / 2, s.air ? s.roll + cork : s.roll * 0.8);
     // (Turning about his middle, as a body in the air does, not about his boots: the model's origin
     // is at his feet, so it's swung round the point PIVOT above them. On the snow, as it was.)
     if (Math.abs(bodyPitch) > 1e-4 || (s.air && Math.abs(s.roll) > 1e-4)) {
@@ -693,7 +710,10 @@ export class Skis {
       ground: player.footGround, mood: {}, belly: 0, grip: 0, onIce: false, throwT: -1, skiFeet: feet, bodyPitch, reach,
       balance: this.balK = (this.balK ?? 0) + ((rail ? 1 : 0) - (this.balK ?? 0)) * Math.min(1, dt * 8), tip: rl ? rl.bal * Math.cos(rl.rel) : 0,
     });
-    if (run.pipe) player.rig.poseGrab(dt, s, this.skis);
+    if (run.pipe) {
+      player.rig.poseGrab(dt, s, this.skis);
+      player.grabFocus = s.air && !!s.pipeGrab;
+    }
     // Poles: from each hand, down and back (the baskets trailing), swinging out in the air.
     m.updateMatrixWorld(true);
     const hand = new THREE.Vector3(), mq = m.quaternion;

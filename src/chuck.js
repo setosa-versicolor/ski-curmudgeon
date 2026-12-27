@@ -492,7 +492,9 @@ export class Player {
     // (Skiing down something steep, higher, as the course asks: how much the ground falls away the way it's looking.)
     const T = this.ride ? this.L.course.camera?.tilt ?? 0 : 0, down = (d) => this.L.terrainHeight(this.pos.x + Math.cos(this.yaw) * d, this.pos.y + Math.sin(this.yaw) * d);
     cs.tilt += ((T && T * Math.max(0, Math.atan((down(-3) - down(9)) / 12))) - cs.tilt) * k;
-    const lookH = 2.2 - 0.3 * cs.rest, baseDist = this.dist, basePitch = this.pitch;
+    // Frame the tucked body instead of the space above the skier.
+    cs.focus = (cs.focus ?? 0) + ((this.ride && this.grabFocus ? 1 : 0) - (cs.focus ?? 0)) * (1 - Math.exp(-8 * dt));
+    const lookH = 2.2 - 0.64 * cs.focus - 0.3 * cs.rest, baseDist = this.dist, basePitch = this.pitch;
     this.dist = baseDist * (1 + 0.15 * cs.rest - 0.38 * cs.ski);
     this.pitch = basePitch - 0.08 * cs.rest - 0.1 * cs.ski + cs.tilt;
     // The faster he skis, the wider the view (and the nearer the camera, to match); on a wall, it leans
@@ -500,7 +502,7 @@ export class Player {
     const skiing = cs.ski * (this.ride ? 1 : 0), fast = Math.max(0, Math.min(1, (hs - 9) / 23));
     cs.fast = (cs.fast ?? 0) + (fast * skiing - (cs.fast ?? 0)) * Math.min(1, dt * 2);
     cs.lean = (cs.lean ?? 0) + ((this.lean ?? 0) * skiing - (cs.lean ?? 0)) * Math.min(1, dt * 4);
-    this.dist *= 1 - 0.2 * cs.fast;
+    this.dist *= 1 - 0.2 * cs.fast - 0.14 * cs.focus;
     const fov = (this.baseFov ?? 60) + 20 * cs.fast;
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     cs.steep = (cs.steep ?? 0) + ((this.L.layers && hs > 3 ? Math.max(0, Math.min(0.8, -this.vz / hs)) * skiing : 0) - (cs.steep ?? 0)) * Math.min(1, dt * 1.5);

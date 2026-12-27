@@ -69,8 +69,9 @@ were taken from Hooville's own houses.
 ## Neon Gully
 
 Open the course picker with C or the skier button, or visit `/?course=neon-gully`.
-Chuck carves from wall to wall automatically. Steer into a wall and tuck to go higher.
-Tap Jump or press Space on the climb for an extra kick. Brake to stay near the middle.
+Steer with A/D or the left stick. Ride straight anywhere on the flat, or steer into a
+12 m wall. Release to coast or steer across on landing. Tuck for more height.
+Tap Jump or press Space on the climb for an extra kick. Brake to slow down.
 
 After takeoff, release and press A/D to spin or W/S to flip. Combine both for a cork.
 On touchscreens use the stick and slide your other thumb between the four moves.
