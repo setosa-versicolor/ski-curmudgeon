@@ -14,7 +14,7 @@ const CRASHES = {
   tree: ['THWACK!', 'Into a tree'], rock: ['CRUNCH!', 'Into a boulder'], cliff: ['SMACK!', 'Into the cliff'], rail: ['CLANG!', 'Into the side of a rail'],
   hard: ['SPLAT!', 'Landed too hard'], flip: ['Upside down!', 'Landed upside down'], grab: ['Let go!', 'Landed holding his skis'], across: ['Sideways!', 'Landed sideways'],
   hoo: ['OOF!', 'Into a Hoo'], avalanche: ['SWALLOWED!', 'Swallowed by the avalanche'],
-  ice: ['CLONK!', 'Into a tower of ice'], slide: ['SWEPT AWAY!', 'Swept away by the snow'], block: ['BONK!', 'Flattened by a lump of the mountain'], icicle: ['TINKLE!', 'Under a falling icicle'],
+  ice: ['CLONK!', 'Into a tower of ice'], slide: ['SWEPT AWAY!', 'Swept away by the snow'], block: ['BONK!', 'Flattened by mountain'], icicle: ['TINKLE!', 'Under a falling icicle'],
   edge: ['Caught an edge!', 'Caught an edge'],
 };
 const crashOf = (c) => CRASHES[c.ice ? 'ice' : c.why] ?? CRASHES[c.air?.crash] ?? CRASHES.edge;
@@ -154,9 +154,10 @@ export class SkiRun {
     c.told = true;
     const tumbled = Math.hypot(player.pos.x - c.from.x, player.pos.y - c.from.y), kmh = Math.round(c.sp * 3.6);
     const what = crashOf(c)[1];
-    const news = [this.record('wipeout', tumbled, 'longest tumble'), this.record('crashSpeed', kmh, 'fastest crash')].filter(Boolean);
+    let news = [this.record('wipeout', tumbled, 'longest tumble'), this.record('crashSpeed', kmh, 'fastest crash')].filter(Boolean);
+    if (news.length > 1) news = ['longest', 'fastest'];   // (short enough for one line)
     // (Short: on a phone it shares the screen with him. The buttons say how to go on there.)
-    if (!quiet) toast({ kind: 'wipe', title: 'Wipeout!', text: what, rows: [['km/h', kmh], ['m tumble', tumbled.toFixed(0)], this.lost && ['points gone', num(this.lost)]], news });
+    if (!quiet) toast({ kind: 'wipe', title: 'Wipeout!', text: what, rows: [['km/h', kmh], ['m tumble', tumbled.toFixed(0)], this.lost && ['pts lost', num(this.lost)]], news });
   }
 
   // Down on the snow again: everything he strung together on the way (a.line: spells in the air, and
