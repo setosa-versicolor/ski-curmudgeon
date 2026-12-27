@@ -32,7 +32,12 @@ function ride(fps, steer) {
   const jumps = [];
   const skis = Object.assign(Object.create(Skis.prototype), {
     park: true, ctx: { player, L, puffs: { burst() {} } }, skis: [], poles: [],
-    pose() {}, effects() {}, onLand(a) { jumps.push(a.t); },
+    pose() {}, effects() {}, onLand(a) {
+      const { x, y } = this.s;
+      const inset = R.pipe.lip - Math.abs(R.frame(x, y).w);
+      assert.ok(inset >= 1 && inset <= 2, 'landing inset ' + inset);
+      jumps.push(a.t);
+    },
   });
   skis.equip(...R.at(R.top, 2), R.headingAt(R.top));
   for (let i = 0; i < 180 * fps; i++) {
@@ -66,3 +71,29 @@ for (const fps of [20, 60, 120]) {
     assert.ok(jumps.length >= 8);
   });
 }
+
+function touchdown(w, spin, flip, impact = 8) {
+  const [x, y] = R.at(200, w), slope = w ? 2 : 0;
+  const s = { x, y, vx: 0, vy: -16, vz: -impact * Math.hypot(1, slope),
+    h: -Math.PI / 2 + spin, spinAcc: spin, flip, flipAcc: flip, airT: 2, line: [] };
+  const skis = Object.assign(Object.create(Skis.prototype), {
+    s, ctx: { L, player: { rig: { land() {} } }, puffs: { burst() {} } },
+    slopeAt: () => ({ x: slope, y: 0 }), crash() {},
+  });
+  skis.land(L.terrainHeight(x, y));
+  return skis.lastAir.crash;
+}
+
+test('small misses get wall-only forgiveness, larger misses still crash', () => {
+  for (const w of [-13, 13]) {
+    assert.equal(touchdown(w, Math.PI + 0.65, 0), undefined);
+    assert.equal(touchdown(w, Math.PI + 0.69, 0), 'across');
+    assert.equal(touchdown(w, Math.PI / 2, 0), 'across');
+    assert.equal(touchdown(w, 0, 0.83), undefined);
+    assert.equal(touchdown(w, 0, 0.87), 'flip');
+    assert.equal(touchdown(w, 0, Math.PI), 'flip');
+    assert.equal(touchdown(w, 0, 0, 18), 'hard');
+  }
+  assert.equal(touchdown(0, Math.PI + 0.65, 0), 'across');
+  assert.equal(touchdown(0, 0, 0.83), 'flip');
+});
