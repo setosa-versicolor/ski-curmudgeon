@@ -20,7 +20,7 @@ export class Wild {
     on.crack = (q, d) => { sound?.crack(near(d)); if (d < 60) { player.camShake = Math.max(player.camShake ?? 0, 0.8 * near(d)); if (this.lips.riding?.row === q.row) say('under', 'It’s going! GET OFF!'); else if (q.row.kind === 'rim') say('rim', 'Look out ABOVE!', 'Here comes another!', 'And another!'); else if (q.row.kind === 'bridge') say('bridge', 'There goes the bridge!'); } };
     on.smash = (q, x, y, z, sp) => { const d = Math.hypot(x - player.pos.x, y - player.pos.y); sound?.crump(near(d) * Math.min(1, sp / 14)); this.look?.burst(x, y, z, Math.min(1.6, 0.5 + q.volume * 0.05)); if (d < 60) player.camShake = Math.max(player.camShake ?? 0, 0.7 * near(d)); };
     on.hit = (b) => this.hit(b, Math.hypot(b.vx - this.v.x, b.vy - this.v.y, b.vz - this.v.z), // (A big one he could see coming flattens him; one from behind only shoves him.)
-      b.r > 0.6 && (b.x - player.pos.x) * this.v.x + (b.y - player.pos.y) * this.v.y > 0 ? 'block' : null);
+      b.r > 0.85 && (b.x - player.pos.x) * this.v.x + (b.y - player.pos.y) * this.v.y > 0 ? 'block' : null);
     if (this.ice) { this.ice.onFall = (i, d) => sound?.tinkle(0.5 * near(d), true); this.ice.onSmash = (i, d) => { sound?.tinkle(near(d)); puffs.burst(i.x, -i.y, i.floor + 0.2, 10, 0.7); }; this.ice.onHit = (i) => this.hit({ x: i.x, y: i.y, r: 0.4, vx: 0, vy: 0 }, 12, 'icicle'); }
   }
   reset() { this.slide.reset(); this.lips.reset(); this.ice?.reset(); this.told = {}; this.toss = 0; }
@@ -29,7 +29,7 @@ export class Wild {
   hit(b, sp, what) {
     const { player, sound } = this.ctx, sk = this.run.skis, s = sk.s; sound?.bump(Math.min(1, sp / 14)); player.camShake = Math.max(player.camShake ?? 0, Math.min(1, sp / 12));
     if (!sk.on) return;
-    if (what && sp > 9) { sk.crash(what); return; }
+    if (what && sp > (what === 'block' ? 11 : 9)) { sk.crash(what); return; }
     const k = Math.min(0.45, b.r * b.r * 0.9); s.vx += (b.vx - s.vx) * k; s.vy += (b.vy - s.vy) * k;
   }
 

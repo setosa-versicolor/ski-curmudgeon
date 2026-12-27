@@ -4,6 +4,7 @@ import * as THREE from 'three/webgpu';
 import { uniform, vec2, vec3, float, vec4, textureLevel, mix, smoothstep, mx_noise_float, positionWorld, normalWorldGeometry, cameraViewMatrix, normalize, bool, clamp as clampN, interleavedGradientNoise, screenCoordinate } from 'three/tsl';
 import { puffballs, U } from './cloud.js';
 import { Lips } from './lips.js';
+import { facing } from './clumps.js';
 import { boulderGeometry } from '../scenery.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
@@ -44,12 +45,12 @@ function seeThrough(m) {
 }
 
 // Wind-packed snow, seen from any side: white on top, blue underneath, where the light comes through it.
-function packed({ glow = 0.16 } = {}) {
+export function packed({ glow = 0.16, sieve = true } = {}) {
   const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 }), p = positionWorld, up = smoothstep(-0.5, 0.75, normalWorldGeometry.y), a = mx_noise_float(p.mul(1.4)), b = mx_noise_float(p.mul(vec3(4.2, 7, 4.2)).add(5));
   m.colorNode = mix(vec3(0.6, 0.75, 0.93), vec3(0.96, 0.975, 1), up).mul(a.mul(0.06).add(b.mul(0.05)).add(0.97));
   m.normalNode = cameraViewMatrix.mul(vec4(normalize(normalWorldGeometry.add(vec3(a.add(b), b.mul(0.5), mx_noise_float(p.mul(2.3).add(11)).add(b.negate())).mul(0.16))), 0)).xyz;
   m.emissiveNode = vec3(0.24, 0.5, 0.95).mul(up.oneMinus()).mul(glow).mul(mix(float(1), float(0.12), U('uNight')));
-  return seeThrough(m);
+  return sieve ? seeThrough(m) : m;
 }
 
 export class LipsLook {
@@ -101,7 +102,7 @@ export class LipsLook {
     EYE.value.copy(camera.position); if (me) HIM.value.copy(me); HIM.value.y += 0.6;
     if (this.lips.changed) { this.lips.changed = false; this.shape(); }
     const B = this.lips.blocks; this.blocks.count = B.length;
-    B.forEach((b, i) => { this.v.set(b.ax, b.ay, b.az).normalize(); this.blocks.setMatrixAt(i, this.mx.compose(this.w.set(b.x, b.z, -b.y), this.qt.setFromAxisAngle(this.v, b.turn), this.sc.set(b.r, b.r * (0.7 + 0.3 * ((b.seed * 0.37) % 1)), b.r * (0.8 + 0.4 * ((b.seed * 0.61) % 1))))); });
+    B.forEach((b, i) => { this.blocks.setMatrixAt(i, this.mx.compose(this.w.set(b.x, b.z, -b.y), facing(b, this.qt), this.sc.set(b.r, b.r * (0.7 + 0.3 * ((b.seed * 0.37) % 1)), b.r * (0.8 + 0.4 * ((b.seed * 0.61) % 1))))); });
     if (B.length) this.blocks.instanceMatrix.needsUpdate = true;
     // Off the fast snow, powder boils up: the faster, the more.
     const F = this.slide.fast; this.owed = Math.min(6, (this.owed ?? 0) + dt * Math.min(this.lite ? 34 : 62, F.length * 0.45));

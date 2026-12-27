@@ -10,7 +10,7 @@
 // card, since what it does to him mustn't be late, or missing where there's no WebGPU. (Only squares with moving snow in
 // them, and their neighbours, are worked on.)
 const B = 8, G = 20, STEP = 1 / 72;
-const RUB = 0.4, DRAG = 0.004, DIG = 0.005, STOP = 0.7, FAR = 125, MOST = 1500;   // (friction; drag, for a metre's depth; how fast it digs, /m; slower than this (m/s) it may come to rest; farther from him than this, it's over; with this much of it moving (m3), it digs no more)
+const RUB = 0.4, DRAG = 0.004, DIG = 0.005, STOP = 0.7, FAR = 125, MOST = 1500, STEEP = 1.3, PIT = 3.5, LID = 8;   // (friction; drag, for a metre's depth; how fast it digs, /m; slower than this (m/s) it may come to rest; farther from him than this, it's over; with this much of it moving (m3), it digs no more; a heap steeper than this (m/m) can't stand; and a crevasse never fills up more than this (m), nor anywhere else more than this)
 
 export class SnowSlide {
   constructor(L) {
@@ -23,8 +23,19 @@ export class SnowSlide {
       const k = j * nx + i, x = this.x0 + i + 0.5, y = this.y0 + j + 0.5, d = L.snowDepthAt(x, y);
       this.Z[k] = L.terrainHeight(x, y) + d; this.E0[k] = Math.max(0, Math.min(0.45, (d - 0.25) * 0.5)) * (1 - L.iceAt(x, y));
     }
-    this.E.set(this.E0); this.on = new Uint8Array(this.bx * this.by); this.touched = new Set(); this.live = []; this.volume = 0; this.moving = 0; this.poured = 0; this.fast = [];
+    this.pit = this.pits(); this.E.set(this.E0); this.on = new Uint8Array(this.bx * this.by); this.touched = new Set(); this.live = []; this.volume = 0; this.moving = 0; this.poured = 0; this.fast = [];
     this.out = { h: 0, u: 0, v: 0, up: 0 };
+  }
+  // The squares down in a crevasse: a good way below the ground on both sides of them, up the run and down it. (Snow that goes
+  // down there is gone: there's always room for more.)
+  pits() {
+    const out = new Uint8Array(this.nx * this.ny), { L, nx, Z } = this, R = L.run;
+    for (const g of L.ravine.gaps ?? []) for (let s = g.at - 8; s < g.at + g.wide + 8; s += 0.5) for (let a = -L.ravine.band.side; a < L.ravine.band.side; a += 0.5) {
+      const top = (d) => { const [x, y] = R.at(s + d, a), i = Math.floor(x - this.x0), j = Math.floor(y - this.y0); return i > 0 && j > 0 && i < nx - 1 && j < this.ny - 1 ? j * nx + i : -1; }, k = top(0); if (k < 0 || out[k]) continue;
+      let up = -1e9, down = -1e9; for (let d = 2; d <= g.wide + 5; d += 2) { const p = top(-d), q = top(d); if (p >= 0) up = Math.max(up, Z[p]); if (q >= 0) down = Math.max(down, Z[q]); }
+      if (Math.min(up, down) - Z[k] > 3) out[k] = 1;
+    }
+    return out;
   }
   reset() {
     for (const b of this.touched) this.each(b, (k) => { this.X[k] = this.h[k] = this.u[k] = this.v[k] = this.fx[k] = this.fy[k] = 0; this.E[k] = this.E0[k]; });
@@ -53,10 +64,12 @@ export class SnowSlide {
   }
   step(dt) {
     const { nx, ny, bx, by, Z, X, E, h, u, v, fx, fy, nu, nv, nh, on } = this, lim = 0.42 / dt;
-    // Which squares: those with snow moving, and the ones next to them.
-    const wet = []; for (const b of this.live) { let any = false; const m = this.me; if (!m || Math.hypot(this.x0 + ((b % bx) + 0.5) * B - m.x, this.y0 + (Math.floor(b / bx) + 0.5) * B - m.y) < FAR) this.each(b, (k) => { if (h[k] > 0.004) any = true; }); if (any) wet.push(b); else { on[b] = 0; this.each(b, (k) => { X[k] += h[k]; h[k] = u[k] = v[k] = fx[k] = fy[k] = 0; }); } }
+    // Which squares: those with snow moving, and the ones next to them. (on: 2 is one too far from him: what runs into it has gone on
+    // down out of sight. It must not stop there: the next lot would stop on top of it, and the next, and it'd be up in the sky in no time.)
+    const wet = [], m = this.me, far = (p, q) => m && Math.hypot(this.x0 + (p + 0.5) * B - m.x, this.y0 + (q + 0.5) * B - m.y) >= FAR;
+    for (const b of this.live) { let any = false; if (!far(b % bx, Math.floor(b / bx))) this.each(b, (k) => { if (h[k] > 0.004) any = true; }); if (any) wet.push(b); else { const keep = on[b] === 1; on[b] = 0; this.each(b, (k) => { if (keep) X[k] += Math.min(h[k], 1.2); h[k] = u[k] = v[k] = fx[k] = fy[k] = 0; }); } }
     this.live = wet.slice();
-    for (const b of wet) { const p = b % bx, q = Math.floor(b / bx); for (let d = -1; d < 2; d++) for (let e = -1; e < 2; e++) { const a = p + e, c = q + d; if (a >= 0 && c >= 0 && a < bx && c < by && !on[c * bx + a]) { on[c * bx + a] = 1; this.live.push(c * bx + a); this.touched.add(c * bx + a); } } }
+    for (const b of wet) { const p = b % bx, q = Math.floor(b / bx); for (let d = -1; d < 2; d++) for (let e = -1; e < 2; e++) { const a = p + e, c = q + d; if (a >= 0 && c >= 0 && a < bx && c < by && !on[c * bx + a]) { on[c * bx + a] = far(a, c) ? 2 : 1; this.live.push(c * bx + a); this.touched.add(c * bx + a); } } }
     const live = this.live, top = (k) => Z[k] + X[k] + h[k];
     // What pushes it, and what holds it back.
     for (const b of live) this.each(b, (k, i, j) => {
@@ -84,6 +97,9 @@ export class SnowSlide {
       let H = nh[k]; const s = Math.hypot(u[k], v[k]);
       if (H > 0.05 && s > 3 && E[k] > 0 && dig) { const e = Math.min(E[k], DIG * s * s * dt * Math.min(1, H * 2)); E[k] -= e; X[k] -= e; H += e; u[k] *= nh[k] / H; v[k] *= nh[k] / H; this.volume += e; }
       else if (H > 0 && s < STOP && i > 0 && j > 0 && i < nx - 1 && j < ny - 1) { const g = Math.hypot(Z[k + 1] + X[k + 1] - Z[k - 1] - X[k - 1], Z[k + nx] + X[k + nx] - Z[k - nx] - X[k - nx]) / 2; if (g < RUB * 2.2) { const e = H < 0.03 ? H : H * Math.min(1, dt * 1.6); X[k] += e; H -= e; } }
+      // Lying steeper than snow can, it's off again.
+      if (X[k] > 0.5 && i > 0 && j > 0 && i < nx - 1 && j < ny - 1) { const drop = Z[k] + X[k] - Math.min(Z[k + 1] + X[k + 1], Z[k - 1] + X[k - 1], Z[k + nx] + X[k + nx], Z[k - nx] + X[k - nx]) - STEEP; if (drop > 0) { const e = Math.min(X[k], drop * 0.5) * Math.min(1, dt * 6); X[k] -= e; H += e; } }
+      const lid = this.pit[k] ? PIT : LID; if (X[k] + H > lid) { X[k] = Math.min(X[k], lid); H = lid - X[k]; }
       h[k] = H; if (s > 2) moving += H; if (s > 5 && H > 0.12) fast.push(k);
     });
     this.moving = moving; this.fast = fast;

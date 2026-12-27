@@ -138,6 +138,12 @@ export class Race {
       if (this.t > 0 && r.s < A.at(r.w) + 0.5 && r.s < A.stop) this.swallow(r, 'slide');
       else for (const g of L.ravine?.gaps ?? []) if (r.s > g.at && r.s < g.at + g.wide && r.z < L.terrainHeight(...L.run.at(g.at + g.wide + 0.6, r.w)) - 1.2) this.swallow(r, 'gap');
     }
+    // Its lumps, bounding along: into anybody, they bowl them over. (A small one, or one hardly faster than they're going, only shoves.)
+    if (this.t > 0) for (const b of A.lumps.list) { if (b.r < 0.45 || b.rest) continue; for (const r of this.all) {
+      if (r.out || b.hit === r || Math.abs(b.x - r.x) > b.r + 0.5 || Math.hypot(b.x - r.x, b.y - r.y) > b.r + 0.45 || Math.abs(b.z - (r.z + 0.7)) > b.r + 0.7) continue;
+      b.hit = r; const dx = b.vx - r.vx, dy = b.vy - r.vy, sp = Math.hypot(dx, dy); const sk = r.skis; if (r.chuck) { this.ctx.sound?.bump(Math.min(1, sp / 14)); this.ctx.player.camShake = Math.max(this.ctx.player.camShake ?? 0, Math.min(1, sp / 12)); } else if (r.state !== 'ski') continue;
+      if (!sk.on) continue; if (b.r > 0.75 && sp > 6.5) { sk.crash('block'); if (!r.chuck) this.shout(r, 'yelp'); } else { const k = Math.min(0.4, b.r * b.r * 0.6); sk.s.vx += dx * k; sk.s.vy += dy * k; r.wobble += 0.25; }
+    } }
     // (Carried along in it, over and over. Down a crevasse, he only falls.)
     if (me.out) {
       me.outT += dt; const P = this.ctx.player, g = P.rag, v = A.v * 0.9;

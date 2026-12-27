@@ -8,18 +8,21 @@
 // A hard landing, or him tearing past underneath, shakes the ones hanging near.
 //
 // Broken off, a slab swings down on its root, comes away, and falls. Where it hits it smashes: most of it is loose snow
-// (slide.js takes that on from there), the rest is blocks, that bounce, roll, and are carried along.
+// (slide.js takes that on from there), the rest is blocks, that bounce, roll, knock into each other and are carried along (clumps.js).
 //
 //   lips     { from, to (s), side: 1 his left, -1 his right, on: 'edge' (of a ridge, hanging outward) or 'rim' (of a wall,
 //            hanging in over him), out: how far, thick, near: how much of its strength it's bearing already (0 to 1) }
 //   bridges  { gap: which crevasse (0, 1, ...), across, half, thick, near }
+import { Clumps } from './clumps.js';
+
 const LONG = 1.6, RHO = 350, G = 20, FALL = 16, CREEP = 18, RATE = 0.55, WEIGHT = 1900;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
 export class Lips {
   // rand: always the same lips on the same course; how each breaks is up to what he does.
   constructor(L, slide, rand) {
-    Object.assign(this, { L, slide }); const V = L.ravine, R = L.run; this.slabs = []; this.rows = []; this.blocks = []; this.shakes = []; this.on = {};
+    Object.assign(this, { L, slide }); const V = L.ravine, R = L.run; this.slabs = []; this.rows = []; this.shakes = []; this.on = {};
+    this.clumps = new Clumps({ floor: (x, y) => this.floor(x, y), things: (x, y) => L.obstaclesNear?.(x, y) ?? [], push: (b, dt) => this.carry(b, dt), max: 96, big: 2.2 });
     const skin = (x, y) => L.terrainHeight(x, y) + L.snowDepthAt(x, y);
     for (const c of V.lips ?? []) {
       const n = Math.round((c.to - c.from) / LONG), row = { kind: c.on, slabs: [], groaned: 0, conf: c }, line = [];
@@ -50,7 +53,7 @@ export class Lips {
     this.reset();
   }
   slab(row, q) { Object.assign(q, { row, i: this.slabs.length, n: row.slabs.length, x: (q.a.x + q.b.x) / 2, y: (q.a.y + q.b.y) / 2, z: (q.a.z + q.b.z) / 2, back: q.back ?? 0 }); q.volume = q.wide * q.out * q.thick * (row.kind === 'bridge' ? 0.85 : 0.6); row.slabs.push(q); this.slabs.push(q); }
-  reset() { for (const q of this.slabs) Object.assign(q, { state: 'up', crept: 0, load: q.near, lean: 0, spin: 0, t: 0, due: null, p: null, sag: 0 }); for (const r of this.rows) { r.groaned = 0; r.went = 0; } this.blocks = []; this.shakes = []; this.changed = true; this.broke = 0; }
+  reset() { for (const q of this.slabs) Object.assign(q, { state: 'up', crept: 0, load: q.near, lean: 0, spin: 0, t: 0, due: null, p: null, sag: 0 }); for (const r of this.rows) { r.groaned = 0; r.went = 0; } this.clumps.reset(); this.shakes = []; this.changed = true; this.broke = 0; }
 
   // How high a slab's top is, `a` metres out from where it joins on: near level, curling over at its end.
   static rise(q, a) { return q.row.kind === 'bridge' ? 0 : 0.05 + 0.05 * a - 0.35 * smooth(q.out * 0.7, q.out, a) ; }
@@ -115,25 +118,28 @@ export class Lips {
     // What its fall leaves it with, along the slope there.
     const gx = (L.terrainHeight(x + e, y) - L.terrainHeight(x - e, y)) / (2 * e), gy = (L.terrainHeight(x, y + e) - L.terrainHeight(x, y - e)) / (2 * e), n = Math.sqrt(1 + gx * gx + gy * gy), into = (q.v.z - gx * q.v.x - gy * q.v.y) / n;
     const vx = q.v.x + (gx / n) * into, vy = q.v.y + (gy / n) * into; this.slide.pour(x, y, q.volume * 0.8, vx * 0.8, vy * 0.8, 1 + Math.sqrt(q.wide * q.out) * 0.6);
-    const count = 2 + Math.floor(Math.random() * 2 + q.volume * 0.12); for (let i = 0; i < count; i++) this.block(x + (Math.random() - 0.5) * q.out, y + (Math.random() - 0.5) * 2, z + Math.random(), vx + (Math.random() - 0.5) * 6, vy + (Math.random() - 0.5) * 6, 2 + Math.random() * 4, 0.28 + 0.75 * Math.random() ** 2 * Math.min(1, q.thick / 1.6));
+    const count = 2 + Math.floor(Math.random() * 2 + q.volume * 0.12); for (let i = 0; i < count; i++) this.block(x + (Math.random() - 0.5) * q.out, y + (Math.random() - 0.5) * 2, z + Math.random(), vx + (Math.random() - 0.5) * 6, vy + (Math.random() - 0.5) * 6, 2 + Math.random() * 4, 0.28 + 0.75 * Math.random() ** 2 * Math.min(1, q.thick / 1.6) + (Math.random() < 0.14 && q.thick > 1 ? 0.6 + 0.5 * Math.random() : 0), q.row.kind);   // (now and then a really big one)
     this.on.smash?.(q, x, y, z, sp);
   }
-  block(x, y, z, vx, vy, vz, r) { if (this.blocks.length >= 96) { const i = this.blocks.findIndex((b) => b.rest); if (i < 0) return; this.blocks.splice(i, 1); } this.blocks.push({ x, y, z, vx, vy, vz, r, ax: Math.random() - 0.5, ay: Math.random() - 0.5, az: Math.random() - 0.5, turn: Math.random() * 6, rest: false, t: 0, seed: Math.floor(Math.random() * 97) }); }
+  block(x, y, z, vx, vy, vz, r, kind) { this.clumps.add({ x, y, z, vx, vy, vz, r, kind, grow: 0.004 }); }
+  get blocks() { return this.clumps.list; }
+  // The blocks roll by themselves (clumps.js). Snow running round one takes it along, and sets one that's lying off again.
   roll(dt, me) {
-    for (const b of this.blocks) {
-      if (b.rest) { const f = this.slide.at(b.x, b.y); if (f.h < 0.25 || Math.hypot(f.u, f.v) < 2) continue; b.rest = false; b.t = 0; }
-      b.t += dt; b.vz -= FALL * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
-      const g = this.floor(b.x, b.y) + b.r * 0.62, sp = Math.hypot(b.vx, b.vy); b.turn += (sp / b.r) * dt * 0.8;
-      if (b.z < g) {
-        b.z = g; const e = Math.max(0.6, b.r), gx = (this.floor(b.x + e, b.y) - this.floor(b.x - e, b.y)) / (2 * e), gy = (this.floor(b.x, b.y + e) - this.floor(b.x, b.y - e)) / (2 * e), n = Math.sqrt(1 + gx * gx + gy * gy), into = (b.vz - gx * b.vx - gy * b.vy) / n;
-        if (into < 0) { const back = into * 1.28 / n; b.vx += gx * back; b.vy += gy * back; b.vz -= back; }
-        const f = this.slide.at(b.x, b.y), carried = Math.min(1, f.h / (b.r * 0.8)), hold = Math.min(1, dt * (0.55 + 3 * carried)); b.vx += (f.u * carried - b.vx) * hold * (carried > 0.05 ? 1 : 0.8); b.vy += (f.v * carried - b.vy) * hold * (carried > 0.05 ? 1 : 0.8);
-        if (Math.hypot(b.vx, b.vy) < 0.9 && Math.hypot(gx, gy) < 0.7 && f.h < 0.2) { b.rest = true; b.vx = b.vy = b.vz = 0; }
-      }
+    this.me = me; const F = this.L.run.frame(me.x, me.y); this.meS = F.s;
+    this.clumps.update(dt);
+    for (let i = this.blocks.length - 1; i >= 0; i--) { const b = this.blocks[i];
+      if (b.t > 30 || !Number.isFinite(b.z)) { this.blocks.splice(i, 1); continue; }
       // Into him?
-      if (b.r > 0.36 && !b.hit) { const dz = b.z - (me.z + 0.7); if (Math.abs(dz) < b.r + 0.7 && Math.hypot(b.x - me.x, b.y - me.y) < b.r + 0.35) { b.hit = true; this.on.hit?.(b); } }
-      if (b.t > 14 || b.z < g - 40) b.rest = true;
+      if (b.r > 0.36 && !b.hit && !b.rest) { const dz = b.z - (me.z + 0.7); if (Math.abs(dz) < b.r + 0.7 && Math.hypot(b.x - me.x, b.y - me.y) < b.r + 0.35) { b.hit = true; this.on.hit?.(b); } }
     }
+  }
+  carry(b, dt) {
+    // (What's come off the walls over him is hurried along a bit, down the run, or by the time they'd rolled to the bottom he'd be long gone: till they've about caught him up.)
+    if (b.kind === 'rim' && !b.rest && b.t < 12 && b.z - b.r < this.L.terrainHeight(b.x, b.y) + 3) {
+      const R = this.L.run, f = R.frame(b.x, b.y), d = this.meS + 18 - f.s; if (d > 0 && d < 130) { const h = R.headingAt(f.s), c = Math.cos(h), n = Math.sin(h), v = b.vx * c + b.vy * n, want = clamp(this.me.v + d * 0.25, 12, 34), k = clamp((want - v) * 2.5, 0, 26) * dt, T = this.L.terrainHeight; if (k > 0) { b.vx += c * k; b.vy += n * k; b.vz += (T(b.x + c, b.y + n) - T(b.x, b.y)) * k; } }
+    }
+    const f = this.slide.at(b.x, b.y); if (f.h < 0.12) return; const u = f.u, v = f.v; if (b.rest) { if (f.h < 0.25 || Math.hypot(u, v) < 2) return; b.rest = false; }
+    if (b.z - b.r > this.floor(b.x, b.y) + 0.3) return; const k = Math.min(1, dt * 3.4 * Math.min(1, f.h / (b.r * 0.8))); b.vx += (u - b.vx) * k; b.vy += (v - b.vy) * k;
   }
   // How much has come down (tonnes).
   get tonnes() { return this.slide.volume * RHO / 1000; }

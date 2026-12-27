@@ -36,3 +36,11 @@ test('a bridge stands by itself, and goes once he is on it', () => {
   for (let i = 0; i < 60 * 5; i++) { b.B.update(1 / 60, { x: 33, y: 0, z: up, v: 0, on: true }); b.S.update(1 / 60); }
   assert.ok(b.B.broke > 3); assert.equal(b.B.under(33, 0), null); assert.ok(b.S.poured > 0);
 });
+
+test('snow running on ahead of him, out of reach, never heaps up where it stops being followed', () => {
+  for (const at of [-60, 40]) for (const way of [1, -1]) {   // (far below him, and near; and running up the squares' numbers, and down them)
+    const h = (x) => 400 - way * x * 0.7, L = { ...hill(), terrainHeight: h, landHeight: h }; const S = new SnowSlide(L); let deep = 0; const from = way > 0 ? 2 : 180;
+    for (let i = 0; i < 30 * 25; i++) { if (i < 30 * 18) S.pour(from, 0, 6, way * 8, 0, 3); S.update(1 / 30, { x: from + way * at, y: 0 }); for (let k = 0; k < S.X.length; k++) deep = Math.max(deep, S.X[k] + S.h[k]); }
+    assert.ok(S.volume > 1000); assert.ok(deep < 6, `deepest ${deep}`);
+  }
+});
