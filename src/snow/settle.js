@@ -32,7 +32,7 @@ export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 300
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, q = at(i, j);
     g[k] = data[q]; d[k] = data[q + 1];
-    kind[k] = d[k] <= 0.1 ? FIXED : OPEN;
+    kind[k] = d[k] < 0.101 ? FIXED : OPEN;   // (a little over: 0.1 comes out of the map as 0.100000001)
   }
   // 1. Snowfall on the wind. Shelter: the steepest rise of anything upwind, as seen from here.
   const wa = (wind * Math.PI) / 180, ux = -Math.cos(wa), uy = -Math.sin(wa);   // (upwind)

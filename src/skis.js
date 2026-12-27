@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { V, tint, clamp, wrap, geo } from './util3d.js';
+import { V, tint, clamp, wrap, geo, smoothstep } from './util3d.js';
 
 // =====================================================================================
 // Skiing. (The mountain, the run and its jumps: mountain.js.)
@@ -18,6 +18,11 @@ const G = 20, AIR_G = 16, MU = 0.05, POWDER_MU = 0.05, PLOUGH = 0.5, DRAG = 0.01
 // flip rates in the air (rad/s), the hardest landing he can ski away from (m/s into the slope),
 // and the pop.
 const EDGE = 1.25, R_CARVE = 7, TURN_MAX = 2.6, PIVOT = 1.6, SPIN = 5.5, FLIP = 4.6, CRASH_INTO = 14, POP = 4.6;
+// In a berm: how much of the turn the wall itself makes, and how fast steering turns him on top of
+// that (rad/s): into the turn for a lower, tighter line, away from it to ride up the wall.
+// (Down in the track, between berms, steering is calmer than on the open hill: it's narrow. And when he
+// isn't steering, the skis ease round to run along it, as in a groove.)
+const WALL_TURN = 0.7, WALL_STEER = 1.15, TRACK_STEER = 1.5, TRACK_EASE = 0.9;
 const GAP = 0.16;   // each ski this far out from his middle
 const LIFT = 1.0;   // he rides this far up the snow's depth (at speed skis plane on top, so you can see them)
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -60,8 +65,8 @@ export class Skis {
   // The snow he'd ride on at (x, y), from about height z: the highest surface not above his
   // knees, plus as much of the snow's depth as holds him up.
   ground(x, y, z) { const ok = this.ctx.player.surf(x, y).filter((h) => h <= z + 1.1); return ok.length ? Math.max(...ok) : null; }
-  // (In deep powder they sink in some, down into the trench they cut: about as deep as it's pressed.)
-  surface(x, y, z) { const g = this.ground(x, y, z); if (g === null) return null; const d = this.ctx.L.snowDepthAt(x, y); return g + d * LIFT - Math.max(0, d - 0.4) * 0.45; }
+  // (On a packed track they ride just clear of the snow as it's drawn; in deep powder they sink in some, down into the trench they cut: about as deep as it's pressed.)
+  surface(x, y, z) { const g = this.ground(x, y, z); if (g === null) return null; const d = this.ctx.L.snowDepthAt(x, y); return g + d * LIFT - Math.max(0, d - 0.4) * 0.45 + this.ctx.L.bermAt(x, y) * 0.06; }
   slopeAt(x, y, z) {
     const g = (a, b) => this.surface(a, b, z + 0.5) ?? z;
     return { x: (g(x + 0.5, y) - g(x - 0.5, y)), y: (g(x, y + 0.5) - g(x, y - 0.5)) };
@@ -95,7 +100,12 @@ export class Skis {
     s.steer += (steer - s.steer) * Math.min(1, dt * 9);
     s.tuck += ((fwd && !s.air ? 1 : 0) - s.tuck) * Math.min(1, dt * 5);
     s.plough += ((back && !s.air ? 1 : 0) - s.plough) * Math.min(1, dt * 6);
-    const flipIn = s.air ? (fwd ? 1 : 0) - (back ? 1 : 0) : 0;
+    // (On a track he's often tucked, or still turning, as he comes to a jump: that's no front flip,
+    // or spin, until it's let go and pressed again.)
+    const track = !!this.ctx.L.run.track, way = Math.abs(steer) > 0.3 ? Math.sign(steer) : 0;
+    if (!s.air) { s.held = track && fwd; s.turning = track ? Math.sign(s.steer) : 0; }
+    else { if (!fwd) s.held = false; if (s.turning && way !== s.turning) { s.turning = 0; s.steer = 0; } }
+    const flipIn = s.air ? (fwd && !s.held ? 1 : 0) - (back ? 1 : 0) : 0;
     if (this.popReq) { this.popReq = false; if (!s.air) { s.vz = POP + Math.max(0, s.vz); s.air = true; s.z += 0.05; s.takeoff = { x: s.x, y: s.y, z: s.z, sp: Math.hypot(s.vx, s.vy) }; s.airT = 0; s.spinAcc = 0; s.flipAcc = 0; } }
     const n = 4, h = dt / n;
     for (let i = 0; i < n && this.on; i++) this.sub(h, flipIn, fwd);
@@ -116,11 +126,16 @@ export class Skis {
       const ga = this.surface(s.x + fx * 0.8, s.y + fy * 0.8, s.z) ?? g0, gb = this.surface(s.x - fx * 0.8, s.y - fy * 0.8, s.z) ?? g0;
       const gl = this.surface(s.x - fy * 0.5, s.y + fx * 0.5, s.z) ?? g0, gr = this.surface(s.x + fy * 0.5, s.y - fx * 0.5, s.z) ?? g0;
       const along = clamp((ga - gb) / 1.6, -1.5, 1.5), side = clamp((gl - gr) / 1.0, -1.5, 1.5), q = 1 + along * along + side * side;
-      const N = G / Math.sqrt(q);
+      // On the wall of a berm (berm: 0 to 1), the turn presses him into the snow, so his edges hold
+      // however fast he comes; and the wall turns him, as it would a marble: the higher up it (the
+      // steeper) the tighter.
+      const track = this.ctx.L.bermAt(s.x, s.y), berm = track * smoothstep(0.08, 0.35, Math.abs(side));
+      const N = (G + berm * Math.max(0, side * v * s.w)) / Math.sqrt(q);
       const powder = this.ctx.L.snowDepthAt(s.x, s.y) > 0.3;
       // Steering: the skis bend into an arc, tighter slow than fast; tucked, wider; in powder, slower.
       const sp = Math.abs(v), R = R_CARVE * (1 + 0.6 * s.tuck);
-      const w = s.steer * Math.max(PIVOT, Math.min(sp / R, TURN_MAX)) * (powder ? 0.85 : 1);
+      const own = Math.max(PIVOT, Math.min(sp / R, TURN_MAX)) * (powder ? 0.85 : 1), wall = clamp((G * side) / Math.max(7, sp), -2, 2) * WALL_TURN * Math.sign(v || 1);
+      const w = s.steer * lerp(own, lerp(Math.min(own, TRACK_STEER), WALL_STEER, berm), track) + wall * berm + (track ? track * TRACK_EASE * (1 - Math.abs(s.steer)) * Math.sin(s.h - this.ctx.L.run.headingAt(this.ctx.L.run.frame(s.x, s.y).s)) : 0);
       s.h -= w * dt; s.w = w;
       // Along the skis: the slope, the air (less tucked), and friction (more in powder, much more
       // ploughing), which only ever slows them, down to a stop.
@@ -138,7 +153,9 @@ export class Skis {
       u = Math.sign(u) * Math.max(0, Math.abs(u) - grip);
       s.lat = clamp((v * w) / G, -1.3, 1.3);
       s.pitch += (Math.atan(-along) - s.pitch) * Math.min(1, dt * 12);
-      s.roll += (Math.atan(side) * 0.5 + Math.atan(s.lat) * 0.85 - s.roll) * Math.min(1, dt * 8);
+      // (He leans into his turns; on a berm, square to the wall, or thereabouts.)
+      s.bank = berm * Math.atan(side);
+      s.roll += (lerp(Math.atan(side) * 0.5 + Math.atan(s.lat) * 0.85, (Math.atan(side) + Math.atan(s.lat)) * 0.5, berm) - s.roll) * Math.min(1, dt * 8);
       s.flip += (0 - s.flip) * Math.min(1, dt * 10);
       s.vx = v * fx - u * fy; s.vy = v * fy + u * fx;
     } else {
@@ -146,7 +163,7 @@ export class Skis {
       // own pitch otherwise (the skis dip to follow his path).
       const sp = Math.hypot(s.vx, s.vy), k = 1 - AIR_DRAG * sp * dt;
       s.vx *= k; s.vy *= k;
-      const spin = s.steer * SPIN * dt; s.h -= spin; s.spinAcc += spin;
+      const spin = s.turning ? 0 : s.steer * SPIN * dt; s.h -= spin; s.spinAcc += spin;
       const fl = flipIn * FLIP * dt; s.flip += fl; s.flipAcc += fl;
       s.pitch += (Math.atan2(-s.vz, Math.max(4, sp)) * 0.6 - s.pitch) * Math.min(1, dt * 3);
       s.roll += (0 - s.roll) * Math.min(1, dt * 4);
@@ -366,7 +383,7 @@ export class Skis {
         const behind = this.surface(p.x - Math.cos(p.yaw) * 0.6, p.y - Math.sin(p.yaw) * 0.6, z) ?? z;
         const pitch = Math.atan2(behind - ahead, 1.2);
         ski.position.copy(V(p.x, p.y, z));
-        ski.quaternion.setFromEuler(E.set(pitch, p.yaw + Math.PI / 2, s.roll * 0.35, 'YXZ'));
+        ski.quaternion.setFromEuler(E.set(pitch, p.yaw + Math.PI / 2, (s.bank ?? 0) + (s.roll - (s.bank ?? 0)) * 0.35, 'YXZ'));
         feet.push(this.footFrom(ski, pitch - bodyPitch));
       }
     }

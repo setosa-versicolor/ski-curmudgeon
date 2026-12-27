@@ -5,7 +5,7 @@ game engine beyond [three.js](https://threejs.org), which comes from a CDN.
 
 **Playing:** steer with A/D (or the left half of a touch screen), W to tuck, S to snowplough, Space
 to hop. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis; R goes back
-to the top. N turns day to night.
+to the top. C (or the skier button) picks the course; N turns day to night.
 
 ## Running it
 
@@ -21,7 +21,7 @@ stamps every file's address with a version, so a returning player never gets a m
 
 | | |
 |---|---|
-| `courses/*.json` | A course: the mountain's shape, the line down it, jumps, powder, trees, banner. `src/mountain.js` explains each part. |
+| `courses/*.json` | A course: the mountain's shape, the line down it, berms, jumps, powder, trees, banner. `src/mountain.js` explains each part. `courses/index.json` lists them for the picker. |
 | `src/main.js` | The entry point: sets everything up and runs the loop. |
 | `src/mountain.js` | Turns a course into ground: heights, snow depth, slopes, what's in the way. |
 | `src/scenery.js` | Trees, jump markings and poles, the banner, far peaks, sky. |
@@ -33,7 +33,16 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/snow/`, `src/gpusnow.js` | Snow: how it settles, tracks pressed into it, wind, flakes, spray. |
 | `src/gpu*.js`, `chunks.js`, `weld.js`, `shadowlod.js` | Drawing, and keeping memory low enough for a phone. |
 
-Settings on the address: `?play` skips the how-to card, `?mode=night`, `?wind=0..1`, `?snow=0..1`,
+## Making a course
+
+Copy `courses/the-bobbin.json`, give it a new `id` (the same as its file name), and add it to
+`courses/index.json`. The line is drawn like a toy track: `[60]` is 60 m straight on, `[24, -90]` a
+right turn of 90 degrees on a 24 m radius (+ is left). With a `track`, every turn gets its berm by
+itself, the sharper the turn the higher the wall. Two rules: keep the radius at 20 m or more, or the
+banks on the inside of the turn run into each other; and leave 6 to 10 m straight between opposite
+turns. Then `npm run stamp`, and open it with `?course=its-id`.
+
+Settings on the address: `?course=the-bobbin`, `?play` skips the how-to card, `?mode=night`, `?wind=0..1`, `?snow=0..1`,
 `?lite` / `?full` for the phone or the desktop version, `?dpr=1` to fix the sharpness, `?timing` for
 how long loading took, `?crashlog` for saved crash reports.
 

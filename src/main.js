@@ -11,7 +11,7 @@ import { lightenShadows } from './shadowlod.js';
 import { chunkStatic } from './chunks.js';
 import { weldStatic } from './weld.js';
 import { Player } from './chuck.js';
-import { SkiRun } from './run.js';
+import { SkiRun, records, clock } from './run.js';
 import { Wind } from './snow/wind.js';
 import { TrailMap } from './snow/trail.js';
 import { Flakes } from './snow/flakes.js';
@@ -33,7 +33,11 @@ const versioned = (path) => path + new URL(import.meta.url).search;
 const loadStep = (t, f) => window.__load?.(t, f) ?? Promise.resolve();
 
 await loadStep('Reading the trail map…', 0.05);
-const course = await (await fetch(versioned('courses/curmudgeon-run.json'))).json();
+// Which course: ?course=…, or the last one chosen, or the first.
+const COURSE = 'skicurmudgeon.course';
+const courses = await (await fetch(versioned('courses/index.json'))).json();
+let chosen = params.get('course'); if (!chosen) try { chosen = localStorage.getItem(COURSE); } catch { /* private mode */ }
+const course = await (await fetch(versioned(`courses/${(courses.find((c) => c.id === chosen) ?? courses[0]).id}.json`))).json();
 const L = buildMountain(course);
 
 const canvas = $('game');
@@ -216,9 +220,26 @@ function fade(fn) {
 }
 const run = new SkiRun({ L, scene, player, puffs, trail, toast, fade, touch });
 let paused = false;
-const cards = ['settings', 'intro'];
+const cards = ['settings', 'intro', 'courses'];
 const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; };
 function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
+// The courses to choose from, each with his best time down it. (Another one is another mountain: the
+// page starts afresh with it.)
+function openCourses() {
+  const best = records(), list = $('courseList'); list.textContent = '';
+  for (const c of courses) {
+    const b = document.createElement('button'), text = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'), t = best[`time.${c.id}`];
+    name.textContent = c.name; about.textContent = `${c.about}${t ? ` Best: ${clock(t)}` : ''}`;
+    text.append(name, about); b.append(text, c.id === course.id ? '✓' : '›'); b.className = 'set'; b.dataset.course = c.id;
+    tapScroll(b, () => { if (c.id === course.id) { closeCard(); run.toTop(); } else goTo(c.id); });
+    list.append(b);
+  }
+  show('courses');
+}
+function goTo(id) {
+  try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
+  const q = new URLSearchParams(location.search); q.set('course', id); location.search = q;
+}
 const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (!paused) run.toTop(); }, night: () => setNight(!night) };
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
@@ -226,6 +247,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') actions.skis();
   if (e.code === 'KeyR') actions.top();
   if (e.code === 'KeyN') actions.night();
+  if (e.code === 'KeyC') openCourses();
   if (e.code === 'Slash') openIntro();
 });
 // Backup: if detection missed a touch screen, switch the touch controls on at the first touch.
@@ -251,6 +273,8 @@ const INTRO = 'skicurmudgeon.intro';
 const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, '1'); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
+tap($('tbCourses'), openCourses);
+tapScroll($('coursesDone'), closeCard);
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
 $('setSound').setAttribute('aria-checked', sound.on);
 tapScroll($('setCool'), () => setCool(!coolMode));

@@ -18,7 +18,7 @@ import { SNOW_UNIFORMS } from './snow/look.js';
 import { settleSnow } from './snow/settle.js';
 
 // ---------- the snow map ----------
-// A coarse map (2 m) over everywhere he can ski to, and a fine patch (0.5 m) over each jump, so its
+// A coarse map (2 m; 1 m where there's a banked track to draw) over everywhere he can ski to, and a fine patch (0.5 m) over each jump, so its
 // lip stays sharp. All in one texture, one above the other: ground height, snow depth.
 function bake(L, { x0, y0, s, nx, ny }, data, row0, W) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -31,8 +31,9 @@ function bake(L, { x0, y0, s, nx, ny }, data, row0, W) {
 export function bakeSnowMap(L) {
   // (From above the start to past where he's turned back, and as far out to the sides, with a
   // margin for how far the cover reaches.)
-  const R = L.run, B = R.bounds, M = 110, S = 2, ends = [];
-  for (const s of [-60, B.bottom + M]) for (const w of [-B.side - M, B.side + M]) ends.push(R.at(s, w));
+  const R = L.run, B = R.bounds, M = 110, S = R.track ? 1 : 2, ends = [];
+  for (let s = -60; s < B.bottom + M; s += 20) for (const w of [-B.side - M, B.side + M]) ends.push(R.at(s, w));
+  for (const w of [-B.side - M, B.side + M]) ends.push(R.at(B.bottom + M, w));
   const span = (k) => { const v = ends.map((p) => p[k]), a = Math.floor(Math.min(...v) / S) * S; return [a, Math.ceil((Math.max(...v) - a) / S) + 1]; };
   const [x0, nx] = span(0), [y0, ny] = span(1), PATCH = 77;
   const parts = [{ x0, y0, s: S, nx, ny }, ...R.kickers.map((k) => ({ x0: Math.round(k.x) - 16, y0: Math.round(k.y) - 16, s: 0.5, nx: PATCH, ny: PATCH }))];
