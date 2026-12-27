@@ -21,10 +21,10 @@ const G = 20, AIR_G = 16, MU = 0.05, POWDER_MU = 0.05, PLOUGH = 0.5, DRAG = 0.01
 // Edge grip (× the weight), the carve's radius and quickest turn, the turn on the spot, spin and
 // flip rates in the air (rad/s), the hardest landing he can ski away from (m/s into the slope),
 // and the pop.
-const EDGE = 1.25, R_CARVE = 7, TURN_MAX = 2.6, PIVOT = 1.6, SPIN = 5.5, FLIP = 4.6, CRASH_INTO = 14, POP = 4.6;
+const EDGE = 1.25, R_CARVE = 7, TURN_MAX = 2.6, PIVOT = 1.6, SPIN = 5.5, FLIP = 4.6, CRASH_INTO = 14, CRASH_PACKED = 16.5, POP = 4.6;
 // In a berm: how much of the turn the wall itself makes, and how fast steering turns him on top of
 // that (rad/s): into the turn for a lower, tighter line, away from it to ride up the wall.
-// (Down in the track, between berms, steering is calmer than on the open hill: it's narrow. And when he
+// (Down in the track, between berms, or in a park, steering is calmer than on the open hill: it's narrow. And when he
 // isn't steering, the skis ease round to run along it, as in a groove.)
 const WALL_TURN = 0.85, WALL_HOLD = 1.3, WALL_STEER = 1.15, TRACK_STEER = 1.5, TRACK_EASE = 0.9, TRACK_DRAG = 0.72;   // (and the air holds him back less: it's a fast place)
 // Snow by its layers (snow/layers.js). Ice: next to no friction, but the edges hardly hold, and answer
@@ -131,7 +131,7 @@ export class Skis {
     // front flip, or spin, until it's let go and pressed again.)
     const track = !!(this.ctx.L.run.track || this.ctx.L.run.park), way = Math.abs(steer) > 0.3 ? Math.sign(steer) : 0;
     if (s.rail) s.turning = 0; else if (!s.air) { s.held = track && fwd; s.turning = track ? Math.sign(s.steer) : 0; }
-    else { if (!fwd) s.held = false; if (s.turning && way !== s.turning) { s.turning = 0; s.steer = 0; } }
+    else { if (!fwd) s.held = false; if (s.turning && !way) { s.turning = 0; s.steer = 0; } }
     const flipIn = s.air ? (fwd && !s.held ? 1 : 0) - (back ? 1 : 0) : 0;
     if (this.popReq) {
       this.popReq = false;
@@ -189,7 +189,7 @@ export class Skis {
       // On the wall of a berm (berm: 0 to 1), the turn presses him into the snow, so his edges hold
       // however fast he comes; and the wall turns him, as it would a marble: the higher up it (the
       // steeper) the tighter.
-      const track = this.ctx.L.bermAt(s.x, s.y), berm = track * smoothstep(0.08, 0.35, Math.abs(side));
+      const track = this.ctx.L.bermAt(s.x, s.y), lane = this.ctx.L.run.park ? this.ctx.L.packedAt(s.x, s.y) : track, berm = track * smoothstep(0.08, 0.35, Math.abs(side));
       const N = (G + berm * Math.max(0, side * v * s.w)) / Math.sqrt(q);
       const powder = this.ctx.L.snowDepthAt(s.x, s.y) > 0.3, { ice, loose } = this.ctx.L.snowAt(s.x, s.y);
       s.ice = ice; s.loose = loose; s.side = side;
@@ -202,7 +202,7 @@ export class Skis {
         const T = this.ctx.L.run.track, f = this.ctx.L.run.frame(s.x, s.y), way = Math.sign(f.w), lip = T.bank(f.s, way).lip;
         if (Math.sign(side) === way && s.steer * way > -0.3) hold = way * berm * WALL_HOLD * smoothstep(lip - 3, lip - 0.4, Math.abs(f.w)) * smoothstep(-0.12, 0.06, way * wrap(s.h - this.ctx.L.run.headingAt(f.s)));
       }
-      const w = hold + s.steer * lerp(1, ICE_STEER, ice) * lerp(own, lerp(Math.min(own, TRACK_STEER), WALL_STEER, berm), track) + wall * berm + (track ? track * TRACK_EASE * (1 - Math.abs(s.steer)) * Math.sin(s.h - this.ctx.L.run.headingAt(this.ctx.L.run.frame(s.x, s.y).s)) : 0);
+      const w = hold + s.steer * lerp(1, ICE_STEER, ice) * lerp(own, lerp(Math.min(own, TRACK_STEER), WALL_STEER, berm), lane) + wall * berm + (lane ? lane * TRACK_EASE * (1 - Math.abs(s.steer)) * Math.sin(s.h - this.ctx.L.run.headingAt(this.ctx.L.run.frame(s.x, s.y).s)) : 0);
       s.h -= (w + (this.ctx.L.run.rails.length ? this.grind.guide(s) : 0)) * dt; s.w = w;
       // Along the skis: the slope, the air (less tucked), and friction (more in powder, much more
       // ploughing), which only ever slows them, down to a stop.
@@ -235,8 +235,11 @@ export class Skis {
       // was only keeping his balance with, as the rail ran out, isn't the start of a spin.)
       if (Math.abs(s.steer) < 0.2) s.balancing = false;
       if (Math.abs(s.steer) > 0.35 && (!s.balancing || s.airT > 0.3)) s.square = false;
-      const spin = s.square || s.turning ? 0 : s.steer * SPIN * (1 + 0.15 * (s.grab?.k ?? 0)) * dt; s.h -= spin; s.spinAcc += spin;
+      const easy = this.ctx.L.layers ? smoothstep(0.05, 0.4, s.airT) : 1;   // (on a packed course a spin winds up, so a nudge at the lip isn't one)
+      const spin = s.square || s.turning ? 0 : s.steer * SPIN * easy * (1 + 0.15 * (s.grab?.k ?? 0)) * dt; s.h -= spin; s.spinAcc += spin;
       if (s.square && sp > 1) s.h += this.offLine(Math.atan2(s.vy, s.vx)) * Math.min(1, dt * 14);
+      // (On a packed course, left alone, his skis come round to the way he's flying, or square backwards.)
+      if (this.ctx.L.layers && Math.abs(s.steer) < 0.25 && sp > 4) { const off = wrap(s.h - Math.atan2(s.vy, s.vx)), to = (Math.abs(off) > Math.PI / 2 ? wrap(off - Math.PI) : off) * Math.min(1, dt * 3.5); s.h -= to; s.spinAcc += to; }
       const fl = flipIn * FLIP * dt; s.flip += fl; s.flipAcc += fl;
       s.pitch += (Math.atan2(-s.vz, Math.max(4, sp)) * 0.6 - s.pitch) * Math.min(1, dt * 3);
       s.roll += (0 - s.roll) * Math.min(1, dt * 4);
@@ -262,8 +265,8 @@ export class Skis {
       const edge = sp > 1.5 && this.ctx.L.rockAt(ax, ay) > 0.3 && (this.surface(ax, ay, s.z) ?? g) < g - 1.3;
       // (Over a smooth crest the snow only ever drops away a little at a time: there it's how fast it
       // bends down under him that throws him.)
-      const vg = (g - s.z) / dt; s.bent = s.vg === undefined ? 0 : lerp(s.bent, (vg - s.vg) / dt, Math.min(1, dt * 30)); s.vg = vg;
-      if (this.ctx.L.layers && s.bent < -AIR_G * 1.1 && Math.abs(s.side) < 0.4 && sp > 10) { s.z = Math.max(g, s.z + vg * dt); s.vz = vg; this.takeOff(); }
+      const vg = (g - s.z) / dt, was = s.vg ?? vg; s.bent = s.vg === undefined ? 0 : lerp(s.bent, (vg - s.vg) / dt, Math.min(1, dt * 30)); s.vg = vg;
+      if (this.ctx.L.layers && s.bent < -AIR_G * 1.1 && Math.abs(s.side) < 0.4 && sp > 10) { s.z = Math.max(g, s.z + was * dt); s.vz = was; this.takeOff(); }
       else if ((g < fall - 0.04 && g < s.z - 0.02) || (edge && g < fall)) { s.z = fall; s.vz -= AIR_G * dt; this.takeOff(); }
       else { if (!edge) s.vz = (s.vz * 0.5 + ((g - s.z) / dt) * 0.5); s.z = g; }
       if (this.park && this.ctx.L.run.rails.length && this.grind.blocks(s, x0, y0)) this.crash('rail');
@@ -398,9 +401,9 @@ export class Skis {
     const t = s.takeoff, flown = t ? Math.hypot(s.x - t.x, s.y - t.y) : 0;
     this.lastAir = { t: s.airT, dist: flown, spin: s.spinAcc, flips: s.flipAcc, into, at: Date.now() };
     s.z = g;
-    const hardest = CRASH_INTO + 2.5 * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - 0.4) / 0.5, 0, 1);   // (deep powder's softer)
+    const packed = !!this.ctx.L.layers, hardest = packed ? CRASH_PACKED : CRASH_INTO + 2.5 * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - 0.4) / 0.5, 0, 1);   // (deep powder's softer)
     const holding = (s.grab?.k ?? 0) > 0.6;   // (hands still on his skis)
-    if (into < -hardest || (sp > 4 && across > 0.62) || flipOff > 0.8 || holding) {
+    if (into < -hardest || (sp > 4 && across > 0.62 && !(packed && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2))) || flipOff > 0.8 || holding) {
       this.lastAir.crash = into < -hardest ? 'hard' : flipOff > 0.8 ? 'flip' : holding ? 'grab' : 'across';
       this.crash(into < -hardest ? 'hard' : 'land', s.vz);
       return;
@@ -408,6 +411,7 @@ export class Skis {
     player.rig.land(-into); player.camShake = Math.max(player.camShake ?? 0, Math.min(1, -into / 14));
     { const df = Math.max(1, this.ctx.L.snowDepthAt(s.x, s.y) / 0.4);   // (deep powder: an explosion of it)
       if (into < -3) puffs.burst(s.x, -s.y, g + 0.1 + (df - 1) * 0.15, Math.round((10 + -into * 4) * df), (0.6 + -into / 12) * Math.sqrt(df)); }
+    if (across > 0.62) s.h = wrap(d > Math.PI / 2 ? dir + Math.PI : dir);   // (a little hop, or a nudge, come down crooked: the snow turns them straight)
     const keep = 1 - Math.min(0.3, -into * 0.015);
     s.vx *= keep; s.vy *= keep; s.vz = gz * keep; s.air = false;
     s.flip = wrap(s.flip); s.square = false;

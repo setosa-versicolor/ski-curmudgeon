@@ -6,6 +6,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { V, rng, tint, clean, geo, canvasTexture } from './util3d.js';
 import { applySnowLook } from './snow/look.js';
 import { chunkInstanced } from './chunks.js';
+import { park } from './park.js';
 
 export function buildScenery(L, { lite }) {
   const scene = new THREE.Group(), snow = applySnowLook(), rand = rng(L.course.trees.seed);
@@ -13,6 +14,7 @@ export function buildScenery(L, { lite }) {
   scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), mountains(rand));
   if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`)));
   if (L.run.track) scene.add(berms(L));
+  if (L.run.park) scene.add(park(L));
   if (L.course.banner) scene.add(banner(L, L.course.banner));
   scene.add(banner(L, { at: L.run.finish, text: 'FINISH' }));
   return { group: scene, trees: near, sky: sky() };
@@ -22,7 +24,7 @@ export function buildScenery(L, { lite }) {
 function ground(L, snow, lite) {
   const SIZE = 4600, N = lite ? 300 : 460, plane = new THREE.PlaneGeometry(SIZE, SIZE, N, N).rotateX(-Math.PI / 2), P = plane.attributes.position;
   for (let i = 0; i < P.count; i++) P.setY(i, L.landHeight(P.getX(i), -P.getZ(i)));
-  const g = L.run.track ? finer(L, plane, SIZE / N, lite ? 9 : 8) : plane;
+  const packed = L.run.track || L.run.park, g = packed ? finer(L, plane, SIZE / N, lite ? 9 : 8) : plane;
   g.computeVertexNormals();
   // (Left open over a ravine, which cliffs() draws: this would lie across the top of it like a lid.)
   if (L.ravine) {
@@ -31,9 +33,9 @@ function ground(L, snow, lite) {
     for (let t = 0; t < I.length; t += 3) if (!(hole(I[t]) && hole(I[t + 1]) && hole(I[t + 2]))) keep.push(I[t], I[t + 1], I[t + 2]);
     g.setIndex(keep);
   }
-  // (The ice on the berms shows from up the run.)
+  // (The ice shows from up the run.)
   let mat = snow;
-  if (L.run.track) {
+  if (packed) {
     const q = g.attributes.position, c = new Float32Array(q.count * 3);
     for (let i = 0; i < q.count; i++) { const { ice } = L.snowAt(q.getX(i), -q.getZ(i)); c[i * 3] = 1 - 0.5 * ice; c[i * 3 + 1] = 1 - 0.25 * ice; c[i * 3 + 2] = 1 - 0.05 * ice; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); mat = applySnowLook(new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 0.95, vertexColors: true }));
@@ -41,11 +43,11 @@ function ground(L, snow, lite) {
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'ground';
   return m;
 }
-// The same ground with each square (cell m wide) that a banked track touches cut into n × n, fine
+// The same ground with each square (cell m wide) that a banked track, or a park's lane, touches cut into n × n, fine
 // enough for its berms. (There it lies a little low, under the snow cover, which cuts the corners of
 // a lip differently.)
 function finer(L, plane, cell, n) {
-  const R = L.run, reach = R.track.reach, P = plane.attributes.position, I = plane.index.array, pos = Array.from(P.array), idx = [], at = new Map(), fine = new Set();
+  const R = L.run, reach = R.track ? R.track.reach : R.park.half + 10, P = plane.attributes.position, I = plane.index.array, pos = Array.from(P.array), idx = [], at = new Map(), fine = new Set();
   const key = (x, z) => `${Math.round((x * n) / cell)},${Math.round((z * n) / cell)}`;
   for (let i = 0; i < P.count; i++) at.set(key(P.getX(i), P.getZ(i)), i);
   const touches = (x, z) => { const { s, w } = R.frame(x, -z); return s > -cell && s < R.len + cell && Math.abs(w) < reach + cell * 0.71; };
@@ -64,7 +66,7 @@ function finer(L, plane, cell, n) {
       let y = null;
       if ((a === 0 || a === n) && !fine.has(key(x0 + (a ? cell : -cell), z0))) y = h(a / n, 0) + (h(a / n, 1) - h(a / n, 0)) * (b / n);
       if ((b === 0 || b === n) && !fine.has(key(x0, z0 + (b ? cell : -cell)))) y = h(0, b / n) + (h(1, b / n) - h(0, b / n)) * (a / n);
-      i = pos.length / 3; pos.push(x, y ?? L.landHeight(x, -z) - low(x, -z), z); at.set(k, i);
+      i = pos.length / 3; pos.push(x, y ?? (R.park ? L.terrainHeight : L.landHeight)(x, -z) - low(x, -z), z); at.set(k, i);
       return i;
     };
     for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const A = id(a, b), B = id(a + 1, b), C = id(a, b + 1), D = id(a + 1, b + 1); idx.push(A, C, B, C, D, B); }
@@ -155,7 +157,7 @@ function boulders(L, rand) {
 // Steel ones, painted, on posts; and logs, fallen trees with their stubs of branches still on. Built
 // lying along +z, their tops at y = 0, then stood where they go.
 function rails(L) {
-  if (L.run.park) return new THREE.Group();   // (a park's are another sort)
+  if (L.run.park) return new THREE.Group();   // (a park's are another sort: park.js)
   const R = L.run, out = new THREE.Group(), rand = rng(`${L.course.id} rails`), mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
   for (const r of R.rails) {
     const long = r.len * Math.hypot(1, r.slope), parts = [];
@@ -216,8 +218,8 @@ function kickers(L, snow) {
   const flagGeo = new THREE.BufferGeometry(); flagGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 1.75, 0, 0, 1.35, 0, 0.55, 1.55, 0], 3)); flagGeo.computeVertexNormals();
   let poles = 0;
   for (const k of R.kickers) {
-    // For seeing it from up the run (close by, the snow cover draws it, tracks and all).
-    {
+    // For seeing it from up the run (close by, the snow cover draws it, tracks and all; in a park, the ground's fine enough).
+    if (!R.park) {
       const half = 16, st = 0.5, n = Math.round((2 * half) / st), pos = [], idx = [], on = [];
       for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
         const x = k.x - half + i * st, y = k.y - half + j * st;
@@ -237,7 +239,8 @@ function kickers(L, snow) {
     const across = [], sides = [[], []];
     for (let w = -k.half; w <= k.half + 1e-6; w += 0.4) across.push([top(k.at - 0.55, w), top(k.at - 0.15, w)]);
     for (let s = k.at - k.ramp - 3; s <= k.at - 0.6 + 1e-6; s += 0.5) [-1, 1].forEach((sd, i) => sides[i].push([top(s, sd * k.half + 0.125), top(s, sd * k.half - 0.125)]));
-    for (const pairs of [across, ...sides]) { const m = new THREE.Mesh(strip(pairs), dye); m.receiveShadow = true; out.add(m); }
+    const knuckle = []; if (k.deck) for (let w = -k.half; w <= k.half + 1e-6; w += 0.4) knuckle.push([top(k.at + k.deck, w), top(k.at + k.deck + 0.3, w)]);   // (where a table's landing begins)
+    for (const pairs of [across, ...sides, ...(k.deck ? [knuckle] : [])]) { const m = new THREE.Mesh(strip(pairs), dye); m.receiveShadow = true; out.add(m); }
     const pole = (s, w, flag) => {
       const [x, y] = R.at(s, w + k.across), z = L.terrainHeight(x, y), p = new THREE.Mesh(poleGeo, poles++ % 2 ? WHITE : ORANGE);
       p.position.copy(V(x, y, z)); p.castShadow = true; out.add(p);

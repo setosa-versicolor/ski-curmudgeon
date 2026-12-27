@@ -25,7 +25,7 @@ export class SkiRun {
     this.tricks = ctx.L.run.park ? new Tricks(ctx.toast) : null;   // (in a park, tricks score)
     this.skis.onLand = (a) => this.landed(a);
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
-    this.skis.grind.onCatch = (r) => ctx.onRail?.(true, r);
+    this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Keep your balance: steer against the way he tips!'); } };
     this.skis.onCrash = (c) => {
       ctx.onRail?.(false); this.lost = this.tricks?.crash() ?? 0;
       this.wipe = { ...c, from: { x: c.x, y: c.y } }; this.crashes++;
@@ -104,7 +104,9 @@ export class SkiRun {
     if (this.tricks) {
       const spins = Math.round(Math.abs(a.spin) / Math.PI) * 180, flips = Math.round(Math.abs(a.flips) / (Math.PI * 2));
       const trick = [spins >= 180 ? `${spins}` : '', flips ? `${flips > 1 ? (flips === 2 ? 'double ' : 'triple ') : ''}${a.flips > 0 ? 'front' : 'back'}flip` : ''].filter(Boolean).join(' ');
-      this.tricks.air(a, trick, spins, flips);
+      const grabs = a.line.flatMap((l) => l.grabs), held = [...new Set(grabs.map((g) => g.name))].join(' to ');
+      this.tricks.air(a, held ? (trick ? `${trick} ${held}` : `${held} grab`) : trick, spins, flips, grabs);
+      for (const g of grabs) this.record('grab', +g.t.toFixed(1));
       if (a.t >= 0.45) { this.record('air', +a.t.toFixed(2)); this.record('jump', +a.dist.toFixed(1)); if (spins) this.record('spin', spins); if (flips) this.record('flips', flips); }
       return;
     }
@@ -147,9 +149,9 @@ export class SkiRun {
     const s = this.skis.s, { L } = this.ctx;
     if (this.skis.on) {
       const sp = Math.hypot(s.vx, s.vy), m = s.rail;
-      // On a park's rail: which way he's tipping, on the bar. (On another, how far: full, he's off.)
+      // On a rail: which way he's tipping, on the bar.
       if (m && this.tricks) return { label: `${this.tricks.label} · ${Math.abs(s.slide) > 1 ? 'BOARDSLIDE' : m.r.box ? 'BOX' : 'RAIL'}`, value: 0, tip: -m.tip * (Math.cos(s.h - m.r.heading) >= 0 ? 1 : -1), warn: Math.abs(m.tip) > 0.6 };
-      if (m) return { label: `${m.r.kind.toUpperCase()} ${Math.abs(m.u - m.from).toFixed(0)} m · balance`, value: Math.abs(m.bal), warn: Math.abs(m.bal) > 0.6 };
+      if (m) return { label: `${m.r.kind.toUpperCase()} ${Math.abs(m.u - m.from).toFixed(0)} m · balance`, value: 0, tip: -m.bal, warn: Math.abs(m.bal) > 0.6 };
       if (this.tricks) return { label: `${this.tricks.label} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 30, warn: false };
       if (s.grab?.k === 1) return { label: `${s.grab.g.name.toUpperCase()} GRAB ${s.grab.t.toFixed(1)} s`, value: sp / 30, warn: false };
       return { label: `${this.time !== null ? clock(this.time, this.done ? 1 : 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h${s.air ? ` · AIRBORNE ${s.airT.toFixed(1)} s` : s.ice > 0.5 ? ' · ICE' : ''}`, value: sp / (L.run.track ? 36 : 30), warn: L.run.track ? s.ice > 0.5 : sp > 22 };

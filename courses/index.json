@@ -13,5 +13,10 @@
     "id": "the-bobbin",
     "name": "The Bobbin",
     "about": "Steep, fast and banked all the way: walls over your head, with ice along the top."
+  },
+  {
+    "id": "candy-cane-park",
+    "name": "Candy Cane Park",
+    "about": "Jumps, rails and boxes. Spin, flip and slide; string tricks together for a bigger score."
   }
 ]

@@ -15,11 +15,11 @@ export class Tricks {
     const n = this.list.length;
     this.toast(`${name}! ${num(this.list[n - 1].points)}${n > 1 ? ` · combo ×${n}` : ''}`);
   }
-  // A jump landed (or come down on a rail). a: from skis.js's onLand; name: its spins and flips.
-  air(a, name, spins, flips) {
+  // A jump landed (or come down on a rail). a: from skis.js's onLand; name: its spins, flips and grabs.
+  air(a, name, spins, flips, grabs = []) {
     if (!name && a.t < 0.7) return;
     const half = spins / 180;
-    this.add(name ? name[0].toUpperCase() + name.slice(1) : 'Big air', a.t * 100 + 50 * half * (half + 1) + 400 * flips * (flips + 1) / 2);
+    this.add(name ? name[0].toUpperCase() + name.slice(1) : 'Big air', a.t * 100 + 50 * half * (half + 1) + 400 * flips * (flips + 1) / 2 + grabs.reduce((n, g) => n + 80 + 200 * g.t, 0));   // (a grab: the longer held, the more)
   }
   rail(g) {
     if (g.dist < 3) return;

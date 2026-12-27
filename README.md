@@ -12,6 +12,7 @@ flipping forward, a nose; flipping back, a tail; both at once, a japan. Let go b
 
 **Rails and logs:** ski on at the flagged end, or hop on. Steer as you land on one to slide across it.
 Steer against the way you're tipping to keep your balance (the bar at the top); Space hops off.
+In Candy Cane Park, W or S turns him across a rail, and tricks and grabs score points.
 
 ## Running it
 
@@ -33,7 +34,8 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/scenery.js` | Trees, jump markings and poles, rails, cliffs and boulders, the banner, far peaks, sky. |
 | `src/town.js`, `backdrop/` | Hooville in the distance: a flat picture of each building, and of its lit windows. |
 | `src/run.js` | A run: start, finish, bounds, wipeouts, records. |
-| `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails, landings, crashes, gear flying. The numbers at the top set the feel. |
+| `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
+| `src/rails.js`, `src/park.js`, `src/tricks.js` | A park's rails and boxes: how they ride, how they look; and the points for tricks and combos. |
 | `src/chuck.js`, `character.js`, `locomotion.js`, `ragdoll.js` | Chuck on foot, his body, how he moves, how he falls; and the camera. |
 | `src/chuckreal*.js`, `chuckhead.js`, `chuckhands.js`, `chuckscarf.js` | His detailed look, used wherever WebGPU runs. |
 | `src/snow/`, `src/gpusnow.js` | Snow: how it settles, tracks pressed into it, wind, flakes, spray. |
@@ -50,6 +52,9 @@ the walls, so the hill wants to be steep: he needs about 90 km/h round a 24 m tu
 degrees. `rolls` are humps across the straights that throw him. Two rules: keep the radius at 20 m or more, or the
 banks on the inside of the turn run into each other; and leave 6 to 10 m straight between opposite
 turns. Then `npm run stamp`, and open it with `?course=its-id`.
+
+For a park, see `courses/candy-cane-park.json`: a straight line, a packed lane (`park`), `kickers` with a
+`deck` and a landing (`run`), and `rails`. A course with a `park` is scored instead of timed.
 
 Settings on the address: `?course=the-bobbin`, `?play` skips the how-to card, `?mode=night`, `?wind=0..1`, `?snow=0..1`,
 `?lite` / `?full` for the phone or the desktop version, `?dpr=1` to fix the sharpness, `?timing` for

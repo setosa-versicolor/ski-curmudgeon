@@ -144,7 +144,7 @@ export function buildMountain(course) {
   // high that puts the lip above the slope.)
   R.kickers = course.kickers.map((k) => {
     const [lx, ly] = R.at(k.at, k.across), h = R.headingAt(k.at), dx = Math.cos(h), dy = Math.sin(h), fall = (land(lx + dx, ly + dy) - land(lx - dx, ly - dy)) / 2, K = k.lipSlope - fall;
-    return { ...k, x: lx, y: ly, heading: h, K, H: (K * k.ramp) / 2 };
+    return { ...k, back: k.back ?? k.deck + k.run, x: lx, y: ly, heading: h, K, H: (K * k.ramp) / 2 };
   });
   // A park's rails, and the ramps up to them: a gentle rise that ends along the rail.
   R.rails = (park && course.rails ? course.rails : []).map((r) => {

@@ -1,0 +1,36 @@
+{
+  "id": "candy-cane-park",
+  "name": "Candy Cane Park",
+  "mountain": { "peak": [0, 1600], "height": 420, "radius": 900, "steepness": 1.1 },
+  "line": [[0, 1570], [0, 850]],
+  "park": { "half": 12 },
+  "start": 40,
+  "finish": 668,
+  "bounds": { "bottom": 790, "side": 70 },
+  "powder": { "depth": 0.7, "from": [10, 40], "to": [660, 740], "side": [60, 90] },
+  "kickers": [
+    { "at": 155, "across": 4, "ramp": 8, "half": 3, "edge": 1.2, "lipSlope": -0.1, "deck": 5, "run": 11, "groom": 40, "runIn": 6 },
+    { "at": 215, "across": 0, "ramp": 9, "half": 3.4, "edge": 1.2, "lipSlope": -0.04, "deck": 6, "run": 14, "groom": 40, "runIn": 6 },
+    { "at": 336, "across": 6, "ramp": 9, "half": 3, "edge": 1.2, "lipSlope": -0.04, "deck": 6, "run": 14, "groom": 40, "runIn": 6 },
+    { "at": 470, "across": 0, "ramp": 11, "half": 3.6, "edge": 1.4, "lipSlope": 0, "deck": 8, "run": 18, "groom": 40, "runIn": 6 },
+    { "at": 605, "across": 0, "ramp": 13, "half": 4, "edge": 1.4, "lipSlope": 0.06, "deck": 10, "run": 22, "groom": 40, "runIn": 6 }
+  ],
+  "rails": [
+    { "at": 98, "across": 5, "len": 10, "up": [0.4], "box": true },
+    { "at": 98, "across": -5, "len": 12, "up": [0.45] },
+    { "at": 152, "across": -6, "len": 14, "up": [0.5], "box": true },
+    { "at": 270, "across": 7, "len": 13, "up": [0.4, 0.95, 1.2, 0.95, 0.4], "box": true },
+    { "at": 270, "across": 0, "len": 18, "up": [0.5] },
+    { "at": 270, "across": -7, "len": 16, "up": [0.7, 0.35, 0.9, 0.5] },
+    { "at": 326, "across": -4, "len": 24, "up": [0.6] },
+    { "at": 398, "across": 0, "len": 12, "up": [0.55] },
+    { "at": 413, "across": 0, "len": 13, "up": [0.5], "ramp": 0 },
+    { "at": 400, "across": 7, "len": 16, "up": [0.45], "box": true },
+    { "at": 400, "across": -7, "len": 14, "up": [0.45, 1.0, 1.3, 1.0, 0.45] },
+    { "at": 536, "across": 0, "len": 32, "up": [0.6] },
+    { "at": 538, "across": 7, "len": 18, "up": [0.45], "box": true },
+    { "at": 538, "across": -7, "len": 20, "up": [0.8, 0.4, 0.9, 0.4] }
+  ],
+  "trees": { "count": 5500, "clear": 18, "band": [0, 760], "side": 70, "seed": "candy-cane-park", "view": [[0, 850], [0, 0]], "woods": { "gap": 9, "deep": 36 } },
+  "banner": { "at": 54, "text": "CANDY CANE PARK" }
+}
