@@ -502,7 +502,7 @@ function updatePage() {
   plate(m.label);
   const tip = m.tip !== undefined, F = $('meterFill').style; $('meter').classList.toggle('tip', tip);
   F.width = tip ? '' : `${Math.round(Math.max(0, Math.min(1, m.value)) * 100)}%`; F.left = tip ? `${(50 + 48 * Math.max(-1, Math.min(1, m.tip))).toFixed(1)}%` : '';
-  $('meter').classList.toggle('warn', m.warn); $('meter').classList.toggle('alarm', !!(m.warn && (tip || m.alarm)));
+  $('meter').classList.toggle('rest', !!m.rest); $('meter').classList.toggle('warn', m.warn); $('meter').classList.toggle('alarm', !!(m.warn && (tip || m.alarm)));
 }
 
 // ---------- when the phone's graphics give out ----------

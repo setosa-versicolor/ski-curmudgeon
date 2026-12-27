@@ -194,7 +194,7 @@ export class SkiRun {
     if (a.t >= 0.45) { best('air', +a.t.toFixed(2), 'most air'); best('jump', +a.dist.toFixed(1), 'longest jump'); }
     const trick = names.join(' + ');
     if (!trick && a.t <= 0.9) return;
-    this.ctx.toast({ kind: 'trick', title: trick ? trick[0].toUpperCase() + trick.slice(1) : 'Big air', rows: slid ? [] : [['s in the air', a.t.toFixed(1)], ['m far', a.dist.toFixed(0)]], tag: a.into < -10 ? 'Stomped it!' : null, news: [...news] });
+    this.ctx.toast({ kind: 'trick', title: trick ? trick[0].toUpperCase() + trick.slice(1) : 'Big air', rows: slid ? [] : [['s', a.t.toFixed(1)], ['m', a.dist.toFixed(0)]], tag: a.into < -10 ? 'Stomped it!' : null, news: [...news] });
   }
 
   onTrack(s, w) { const T = this.ctx.L.run.track; return Math.abs(w) < T.bank(s, w < 0 ? -1 : 1).lip + 2; }
@@ -225,7 +225,7 @@ export class SkiRun {
       return { label: `${this.time !== null ? clock(this.time, this.done ? 1 : 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h${s.air ? ` · AIRBORNE ${s.airT.toFixed(1)} s` : s.sliding > 0.8 ? ' · SLIDE!' : s.ice > 0.5 ? ' · ICE' : ''}`, value: sp / (L.run.track ? 36 : 30), warn: L.run.track ? s.ice > 0.5 || s.sliding > 0.8 : sp > 22 };
     }
     const r = this.rec;
-    return { label: `Best: ${r.air ? `${r.air} s of air` : 'no air yet'}${r.wipeout ? ` · ${r.wipeout.toFixed(0)} m tumble` : ''}${r.spin ? ` · ${r.spin}°` : ''}${r.rail ? ` · ${r.rail} m slide` : ''}`, value: 0, warn: false };
+    return { label: `Best: ${r.air ? `${r.air} s of air` : 'no air yet'}${r.wipeout ? ` · ${r.wipeout.toFixed(0)} m tumble` : ''}${r.spin ? ` · ${r.spin}°` : ''}${r.rail ? ` · ${r.rail} m slide` : ''}`, value: 0, warn: false, rest: true };
   }
 
   // Off his skis, he can clip back in as soon as the worst is over: no need to lie there, or get up first.
