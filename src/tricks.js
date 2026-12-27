@@ -29,8 +29,8 @@ export class Tricks {
   }
   rail(g) {
     if (g.dist < 3) return;
-    const across = g.across > g.t * 0.4;
-    this.add(`${across ? 'Boardslide' : g.rail.box ? 'Box' : 'Rail'}${g.slipped ? ', nearly' : g.dist > 20 ? ', the long one' : ''}`, (g.dist * 15 + g.across * 250) * (g.slipped ? 0.5 : 1));
+    const across = g.across > g.t * 0.4, half = Math.round(Math.abs(g.turned) / Math.PI);   // (half: half turns made along it)
+    this.add(`${across ? 'Boardslide' : g.rail.box ? 'Box' : 'Rail'}${half ? ` ${half * 180}` : ''}${g.slipped ? ', nearly' : g.dist > 20 ? ', the long one' : ''}`, (g.dist * 15 + g.across * 250 + 100 * half * (half + 1)) * (g.slipped ? 0.5 : 1));
   }
   // busy: in the air or on a rail.
   update(dt, busy) {

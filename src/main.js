@@ -324,7 +324,7 @@ function tapScroll(el, fn) {
   el.addEventListener('pointerup', (e) => { if (down?.id !== e.pointerId) return; down = null; e.preventDefault(); e.stopPropagation(); fn(); });
 }
 const INTRO = 'skicurmudgeon.intro';
-const INTRO_V = '3';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
+const INTRO_V = '4';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
 const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));

@@ -14,9 +14,10 @@ when he's slow, nothing much over 85 km/h, and he can't tuck meanwhile. (Not in 
 **Grabs:** in the air, hold Shift or J (or the Grab button). Straight, it's a safety; spinning, a mute;
 flipping forward, a nose; flipping back, a tail; both at once, a japan. Let go before you land.
 
-**Rails and logs:** ski on at the flagged end, or hop on. Steer as you land on one to slide across it.
-Steer against the way you're tipping to keep your balance (the bar at the top); Space hops off.
-In Candy Cane Park, W or S turns him across a rail, and tricks and grabs score points.
+**Rails and logs:** ski on at the flagged end, or hop on. Nothing pulls him
+to one: line it up yourself. On it, steering turns him, right round if you like, but tips him over that way
+too; steer back to right him (the bar at the top) before he falls off. Losing it while he's sideways usually means a
+crash. Space hops off. In Candy Cane Park, slides, turns, tricks and grabs score points.
 
 ## Running it
 

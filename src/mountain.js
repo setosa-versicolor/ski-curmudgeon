@@ -150,11 +150,12 @@ export function buildMountain(course) {
     return { ...k, back: k.back ?? k.deck + k.run, x: lx, y: ly, heading: h, K, H: (K * k.ramp) / 2 };
   });
   // A park's rails, and the ramps up to them: a gentle rise that ends along the rail.
+  // (Long enough, for how high it goes, that he stays on the snow at speed and skis straight on: a short one throws him over the rail.)
   R.rails = (park && course.rails ? course.rails : []).map((r) => {
     const [x, y] = R.at(r.at, r.across), heading = R.headingAt(r.at), hx = Math.cos(heading), hy = Math.sin(heading), up = r.up, n = up.length - 1;
     const over = (u) => { const q = Math.max(0, Math.min(1, u / r.len)) * n, i = Math.min(n - 1, Math.floor(q)); return n ? up[i] + (up[i + 1] - up[i]) * (q - i) : up[0]; };
     const z = (u) => land(x + hx * u, y + hy * u) + PACKED + over(u);
-    return { ...r, x, y, heading, hx, hy, ramp: r.ramp ?? 6, half: r.box ? 0.3 : 0.06, z, slope: (u) => (z(u + 0.3) - z(u - 0.3)) / 0.6 };
+    return { ...r, x, y, heading, hx, hy, ramp: r.ramp ?? Math.sqrt(6 * r.up[0] / 0.026), half: r.box ? 0.3 : 0.06, z, slope: (u) => (z(u + 0.3) - z(u - 0.3)) / 0.6 };
   });
   const ramps = R.rails.filter((r) => r.ramp).map((r) => { const [x, y] = R.at(r.at - 0.4, r.across); return { at: r.at - 0.4, across: r.across, x, y, heading: r.heading, ramp: r.ramp, back: 0.5, half: 1.1, edge: 0.4, H: r.up[0] + 0.04, gentle: true }; });
   R.features = [...R.kickers, ...ramps];

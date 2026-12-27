@@ -25,7 +25,7 @@ export class SkiRun {
     this.tricks = ctx.L.run.park ? new Tricks(ctx.toast) : null;   // (in a park, tricks score)
     this.skis.onLand = (a) => this.landed(a);
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
-    this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Keep your balance: steer against the way he tips!'); } };
+    this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Steer to turn, but it tips him over: steer back before he falls!'); } };
     this.skis.onCrash = (c) => {
       ctx.onRail?.(false); this.lost = this.tricks?.crash() ?? 0;
       this.wipe = { ...c, from: { x: c.x, y: c.y } }; this.crashes++;
@@ -119,7 +119,7 @@ export class SkiRun {
         // (Slipping onto one for a moment isn't a trick.)
         if (l.len < 2) continue;
         slid = true;
-        names.push(`${l.rail} ${l.across ? 'slide' : 'ride'} ${l.len.toFixed(0)} m${l.fell ? ' (fell off)' : ''}`);
+        names.push(`${l.rail} ${l.across ? 'slide' : 'ride'} ${l.len.toFixed(0)} m${Math.abs(l.turned) > 2.6 ? ` with a ${Math.round(Math.abs(l.turned) / Math.PI) * 180}` : ''}${l.fell ? ' (fell off)' : ''}`);
         best('rail', +l.len.toFixed(1), 'longest slide');
         continue;
       }
@@ -151,7 +151,7 @@ export class SkiRun {
     if (this.skis.on) {
       const sp = Math.hypot(s.vx, s.vy), m = s.rail;
       // On a rail: which way he's tipping, on the bar.
-      if (m && this.tricks) return { label: `${this.tricks.label} · ${Math.abs(s.slide) > 1 ? 'BOARDSLIDE' : m.r.box ? 'BOX' : 'RAIL'}`, value: 0, tip: -m.tip * (Math.cos(s.h - m.r.heading) >= 0 ? 1 : -1), warn: Math.abs(m.tip) > 0.6 };
+      if (m && this.tricks) return { label: `${this.tricks.label} · ${Math.abs(Math.sin(m.rel)) > 0.7 ? 'BOARDSLIDE' : m.r.box ? 'BOX' : 'RAIL'}`, value: 0, tip: -m.bal, warn: Math.abs(m.bal) > 0.6 };
       if (m) return { label: `${m.r.kind.toUpperCase()} ${Math.abs(m.u - m.from).toFixed(0)} m · balance`, value: 0, tip: -m.bal, warn: Math.abs(m.bal) > 0.6 };
       if (this.tricks) return { label: `${this.tricks.label} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 30, warn: false };
       if (s.grab?.k === 1) return { label: `${s.grab.g.name.toUpperCase()} GRAB ${s.grab.t.toFixed(1)} s`, value: sp / 30, warn: false };
