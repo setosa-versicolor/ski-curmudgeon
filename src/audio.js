@@ -114,6 +114,8 @@ export class Sound {
     this.railG.gain.setTargetAtTime(k ? (kind === 'rail' ? 0.09 : 0.16) * (0.35 + 0.65 * k) : 0, now, 0.03);
     if (k) this.railF.frequency.setTargetAtTime(kind === 'rail' ? 1500 + 1700 * k : 380 + 420 * k, now, 0.05);
   }
+  // Both poles into the snow: a soft crunch; on ice, a tick.
+  pole(ice, k) { if (this.ready) { this.burst({ dur: 0.09, f: 900 + 1800 * ice, q: 0.8, gain: 0.07 * k, attack: 0.004 }); this.burst({ t: 0.05, dur: 0.2, f: 500, to: 1100, q: 0.6, gain: 0.04 * k, attack: 0.05 }); } }
   scrape(k) { if (this.ready) this.burst({ dur: 0.18, f: 1900, to: 900, q: 0.8, gain: 0.08 + 0.14 * k }); }
   tumble() {
     if (!this.ready) return;

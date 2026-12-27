@@ -324,7 +324,7 @@ function tapScroll(el, fn) {
   el.addEventListener('pointerup', (e) => { if (down?.id !== e.pointerId) return; down = null; e.preventDefault(); e.stopPropagation(); fn(); });
 }
 const INTRO = 'skicurmudgeon.intro';
-const INTRO_V = '2';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
+const INTRO_V = '3';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
 const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
@@ -462,6 +462,7 @@ function updatePage() {
   if (a !== jumpLabel) { jumpLabel = a; $('btnJump').textContent = a === 'slide' ? 'Slide' : a === 'up' ? 'Get up' : 'Jump'; $('btnJump').classList.toggle('alt', a !== 'jump'); }
   const off = run.canClipIn;
   $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off); $('btnGrab').classList.toggle('on', run.skis.on && !L.run.pipe);
+  { const s = run.skis.s, on = run.skis.on && !s.air && !s.rail; setText('btnGrab', on ? 'Pole' : 'Grab'); $('btnGrab').classList.toggle('idle', on && Math.hypot(s.vx, s.vy) > 24); }   // (idle: too fast for poles)
   const m = run.meter();
   setText('meterLabel', m.label);
   const tip = m.tip !== undefined, F = $('meterFill').style; $('meter').classList.toggle('tip', tip);

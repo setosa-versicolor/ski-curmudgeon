@@ -7,6 +7,10 @@ game engine beyond [three.js](https://threejs.org), which comes from a CDN.
 to hop. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis; R goes back
 to the top. N turns day to night, and C (or the skier button) picks the course.
 
+**Poling:** on the snow, tap Shift or J (or the Pole button, which is Grab in the air) to push with both poles.
+Tap again just as his hands come back up and each push is stronger; hold it for a steady plod. It's worth most
+when he's slow, nothing much over 85 km/h, and he can't tuck meanwhile. (Not in the halfpipe, where he has no poles.)
+
 **Grabs:** in the air, hold Shift or J (or the Grab button). Straight, it's a safety; spinning, a mute;
 flipping forward, a nose; flipping back, a tail; both at once, a japan. Let go before you land.
 

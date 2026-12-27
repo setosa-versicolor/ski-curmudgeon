@@ -33,6 +33,10 @@ const WALL_TURN = 0.25, WALL_STEER = 2.2, TRACK_STEER = 1.7, TRACK_EASE = 0.9, T
 const ICE_MU = 0.012, ICE_EDGE = 0.3, ICE_STEER = 0.6, LOOSE_MU = 0.11;
 // Live snow (snow/pack.js): how hard deep loose snow is to plough through (/m, a metre of it), and how much of it he sinks into.
 const DEEP = 0.09, SINK = 0.7;
+// Poling: a stroke is a reach forward, a push and a swing back up (s, up to the end of each); how much speed a good
+// one's worth (m/s) from slow, and between which speeds that fades to nothing; in good time, up to three better
+// strokes running, each by so much; and just holding the button, a steady plod.
+const REACH = 0.1, PUSH = 0.34, STROKE = 0.62, SHOVE = 2.4, POLE_FADE = [6, 26], RHYTHM = 0.12, PLOD = 0.85;
 const GAP = 0.16;   // each ski this far out from his middle
 const LIFT = 1.0;   // he rides this far up the snow's depth (at speed skis plane on top, so you can see them)
 // Into a cliff faster than this (m/s, square on) and he's over; slower, he's turned aside.
@@ -127,7 +131,7 @@ export class Skis {
     let fwd = k.has('KeyW') || k.has('ArrowUp'), back = k.has('KeyS') || k.has('ArrowDown');
     if (Math.hypot(player.stick.x, player.stick.y) > 0.15) { steer = clamp(player.stick.x * 1.3, -1, 1); fwd = player.stick.y > 0.4; back = player.stick.y < -0.4; }
     s.steer += (steer - s.steer) * Math.min(1, dt * 9);
-    s.tuck += ((fwd && !s.air ? 1 : 0) - s.tuck) * Math.min(1, dt * 5);
+    s.tuck += ((fwd && !s.air && !s.pole?.k ? 1 : 0) - s.tuck) * Math.min(1, dt * 5);
     s.plough += ((back && !s.air ? 1 : 0) - s.plough) * Math.min(1, dt * 6);
     s.fwd = fwd; s.back = back; s.noRail = Math.max(0, (s.noRail ?? 0) - dt);
     // (On a track, or in a park, he's often tucked, or still turning, as he comes to a jump: that's no
@@ -153,7 +157,8 @@ export class Skis {
       if (s.rail) { if (this.park) this.grind.hop(s); else { this.offRail('hop'); s.vz += POP; } }
       else if (!s.air) { s.vz = POP + Math.max(0, s.vz); s.z += 0.05; this.takeOff(); }
     }
-    if (!run.pipe) this.grabbing(dt, k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyJ') || !!player.grabHeld, steer, flipIn);
+    const pad = k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyJ') || !!player.grabHeld, spent = this.poling(dt, pad);
+    if (!run.pipe) this.grabbing(dt, pad && !spent, steer, flipIn);
     const n = 4, h = dt / n;
     for (let i = 0; i < n && this.on; i++) this.sub(h, flipIn, fwd);
     if (!this.on) return;
@@ -170,6 +175,36 @@ export class Skis {
     s.air = true; s.takeoff = { x: s.x, y: s.y, z: s.z, sp: Math.hypot(s.vx, s.vy) };
     s.airT = 0; s.spinAcc = 0; s.flipAcc = 0; s.grabs = []; s.vg = undefined; s.bent = 0;
   }
+
+  // Poling, on the snow: each press is a push with both poles (held, one after another). Pressed again just as his
+  // hands come back up, he's in his rhythm, and pushes harder; hammering at it only breaks it. Standing up to pole
+  // he's out of his tuck. No use going fast: the poles can't keep up.
+  // (s.pole: t, how far through the stroke; k, how strong; next: pressed for another. True if the button's
+  // been held for poling, so it's no grab when he takes off.)
+  poling(dt, held) {
+    const s = this.s, { player } = this.ctx, tap = (held && !this.padWas) || !!player.grabTap, sp = Math.hypot(s.vx, s.vy);
+    this.padWas = held; player.grabTap = false;
+    this.padT = held ? (this.padT ?? 0) + dt : 0; if (!held) this.spent = false;
+    s.shove = 0; s.poleT = (s.poleT ?? 9) + dt;   // (poleT: since the last stroke ended)
+    if (s.air || s.rail || s.plough > 0.5 || this.ctx.L.run.pipe) { s.pole = null; s.beat = 0; return this.spent; }
+    const can = sp < POLE_FADE[1]; let p = s.pole;
+    if (p) {
+      if (tap) { if (p.t > STROKE * 0.65) p.next = true; else if (p.t > 0.08) s.beat = 0; }
+      if ((p.t += dt) >= STROKE) { s.pole = null; s.poleT = p.t - STROKE; if (p.next && can) this.stroke(1); }
+    } else if (tap && can) this.stroke(1);
+    if (!s.pole && held && can && this.padT > 0.2) { s.beat = 0; this.stroke(PLOD); }
+    // (Pushing off with the poles from a standstill, going forward: as it was, but now he's seen to do it.)
+    if (!s.pole && s.fwd && sp < 3) { s.beat = 0; this.stroke(0); }
+    if ((p = s.pole) && p.k && held && this.padT > 0.35) this.spent = true;
+    // The push itself: it builds and dies away, and is worth SHOVE in all. Ice and deep snow give the poles less
+    // to push on, and hard over in a turn there's less of him to spare.
+    if (p?.k && p.t > REACH && p.t < PUSH) {
+      const { ice, loose } = this.ctx.L.snowAt(s.x, s.y), firm = lerp(1, 0.55, ice) * lerp(1, 0.8, loose) * (this.ctx.L.snowDepthAt(s.x, s.y) > 0.3 ? 0.75 : 1);
+      s.shove = SHOVE * p.k * firm * (1 - smoothstep(...POLE_FADE, sp)) * (1 - 0.6 * Math.min(1, Math.abs(s.lat))) * (Math.PI / 2 / (PUSH - REACH)) * Math.sin(Math.PI * (p.t - REACH) / (PUSH - REACH));
+    }
+    return this.spent;
+  }
+  stroke(k) { const s = this.s; if (k === 1) { s.beat = s.poleT < 0.18 ? Math.min(3, (s.beat ?? 0) + 1) : 0; k += RHYTHM * s.beat; } s.pole = { t: 0, k, next: false, planted: false }; }
 
   // Grabs: held, a hand goes to the skis; let go, it comes back. What he's doing as he reaches says
   // which grab: spinning, a mute; flipping forward, the nose; back, the tail; both at once, a japan;
@@ -276,7 +311,8 @@ export class Skis {
       const fric = (lerp(MU, ICE_MU, ice) + (powder ? POWDER_MU : 0) + LOOSE_MU * loose + s.plough * PLOUGH * lerp(1, 0.4, ice)) * Math.min(N, 2 * G);
       let a = -G * along / q - lerp(DRAG, DRAG_TUCK, s.tuck) * lerp(1, TRACK_DRAG, track) * v * Math.abs(v) - bog * v * Math.abs(v);
       if (push && Math.abs(v) < 3) a += 3.5;   // (a shove with the poles to get going)
-      if (Math.abs(v) < 0.3 && !push && Math.abs(a) <= fric) v = 0;
+      if (s.shove) a += s.shove;
+      if (Math.abs(v) < 0.3 && !push && !s.shove && Math.abs(a) <= fric) v = 0;
       else { v += a * dt; v = Math.sign(v) * Math.max(0, Math.abs(v) - fric * dt); }
       v = clamp(v, -VMAX, VMAX);
       // Sideways: a side slope pulls; the edges cancel sideways sliding, by at most grip × weight
@@ -723,7 +759,13 @@ export class Skis {
     const dir = run.pipe ? run.headingAt(run.frame(s.x, s.y).s) : sp > 2 ? Math.atan2(s.vy, s.vx) : s.h;
     player.yaw += wrap(dir - player.yaw) * Math.min(1, dt * 2.5);
     const accF = -G * s.pitch * 0.2;
+    // Poling: where in the stroke he is, for his arms and back (0 to 1: hands up in front, to right back behind).
+    const st = !s.air && !s.rail ? s.pole : null, ease = (a, b, x) => smoothstep(a, b, x);
+    this.poleK = (this.poleK ?? 0) + ((st ? 1 : 0) - (this.poleK ?? 0)) * Math.min(1, dt * (st ? 30 : 9));
+    if (st) this.sweep = st.t < REACH ? (this.sweep ?? 0.5) * (1 - ease(0, REACH, st.t)) : st.t < PUSH ? ease(REACH, PUSH, st.t) : 1 - 0.75 * ease(PUSH, STROKE, st.t);
+    const planted = st && st.t >= REACH && st.t < PUSH + 0.05;
     player.rig.animate(dt, {
+      pole: this.poleK > 0.01 ? { k: this.poleK, sweep: this.sweep } : null,
       moving: false, run: false, onGround: !s.air && !grinding, slide: 0, speed: sp, vx: s.vx, vy: s.vy, vz: s.vz, heading: s.h + s.slide, pos: player.pos, rootZ: m.position.y, depth: 0,
       look: s.steer * 0.45, accF, accL: -s.lat * G * 0.5, crouch: s.air ? 0.35 - 0.3 * (reach?.k ?? 0) : grinding ? 0.6 : rail ? 0.75 : 0.4 + 0.5 * s.tuck + 0.15 * Math.abs(s.lat), tuck: s.tuck,
       ground: player.footGround, mood: {}, belly: 0, grip: 0, onIce: false, throwT: -1, skiFeet: feet, bodyPitch, reach,
@@ -741,6 +783,19 @@ export class Skis {
       arm.hand.getWorldPosition(hand);
       const outSide = this.tmpV.copy(hand).sub(m.position).applyQuaternion(this.tmpQ.copy(mq).invert()).x >= 0 ? 1 : -1;
       const dirL = new THREE.Vector3(outSide * (s.air ? 0.5 : 0.18), -1, s.air ? -0.2 : -0.55 - 0.25 * s.tuck).normalize().applyQuaternion(mq);
+      if (this.poleK > 0.01) {
+        // Planted, a pole leans back just as far as keeps its basket on the snow as he goes by; swung forward again after.
+        const fx = Math.cos(s.h), fy = Math.sin(s.h); let lean = 0.9;
+        for (let i = 0; i < 2; i++) { const d = Math.sin(lean), g = (this.surface(hand.x - fx * d, -hand.z - fy * d, s.z) ?? s.z) + (s.heap ?? 0); lean = Math.acos(clamp(hand.y - g, 0.15, 0.995)); }
+        const to = planted ? lean : 0.35 + 0.9 * (this.sweep ?? 0.5), w = this.poleK;
+        dirL.multiplyScalar(1 - w).add(new THREE.Vector3(-fx * Math.sin(to), -Math.cos(to), fy * Math.sin(to)).multiplyScalar(w)).normalize();
+        if (st && st.t >= REACH && !st.planted) {
+          if (arm === player.rig.arms.at(-1)) { st.planted = true; if (st.k) this.ctx.sound?.pole(s.ice ?? 0, st.k); }
+          const at = dirL.clone().add(hand);
+          this.ctx.trail?.stamp(at.x, at.z, s.h, 0.17, 0.15, 0.7 * (1 - 0.6 * (s.ice ?? 0)), 0.15, { boot: true });
+          for (let i = 0; i < 5; i++) this.ctx.puffs.spawn(at.x, at.y + 0.04, at.z, s.vx * 0.3 + (Math.random() - 0.5) * 1.4, 0.7 + Math.random() * 1.2, -s.vy * 0.3 + (Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 0.4, 0.04 + Math.random() * 0.07, 0.7, 5, 1);
+        }
+      }
       pole.visible = !run.pipe;  // Free both hands for the park.
       pole.position.copy(hand);
       pole.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dirL);

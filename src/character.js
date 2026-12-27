@@ -801,7 +801,8 @@ export class CharacterRig {
   //      rootZ (model height), depth (snow), ground(x, y) -> foot height, look (rad), accF, accL
   //      (m/s², along heading and to his left), crouch (0..1, winding up a jump),
   //      reach: { side, at (three.js), k, fold }: a hand taking hold of a ski, and how far he bends to it; balance (0..1, arms out along a
-  //      rail) and tip (-1..1, how far he's going over) }
+  //      rail) and tip (-1..1, how far he's going over); pole: { k, sweep: 0 hands up in front .. 1 right back }, pushing
+  //      himself along with his ski poles }
   animate(dt, c) {
     this.t += dt;
     this.uniforms.uSnow.value = this.snow;
@@ -891,7 +892,7 @@ export class CharacterRig {
     const bob = S.headBob.step(clamp(S.hipY.vel * 0.35, -0.25, 0.25), dt);
 
     // Torso: hunches more running and wading, leans back to brace a skid, winds up for a jump.
-    const hunch = 0.16 + 0.11 * Math.min(1, amp) + (run ? 0.16 : 0) + wade * 0.16 + crouch * 0.25 + (c.reach?.fold ?? 0) * 0.95 - slide * (0.44 - Math.sin(this.t * 9) * 0.12) + A.hunch;
+    const hunch = 0.16 + 0.11 * Math.min(1, amp) + (run ? 0.16 : 0) + wade * 0.16 + crouch * 0.25 + (c.reach?.fold ?? 0) * 0.95 + (c.pole ? c.pole.k * (0.55 * Math.sin(Math.PI * Math.min(1, c.pole.sweep * 0.85)) - 0.05) : 0) - slide * (0.44 - Math.sin(this.t * 9) * 0.12) + A.hunch;
     // (Running, he straightens up to breathe and drive his arms: the lean comes from his hips.)
     this.torso.rotation.x = S.hunch.step(hunch - this.RW * (0.2 + 0.06 * kS), dt);
     this.torso.rotation.z = S.torsoZ.step(slide * Math.sin(this.t * 6.5) * 0.1 + (fr[1] - fr[-1]) * 0.02 * amp + sway * 0.1, dt) + A.shiver;
@@ -970,6 +971,12 @@ export class CharacterRig {
         arm.shoulder.rotation.x += (rx - arm.shoulder.rotation.x) * rw;
         arm.shoulder.rotation.z += (rz - arm.shoulder.rotation.z) * rw;
         arm.elbow.rotation.x += (re - arm.elbow.rotation.x) * rw;
+        S['shX' + s].v = arm.shoulder.rotation.x; S['shZ' + s].v = arm.shoulder.rotation.z; S['el' + s].v = arm.elbow.rotation.x;
+      }
+      if (c.pole) {
+        // Poling: both hands up in front, then driven down past his knees and out behind him, the elbows opening.
+        const { k, sweep: q } = c.pole, px = lerp(-1.35, 0.75, q), pe = lerp(-1.0, -0.12, Math.min(1, q * 1.3));
+        arm.shoulder.rotation.x += (px - arm.shoulder.rotation.x) * k; arm.shoulder.rotation.z += (sd * 0.2 - arm.shoulder.rotation.z) * k; arm.elbow.rotation.x += (pe - arm.elbow.rotation.x) * k;
         S['shX' + s].v = arm.shoulder.rotation.x; S['shZ' + s].v = arm.shoulder.rotation.z; S['el' + s].v = arm.elbow.rotation.x;
       }
       // Hands: balled into fists running, loose at his sides walking or standing, fingers

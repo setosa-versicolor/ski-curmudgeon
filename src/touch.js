@@ -83,8 +83,8 @@ export function setupTouch(player, canvas, actions) {
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
 
-  // The Grab button: for as long as it's held.
-  const grab = $('btnGrab'), hold = (on) => (e) => { e.preventDefault(); e.stopPropagation(); if (on) grab.setPointerCapture(e.pointerId); player.grabHeld = on; grab.classList.toggle('pressed', on); };
+  // The Grab button (on the snow, Pole): for as long as it's held. (grabTap: so that the quickest tap isn't missed between frames.)
+  const grab = $('btnGrab'), hold = (on) => (e) => { e.preventDefault(); e.stopPropagation(); if (on) grab.setPointerCapture(e.pointerId); player.grabHeld = on; if (on) player.grabTap = true; grab.classList.toggle('pressed', on); };
   grab.addEventListener('pointerdown', hold(true));
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) grab.addEventListener(ev, hold(false));
 
