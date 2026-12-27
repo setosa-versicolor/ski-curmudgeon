@@ -393,6 +393,14 @@ export class Player {
     this.onTumble?.(reason);
   }
 
+  // Out of a tumble at once, wherever it's got to (he's about to be put somewhere else).
+  cutTumble() {
+    if (!this.tumble) return;
+    this.rag.handBack(); this.rig.endFlop();
+    this.tumble = null; this.lay = null;
+    this.model.quaternion.set(0, 0, 0, 1);
+  }
+
   // The ground for the ragdoll (three.js coordinates: (x, z) -> height), into the powder a little
   // way. Looked up once per 10 cm square per frame. fresh: start a new frame's lookups.
   ragGround(fresh = false) {

@@ -3,6 +3,7 @@
 // longest flight, the biggest spin, the longest tumble…) are kept on this device.
 import { Skis } from './skis.js';
 
+const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top
 const RECORDS = 'skicurmudgeon.records';
 export const records = () => { try { return JSON.parse(localStorage.getItem(RECORDS) ?? '{}') ?? {}; } catch { return {}; } };
 export const clock = (t, digits = 1) => `${Math.floor(t / 60)}:${(t % 60).toFixed(digits).padStart(digits ? 3 + digits : 2, '0')}`;
@@ -20,12 +21,15 @@ export class SkiRun {
     };
   }
 
-  // Back to the top of the run, on skis. (quiet: at once, without fading out first.)
+  // Back to the top of the run, on skis. (quiet: at once, without fading out first.) Asked for in the
+  // first moments of a crash, it waits till he's had them, then goes, however long he'd have lain there.
   toTop(quiet = false) {
     const { player, L, fade } = this.ctx, R = L.run;
-    if (player.tumble && !quiet) return false;
+    if (player.tumble && player.tumble.t < LIE && !quiet) { this.wantTop = true; return false; }
+    this.wantTop = false;
     const go = () => {
-      if (player.tumble && !quiet) return;
+      if (this.wipe && !this.wipe.told) this.tellWipe(true);
+      player.cutTumble();
       this.skis.unequip(); this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top;
       const [x, y] = R.at(R.top);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
@@ -38,6 +42,7 @@ export class SkiRun {
   update(dt) {
     const { player, L, toast, touch } = this.ctx, R = L.run;
     this.skis.updateLoose(dt);
+    if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
     const { s, w } = R.frame(player.pos.x, player.pos.y);
     // The clock: from the banner to the finish, falls and all. (On a track, going round through the
     // woods to come out much farther down doesn't count.)
@@ -60,13 +65,18 @@ export class SkiRun {
     // After a wipeout: once he's come to rest, how it went.
     const c = this.wipe;
     if (c && !c.told && (!player.tumble || player.rag?.stage === 'lie' || player.rag?.stage === 'getup')) {
-      c.told = true;
-      const tumbled = Math.hypot(player.pos.x - c.from.x, player.pos.y - c.from.y), kmh = Math.round(c.sp * 3.6);
-      const what = c.why === 'tree' ? 'Into a tree' : c.why === 'hard' ? 'Landed too hard' : c.air?.crash === 'flip' ? 'Landed upside down' : c.air ? 'Landed sideways' : 'Caught an edge';
-      const news = [this.record('wipeout', tumbled, 'longest tumble'), this.record('crashSpeed', kmh, 'fastest crash')].filter(Boolean);
-      // (Short: on a phone it shares the screen with him. The buttons say how to go on there.)
-      toast(`WIPEOUT! ${what} at ${kmh} km/h, tumbled ${tumbled.toFixed(0)} m.${news.length ? ` New record: ${news.join(', ')}!` : ''}${touch ? '' : ' E: skis on, R: top.'}`);
+      this.tellWipe();
     }
+  }
+  // (quiet: only into the records.)
+  tellWipe(quiet = false) {
+    const { player, toast, touch } = this.ctx, c = this.wipe;
+    c.told = true;
+    const tumbled = Math.hypot(player.pos.x - c.from.x, player.pos.y - c.from.y), kmh = Math.round(c.sp * 3.6);
+    const what = c.why === 'tree' ? 'Into a tree' : c.why === 'hard' ? 'Landed too hard' : c.air?.crash === 'flip' ? 'Landed upside down' : c.air ? 'Landed sideways' : 'Caught an edge';
+    const news = [this.record('wipeout', tumbled, 'longest tumble'), this.record('crashSpeed', kmh, 'fastest crash')].filter(Boolean);
+    // (Short: on a phone it shares the screen with him. The buttons say how to go on there.)
+    if (!quiet) toast(`WIPEOUT! ${what} at ${kmh} km/h, tumbled ${tumbled.toFixed(0)} m.${news.length ? ` New record: ${news.join(', ')}!` : ''}${touch ? '' : ' E: skis on, R: top.'}`);
   }
 
   landed(a) {
