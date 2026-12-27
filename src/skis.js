@@ -221,13 +221,17 @@ export class Skis {
     s.lat = -s.bank; s.flip *= Math.exp(-10 * dt);
     if (a <= P.floor || wall * lateral <= 0) s.pump = false;
     // Leave just inside the rim so both skis come down on the steep face.
-    // Preserve downhill travel and redirect the cross-pipe kick straight up.
+    // Tilt the launch slightly inward. No further course correction in flight.
     if (a >= P.lip - 0.15 && wall * lateral > 0 && down < P.end) {
       const fall = this.surface(x + dx, y + dy, g) - g;
       // A forceful carve earns more hang time. Ease the kick as the landing flattens.
       const kick = Math.min(22, Math.hypot(10, 1.15 * lateral) + (s.pump ? 4 : 0))
         * (1 - 0.6 * smoothstep(P.end - 65, P.end, down));
-      s.vx = speed * dx; s.vy = speed * dy;
+      // Scale the impulse by estimated flight time so a big air still
+      // lands high on the wall. Limit the nudge on short runout hops.
+      const inward = wall * Math.min(0.9, 1.3 * AIR_G / (2 * kick));
+      s.vx = speed * dx + inward * dy;
+      s.vy = speed * dy - inward * dx;
       s.vz = speed * fall + kick;
       s.lateral = s.cross = 0; s.pump = false;
       this.takeOff();
@@ -455,7 +459,12 @@ export class Skis {
   land(g) {
     const s = this.s, { player, puffs } = this.ctx;
     const sl = this.slopeAt(s.x, s.y, g), gz = sl.x * s.vx + sl.y * s.vy, n = Math.sqrt(1 + sl.x * sl.x + sl.y * sl.y);
-    const into = (s.vz - gz) / n;   // (negative: into the slope)
+    const pipe = this.ctx.L.run.pipe;
+    const offset = pipe && Math.abs(this.ctx.L.run.frame(s.x, s.y).w);
+    const onWall = pipe && offset > pipe.floor && offset < pipe.lip && n > 1.3;
+    // Only steep transitions soften the impact and allow another three degrees.
+    const tolerance = onWall ? 0.05 : 0;
+    const into = (s.vz - gz) / n * (onWall ? 0.96 : 1);   // (negative: into the slope)
     const sp = Math.hypot(s.vx, s.vy), dir = Math.atan2(s.vy, s.vx), d = Math.abs(wrap(s.h - dir)), across = Math.min(d, Math.PI - d);
     const flipOff = Math.abs(wrap(s.flip));
     const t = s.takeoff, flown = t ? Math.hypot(s.x - t.x, s.y - t.y) : 0;
@@ -463,8 +472,8 @@ export class Skis {
     s.z = g;
     const packed = !!this.ctx.L.layers, hardest = packed ? CRASH_PACKED : CRASH_INTO + 2.5 * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - 0.4) / 0.5, 0, 1);   // (deep powder's softer)
     const holding = (s.grab?.k ?? 0) > 0.6;   // (hands still on his skis)
-    if (into < -hardest || (sp > 4 && across > 0.62 && !(packed && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2))) || flipOff > 0.8 || holding) {
-      this.lastAir.crash = into < -hardest ? 'hard' : flipOff > 0.8 ? 'flip' : holding ? 'grab' : 'across';
+    if (into < -hardest || (sp > 4 && across > 0.62 + tolerance && !(packed && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2))) || flipOff > 0.8 + tolerance || holding) {
+      this.lastAir.crash = into < -hardest ? 'hard' : flipOff > 0.8 + tolerance ? 'flip' : holding ? 'grab' : 'across';
       this.crash(into < -hardest ? 'hard' : 'land', s.vz);
       return;
     }
