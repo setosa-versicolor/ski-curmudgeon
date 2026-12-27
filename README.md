@@ -66,3 +66,50 @@ how long loading took, `?crashlog` for saved crash reports.
 Split from Hooville (`setosa-versicolor/Whoville`) at commit `85fc0ed`: the skiing, Chuck and the
 snow were copied and cut down, and the two have gone their own ways since. The backdrop's pictures
 were taken from Hooville's own houses.
+
+## Neon Gully
+
+Open the course picker with C or the skier button, or visit `/?course=neon-gully`.
+Steer with A/D or the left stick. Ride straight anywhere on the flat, or steer into a
+12 m wall. Release to coast or steer across on landing. Tuck for more height.
+Tap Jump or press Space on the climb for an extra kick. Brake to slow down.
+
+After takeoff, release and press A/D to spin or W/S to flip. Combine both for a cork.
+On touchscreens use the stick and slide your other thumb between the four moves.
+Press when the pose you want appears. Hold for 0.15 seconds to score, keep holding
+to carry that pose through a rotation, or release and press again for a new move.
+
+| Position at press | 1 · top left | 2 · top right | 3 · bottom left | 4 · bottom right |
+|---|---|---|---|---|
+| Straight | Nose | Tail | Safety | Double Japan |
+| Sideways | Mute | Stale Tail | Spread Eagle | Cross Nose |
+| Reverse | Switch Nose | Switch Tail | Rocket | Double Tail |
+| Front flip | Double Nose | Bow | Pike | Octopus |
+| Backflip | Truck Driver | Venom | Daffy | Back Scratch |
+| Inverted | Claw | Scorpion | Starfish | Double Cross |
+| Spin + flip | Corkscrew | Pretzel | Tornado | Twister |
+
+### In-air combos
+
+Confirm a move in each position in order, during one jump. Only distinct moves increase
+the variety score. Each named bonus pays once per jump.
+
+| Bonus | Sequence |
+|---|---|
+| Tip to Tail | Nose → Tail |
+| Around the World | Straight → Sideways → Reverse |
+| Unwind | Reverse → Sideways → Straight |
+| Solar Eclipse | Front → Inverted |
+| Moonwalk | Back → Inverted |
+| Blender | Cork → Inverted |
+| Rebound | Inverted → Straight |
+| Full Orbit | Straight → Inverted → Straight |
+
+Two-step sequences earn 500 points. Three steps earn 750. For hold bonuses, start a
+move early. Spin 180° or 360° for Wrap, flip 180° for Overhead or 360° for Loop,
+turn 90° on both axes for Gyro, or hold for a full second for Locked In.
+
+Land cleanly to link jumps. A crash costs the pending combo. Cruise on the snow for
+2.2 seconds or finish the run to bank it.
+
+Run `node --test tools/grabs.test.mjs` to check grab scoring.

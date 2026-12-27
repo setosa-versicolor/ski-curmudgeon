@@ -1,5 +1,7 @@
 // Ski Curmudgeon: the page's one entry point. Builds the mountain and everything on it, then runs
 // the game: Chuck, his skis, the snow and the weather, day and night, the buttons and settings.
+import { moves, sector } from './freestyle.js';
+import { num } from './tricks.js';
 import * as THREE from 'three';
 import { buildMountain } from './mountain.js';
 import { buildScenery } from './scenery.js';
@@ -45,7 +47,7 @@ const renderer = await makeGpuRenderer(canvas, { lite });
 // Chuck's realistic look (chuckrealize.js: sculpted, hair-card fur, knitted scarf) wherever WebGPU
 // runs, phones too; where the browser has none and the renderer falls back to WebGL 2, his simpler
 // model. ?chuck=game for the simpler one anywhere, ?chuck=real for the realistic one even there.
-const realMod = params.get('chuck') === 'real' || (params.get('chuck') !== 'game' && renderer.backend?.isWebGPUBackend) ? await import('./chuckrealize.js') : null;
+const realMod = params.get('chuck') === 'real' || (params.get('chuck') !== 'game' && (renderer.backend?.isWebGPUBackend || (L.run.pipe && !lite))) ? await import('./chuckrealize.js') : null;
 renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -67,11 +69,16 @@ const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight();
 sun.castShadow = true;
 sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
-sun.shadow.bias = -0.0008;
+if (L.run.pipe) {
+  // Concentrate texels in the corridor to resolve branches and Chuck's skis.
+  Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52 });
+  sun.shadow.normalBias = 0.045;
+}
+sun.shadow.bias = L.run.pipe ? -0.00015 : -0.0008;
 scene.add(hemi, sun, sun.target);
 scene.background = new THREE.Color(); scene.fog = new THREE.FogExp2('#ffffff', 0);
 const MODES = {
-  day: { sky: '#bcdcf5', fog: 0.00045, hemi: ['#d8ecff', '#f2ecff', 1.4], sun: ['#fff1dc', 2.4], dir: [0.45, 0.8, 0.35], exposure: 1.05 },
+  day: L.run.pipe ? { sky: '#94c8ee', fog: 0.0017, hemi: ['#adcaff', '#accaee', 1.18], sun: ['#fff4e1', 3.1], dir: [0.82, 0.66, -0.29], exposure: 1.03 } : { sky: '#bcdcf5', fog: 0.00045, hemi: ['#d8ecff', '#f2ecff', 1.4], sun: ['#fff1dc', 2.4], dir: [0.45, 0.8, 0.35], exposure: 1.05 },
   // Night: dark and blue, so the town's warm windows stand out.
   night: { sky: '#0a1330', fog: 0.0006, hemi: ['#3d5488', '#161c31', 0.5], sun: ['#9db4ff', 0.5], dir: [-0.3, 0.9, 0.4], exposure: 1.2 },
 };
@@ -219,6 +226,53 @@ function fade(fn) {
   setTimeout(() => { try { fn(); } finally { $('fade').classList.remove('on'); fading = false; } }, 240);
 }
 const run = new SkiRun({ L, scene, player, puffs, trail, sound, toast, fade, touch, onRail: (on, r) => sound.rail(on, r?.box) });
+
+
+// Keep touch and keyboard separate so releasing one finger can't cancel a key.
+const grabPad = $('grabPad'), callout = $('grabCall'), fingers = new Map();
+let shownRow;
+if (L.run.pipe) {
+  player.dist = 8;
+  document.body.classList.add('pipe');
+  for (let slot = 0; slot < 4; slot++) {
+    const b = document.createElement('button');
+    b.onpointerdown = e => {
+      e.preventDefault();
+      b.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, slot);
+    };
+    // Slide across the pad without lifting the grabbing thumb.
+    b.onpointermove = e => {
+      if (!fingers.has(e.pointerId)) return;
+      const hit = document.elementFromPoint(e.clientX, e.clientY);
+      if (hit?.parentElement === grabPad) fingers.set(e.pointerId, [...grabPad.children].indexOf(hit));
+    };
+    b.onlostpointercapture = e => fingers.delete(e.pointerId);
+    grabPad.append(b);
+  }
+  addEventListener('blur', () => fingers.clear());
+}
+function updateGrab(dt) {
+  const s = run.skis.s;
+  const flying = run.skis.on && s.air && !run.done;
+  document.body.classList.toggle('flying', flying);
+  const row = flying ? sector(s.spinAcc, s.flipAcc) : 'Straight';
+  const chain = run.tricks.chain;
+  const key = [...player.keys].reverse().find(k => /^(Digit|Numpad)[1-4]$/.test(k));
+  const slot = [...fingers.values()].at(-1) ?? (key ? Number(key.at(-1)) - 1 : null);
+  if (s) s.pipeGrab = flying ? chain.press(dt, slot, s) : null;
+  if (!flying) fingers.clear();
+  const labels = moves[row].map((name, i) => flying && i === slot ? s.pipeGrab : name);
+  const hint = row + '  ·  ' + labels.map((name, i) => (i + 1) + ' ' + name).join('   ');
+  if (hint !== shownRow) {
+    shownRow = hint;
+    $('grabHint').textContent = hint;
+    labels.forEach((name, i) => { grabPad.children[i].textContent = name; });
+  }
+  const title = flying && s.pipeGrab;
+  callout.textContent = title ? title + (chain.points ? '  +' + num(chain.points) : '') : '';
+  $('grabBonus').textContent = flying ? [chain.highlight, chain.names.size > 1 ? chain.names.size + ' moves' : ''].filter(Boolean).join(' · ') : '';
+}
 let paused = false;
 const cards = ['settings', 'intro', 'courses'];
 const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; };
@@ -383,7 +437,7 @@ function step() {
   sound.update(dt, { wind: wind.gust });
   // (A gale makes him shiver; the bright day makes him squint a little.)
   player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
-  if (!paused) { player.update(dt); run.update(dt); }
+  if (!paused) { if (L.run.pipe) updateGrab(dt); player.update(dt); run.update(dt); }
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   updatePage();
@@ -407,7 +461,7 @@ function updatePage() {
   const a = run.skis.on ? 'jump' : player.jumpAction;
   if (a !== jumpLabel) { jumpLabel = a; $('btnJump').textContent = a === 'slide' ? 'Slide' : a === 'up' ? 'Get up' : 'Jump'; $('btnJump').classList.toggle('alt', a !== 'jump'); }
   const off = run.canClipIn;
-  $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off); $('btnGrab').classList.toggle('on', run.skis.on);
+  $('prompt').classList.toggle('on', off); $('btnSkis').classList.toggle('on', off); $('btnGrab').classList.toggle('on', run.skis.on && !L.run.pipe);
   const m = run.meter();
   setText('meterLabel', m.label);
   const tip = m.tip !== undefined, F = $('meterFill').style; $('meter').classList.toggle('tip', tip);

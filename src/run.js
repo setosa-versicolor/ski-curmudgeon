@@ -101,6 +101,7 @@ export class SkiRun {
   // Down on the snow again: everything he strung together on the way (a.line: spells in the air, and
   // rails), named, with any records.
   landed(a) {
+    if (this.done && this.tricks) return;
     if (this.tricks) {
       const spins = Math.round(Math.abs(a.spin) / Math.PI) * 180, flips = Math.round(Math.abs(a.flips) / (Math.PI * 2));
       const trick = [spins >= 180 ? `${spins}` : '', flips ? `${flips > 1 ? (flips === 2 ? 'double ' : 'triple ') : ''}${a.flips > 0 ? 'front' : 'back'}flip` : ''].filter(Boolean).join(' ');
