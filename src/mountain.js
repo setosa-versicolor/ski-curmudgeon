@@ -17,6 +17,8 @@
 //   powder    how deep the deep snow is, and where it fades in and out
 //   park      a wide lane packed hard for tricks (half: metres each side of the line); a course with
 //             one is scored
+//   pipe      a halfpipe in a park: floor and lip are distances from the centre; the walls rise
+//             by height from floor to lip and run out over the 60 metres after end
 //   kickers   the jumps, each a ramp curving up out of the slope to its lip (at: s, across: w);
 //             with a deck, a table: level on past the lip, then a landing ramp (run: how long)
 //   rails     things to slide along: { kind: 'rail' (steel) or 'log', at, across (its upper end), len,
@@ -134,7 +136,8 @@ export function buildMountain(course) {
   const packed = track ? track.packed : park ? (s, w) => (1 - smooth(park.half - 1, park.half + 3, Math.abs(w))) * smooth(R.top - 40, R.top - 20, s) * (1 - smooth(R.finish + 20, R.finish + 50, s)) : null;
   // How far out the woods begin, on that side.
   R.edgeAt = (s, side) => (track ? track.bank(s, side).lip : park ? park.half + 2 : 0);
-  const land = track ? track.height : bare;
+  const pipe = R.pipe = course.pipe ?? null;
+  const land = track ? track.height : pipe ? buildPipe(R, pipe, bare) : bare;
   const V = course.ravine;
   R.centre = V ? through(V.path) : () => 0;   // (the middle of the way down: w, at s)
 
@@ -279,6 +282,19 @@ function windingLine({ from, heading, legs, ease = 14 }) {
   return {
     len, frame, headingAt, bendAt: (s) => (s < 0 || s > len ? 0 : mid(K, s)),
     at: (s, w = 0) => { const h = headingAt(s), over = s < 0 ? s : s > len ? s - len : 0; return [mid(X, s) + Math.cos(h) * over - Math.sin(h) * w, mid(Y, s) + Math.sin(h) * over + Math.cos(h) * w]; },
+  };
+}
+
+// A level cross-section on the centre line's grade. The parabolic walls meet a flat deck
+// at a sharp lip. Behind the decks and beyond the bottom they blend into the open mountain.
+function buildPipe(R, pipe, bare) {
+  const { floor, lip, height, end } = pipe;
+  return (x, y) => {
+    const { s, w } = R.frame(x, y), a = Math.abs(w), hill = bare(x, y);
+    if (a >= lip + 16 || s <= 0 || s >= end + 60) return hill;
+    const blend = smooth(0, R.top, s) * (1 - smooth(end, end + 60, s)) * (1 - smooth(lip + 4, lip + 16, a));
+    const wall = height * clamp01((a - floor) / (lip - floor)) ** 2;
+    return hill + (bare(...R.at(s)) + wall - hill) * blend;
   };
 }
 

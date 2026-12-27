@@ -1,0 +1,15 @@
+{
+  "id": "neon-gully",
+  "name": "Neon Gully",
+  "mountain": { "peak": [0, 1600], "height": 400, "radius": 1000, "steepness": 1 },
+  "line": [[0, 1540], [0, 560]],
+  "park": { "half": 17 },
+  "pipe": { "floor": 5, "lip": 12, "height": 6, "end": 840 },
+  "start": 32,
+  "finish": 920,
+  "bounds": { "bottom": 1080, "side": 70 },
+  "powder": { "depth": 0.8, "from": [0, 30], "to": [890, 970], "side": [70, 100] },
+  "kickers": [],
+  "trees": { "count": 4900, "clear": 22, "band": [0, 930], "side": 70, "seed": "neon-gully", "view": [[0, 650], [0, 0]], "woods": { "gap": 5.5, "deep": 22 } },
+  "banner": { "at": 45, "text": "NEON GULLY" }
+}

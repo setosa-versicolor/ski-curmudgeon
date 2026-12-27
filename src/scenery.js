@@ -14,7 +14,8 @@ export function buildScenery(L, { lite }) {
   scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), mountains(rand));
   if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`)));
   if (L.run.track) scene.add(berms(L));
-  if (L.run.park) scene.add(park(L));
+  if (L.run.park && L.run.rails.length) scene.add(park(L));
+  if (L.run.pipe) scene.add(pipeMarkers(L));
   if (L.course.banner) scene.add(banner(L, L.course.banner));
   scene.add(banner(L, { at: L.run.finish, text: 'FINISH' }));
   return { group: scene, trees: near, sky: sky() };
@@ -255,6 +256,40 @@ function kickers(L, snow) {
   return out;
 }
 
+// A different colour for each wall so you can find your landing mid-spin. The chevrons
+// point up to the launch edge. Batch each side into a single draw, including the deck fins.
+function pipeMarkers(L) {
+  const R = L.run, { lip, end } = R.pipe, out = new THREE.Group();
+  for (const side of [-1, 1]) {
+    const parts = [], colour = side > 0 ? '#ff247b' : '#008fff';
+    const top = (s, w, lift = 0.21) => {
+      const [x, y] = R.at(s, w * side);
+      return V(x, y, L.terrainHeight(x, y) + L.snowDepthAt(x, y) + lift);
+    };
+    const line = [];
+    for (let s = R.top; s <= end; s += 2) line.push([top(s, lip - 0.55), top(s, lip - 0.22)]);
+    parts.push(strip(line));
+    for (let s = R.top + 16; s <= end - 4; s += 24) {
+      for (const band of [2.2, 3.6]) {
+        const arrow = [];
+        for (let j = -8; j <= 8; j++) {
+          const w = lip - band - Math.abs(j) * 0.16;
+          arrow.push([top(s + j / 2, w), top(s + j / 2, w + 0.46)]);
+        }
+        parts.push(strip(arrow));
+      }
+      for (let j = 0; j < 3; j++) {
+        const w = lip + 2 + j * 0.6, h = 4.5 - j;
+        parts.push(strip([[top(s, w, -0.2), top(s, w + 0.4, -0.2)],
+          [top(s + 1, w, h), top(s + 1, w + 0.4, h - 0.6)]]));
+      }
+    }
+    const mat = new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.75, side: THREE.DoubleSide });
+    out.add(new THREE.Mesh(mergeGeometries(parts), mat));
+  }
+  return out;
+}
+
 // The berms: a dye line round each lip, so a wall reads from up the track (white on white
 // otherwise), and boards along the top with an arrow the way it turns.
 function berms(L) {
@@ -294,18 +329,18 @@ function berms(L) {
 // The banner across the run, high over the snow (the deep powder stands a metre over the ground),
 // so he can ski under it, hopping, without going through.
 function banner(L, { at, text }) {
-  const R = L.run, g = new THREE.Group(), half = 6, ends = [-half, half].map((w) => R.at(at, w));
+  const R = L.run, g = new THREE.Group(), half = R.pipe ? R.pipe.lip + 1 : 6, ends = [-half, half].map((w) => R.at(at, w));
   let snowTop = -Infinity;
   for (let w = -half; w <= half; w += 0.5) { const [x, y] = R.at(at, w); snowTop = Math.max(snowTop, L.terrainHeight(x, y) + L.snowDepthAt(x, y)); }
-  const H = 1.8, bottom = snowTop + 3.6;
+  const H = R.pipe ? 3.5 : 1.8, bottom = snowTop + 3.6;
   for (const [x, y] of ends) {
     const base = L.terrainHeight(x, y) - 0.3, len = bottom + H + 0.2 - base;
     const p = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, len, 8).translate(0, len / 2, 0), ORANGE);
     p.position.copy(V(x, y, base)); p.castShadow = true; g.add(p);
   }
   const tex = canvasTexture(640, 100, (c, w, h) => {
-    c.fillStyle = '#b8262a'; c.fillRect(0, 0, w, h); c.strokeStyle = '#fff3c4'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12);
-    c.fillStyle = '#fff3c4'; c.font = 'bold 56px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h / 2 + 3, w - 40);
+    c.fillStyle = R.pipe ? '#191643' : '#b8262a'; c.fillRect(0, 0, w, h); c.strokeStyle = R.pipe ? '#ff247b' : '#fff3c4'; c.lineWidth = 6; c.strokeRect(6, 6, w - 12, h - 12);
+    c.fillStyle = '#fff3c4'; c.font = R.pipe ? 'italic 900 64px sans-serif' : 'bold 56px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, w / 2, h / 2 + 3, w - 40);
   });
   const ban = new THREE.Mesh(new THREE.PlaneGeometry(half * 2 - 0.6, H), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, roughness: 0.9 }));
   ban.position.copy(V((ends[0][0] + ends[1][0]) / 2, (ends[0][1] + ends[1][1]) / 2, bottom + H / 2)); ban.rotation.y = R.headingAt(at) - Math.PI / 2; g.add(ban);   // (facing up the run)
@@ -319,7 +354,58 @@ const KINDS = [
   { tiers: [[3.2, 5, 1.5], [2.5, 4.4, 4.5], [1.7, 3.6, 7.2]], green: '#3e6b52', snow: '#e9f1f4', r: 1.7, canopy: 3.2 },
   { tiers: [[2.2, 4, 1.5], [1.8, 3.8, 4.2], [1.4, 3.4, 6.8], [1.0, 3.0, 9.2]], green: '#2f5c48', snow: '#e4eef2', r: 1.15, canopy: 2.2 },
   { tiers: [[3.6, 3.6, 1.2], [2.6, 3.2, 3.4]], green: '#4a7a55', snow: '#f2f7fa', r: 1.9, canopy: 3.6 },
+  { fir: true, r: 0.8, canopy: 4.5 },
 ];
+
+// Close to the pipe each bough has its own silhouette and casts a cut-out shadow.
+// Paint one spray of needles, growing from the top of the texture towards the tip.
+// The left strip is bark for the trunk, so the whole tree shares one material.
+function fir() {
+  const rand = rng('frost');
+  const map = canvasTexture(512, 512, (c) => {
+    const stroke = (x, y, u, v, width, colour) => {
+      c.strokeStyle = colour; c.lineWidth = width;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke();
+    };
+    c.fillStyle = '#402e2b'; c.fillRect(0, 0, 64, 512);
+    for (let i = 0; i < 240; i++) {
+      const x = rand() * 64, y = rand() * 512;
+      stroke(x, y, x + 2, y + rand() * 100, 2, rand() < 0.5 ? '#281c23' : '#71554d');
+    }
+    stroke(288, 0, 288, 465, 12, '#342e26');
+    for (let y = 430; y >= 0; y -= 9) for (const side of [-1, 1]) {
+      const size = (1 - y / 580) * (0.67 + rand() * 0.33);
+      const dx = side * 192 * size, dy = 152 * size;
+      stroke(288, y, 288 + dx, y + dy, 8, '#122c26');
+      const frost = rand() < 0.28;
+      for (let j = 0; j < 60; j++) {
+        const t = rand(), x = 288 + t * dx, v = y + t * dy;
+        const colour = frost && rand() < t ? '#c2d7ec' : rand() < 0.5 ? '#204338' : '#416252';
+        stroke(x, v, x + side * rand() * 36, v + (rand() - 0.2) * 52, 2 + rand() * 4, colour);
+      }
+    }
+  });
+  map.anisotropy = 2;
+  const trunk = new THREE.CylinderGeometry(0.055, 0.39, 19, 8).translate(0, 8.5, 0);
+  const bark = trunk.attributes.uv;
+  for (let i = 0; i < bark.count; i++) bark.setX(i, 0.02 + bark.getX(i) * 0.08);
+  const parts = [trunk];
+  // Spiral around the trunk. Fold each spray along its spine so its tips droop.
+  for (let i = 0; i < 86; i++) {
+    const t = i / 86, size = (1 - t ** 1.8) * (0.74 + rand() * 0.26) + 0.08;
+    const b = new THREE.PlaneGeometry(4 * size, 1, 2, 1), { position, uv } = b.attributes;
+    for (let j = 0; j < position.count; j++) {
+      const tip = 1 - uv.getY(j);
+      position.setY(j, 5 + t * 13 - size * (tip * (2.7 + rand()) + Math.abs(uv.getX(j) - 0.5) * 3.2));
+      position.setZ(j, tip * 4.5 * size);
+      uv.setX(j, 0.14 + uv.getX(j) * 0.845);
+    }
+    b.computeVertexNormals();
+    parts.push(b.rotateY(2.4 * i + rand() * 0.35));
+  }
+  return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.38, roughness: 0.95 }));
+}
+
 function treeGeometry({ tiers, green, snow }) {
   const parts = [], add = (g, col) => { tint(g, col); parts.push(g.index ? g.toNonIndexed() : g); };
   tiers.forEach(([r, h, y], i) => {
@@ -336,7 +422,9 @@ export function plant(list, rand) {
   const g = new THREE.Group(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   KINDS.forEach((kind, k) => {
     const of = list.filter((t) => t[4] === k); if (!of.length) return;
-    const mesh = new THREE.InstancedMesh(treeGeometry(kind), treeMat, of.length);
+    const pine = kind.fir ? fir() : null;
+    const mesh = new THREE.InstancedMesh(pine?.geometry ?? treeGeometry(kind), pine?.material ?? treeMat, of.length);
+    mesh.receiveShadow = !!pine;
     of.forEach(([x, y, z, s], i) => {
       e.set((rand() - 0.5) * 0.08, rand() * 6.28, (rand() - 0.5) * 0.08); q.setFromEuler(e);
       m.compose(V(x, y, z - 0.2), q, new THREE.Vector3(s * (0.9 + rand() * 0.2), s * (0.85 + rand() * 0.6), s * (0.9 + rand() * 0.2)));
@@ -360,7 +448,7 @@ export function treePlan(L, rand, lite) {
     list.push([x, y, z, sc, k]);
     if (s > T.band[0] && s < T.band[1] && Math.abs(w) < R.bounds.side) {
       near.push([x, -y, z, sc]);   // (for the clumps of snow the wind shakes off them)
-      if (Math.abs(w) < T.side) L.addObstacle({ x, y, z, r: KINDS[k].r * sc, canopy: KINDS[k].canopy * sc, trunk: 0.4 * sc, h: 9 * sc });
+      if (Math.abs(w) < T.side) L.addObstacle({ x, y, z, r: KINDS[k].r * sc, canopy: KINDS[k].canopy * sc, trunk: 0.4 * sc, h: (KINDS[k].fir ? 18 : 9) * sc });
     }
   };
   // The woods along a track or a park: close set, right up to the back of its banks, but never leaning over
@@ -368,11 +456,12 @@ export function treePlan(L, rand, lite) {
   if (T.woods) {
     const { gap, deep } = T.woods, own = rng(T.seed + ' woods');
     for (let s0 = T.band[0]; s0 < T.band[1]; s0 += gap) for (const side of [-1, 1]) for (let out = 0; out < deep; out += gap) {
-      const k = own() < 0.45 ? 0 : own() < 0.7 ? 1 : 2, sc = 0.65 + own() * 0.75, edge = R.edgeAt(s0, side) + 3.7 + KINDS[k].canopy * sc;
+      const k = R.pipe ? 3 : own() < 0.45 ? 0 : own() < 0.7 ? 1 : 2;
+      const sc = 0.65 + own() * 0.75, edge = R.pipe ? R.pipe.lip + 5 : R.edgeAt(s0, side) + 3.7 + KINDS[k].canopy * sc;
       const [x, y] = R.at(s0 + own() * gap, side * (edge + out + own() * gap)), { s, w } = R.frame(x, y);
-      if (own() < 0.12 + 0.45 * (out / deep)) continue;   // (thinning out behind)
+      if (own() < (R.pipe ? 0.045 : 0.12) + 0.45 * (out / deep)) continue;   // (thinning out behind)
       // (Round the inside of a turn, or beside the next one, that may be nearer the track than it set out to be.)
-      if (Math.abs(w) < R.edgeAt(s, Math.sign(w)) + 3.5 + KINDS[k].canopy * sc || s < T.band[0] || s > T.band[1]) continue;
+      if ((!R.pipe && Math.abs(w) < R.edgeAt(s, Math.sign(w)) + 3.5 + KINDS[k].canopy * sc) || s < T.band[0] || s > T.band[1]) continue;
       if (list.some((t) => Math.abs(t[0] - x) < gap * 0.6 && Math.abs(t[1] - y) < gap * 0.6)) continue;
       add(x, y, sc, k, s, w);
     }
