@@ -4,6 +4,8 @@ import { CharacterRig } from './character.js';
 import { Ragdoll } from './ragdoll.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
+const SKI_G = 16;   // (gravity thrown off his skis: the same as in the air on them, skis.js)
+const SPIN = 10;    // how fast that sends him head over heels, at most (rad/s)
 
 // Third-person controller: Chuck on foot (between crashing and clipping back in), his tumbles, and
 // the camera. On skis, `ride` (skis.js) moves and poses him instead.
@@ -370,25 +372,32 @@ export class Player {
   }
 
   // ---------- tumbles ----------
-  // reason: 'fall' (landed too hard) or 'trip'.
-  stumble(reason) {
+  // reason: 'fall' (landed too hard) or 'trip'. vz: how fast he's going up (m/s; down, less than 0), off his skis.
+  stumble(reason, vz = null) {
     if (this.tumble) return;
     this.dive = null;
+    const skiing = !!this.ride;
     if (this.ride) { const r = this.ride; this.ride = null; r.thrown?.(reason); }
     const sp = Math.hypot(this.hv.x, this.hv.y);
     const v = Math.max(4.5, sp * 0.95), dirT = sp > 0.5 ? Math.atan2(this.hv.y, this.hv.x) : this.heading;
     this.heading = dirT;
     // A physical fall (ragdoll.js): his body carries on as a body does. Tripped, a foot catches and
     // he pitches over it; from too high, his legs fold under him.
-    const vz = this.onGround ? Math.min(0, this.vzLanding ?? 0) : Math.min(0, this.vz), hard = reason === 'fall' && vz < -8;
+    // (On a slope he goes on down it: started off level, he'd sail out over the snow as it dropped away below him.)
+    const drop = this.onGround ? Math.min(0, this.vzLanding ?? 0) : Math.min(0, this.vz), hard = reason === 'fall' && drop < -8;
+    const e = 0.4, cx = Math.cos(dirT), cy = Math.sin(dirT), along = (this.L.terrainHeight(this.pos.x + cx * e, this.pos.y + cy * e) - this.L.terrainHeight(this.pos.x - cx * e, this.pos.y - cy * e)) / (2 * e) * v;
+    const vy = vz ?? (hard ? drop : this.onGround ? along : 0);
     this.rig.quirk = null; this.rig.shakeT = 0;
     this.rag ??= new Ragdoll(this.rig);
     this.rag.mu = 1 + Math.min(0.6, this.snowAt(this.pos.x, this.pos.y));
+    this.rag.g = skiing ? SKI_G : 9.81;   // (off his skis he falls as fast as he does on them)
     this.ragGround(true);
     this.model.position.copy(V(this.pos.x, this.pos.y, this.pos.z)); this.model.updateMatrixWorld(true);
+    // (Off his skis at speed he goes head over heels, and round a bit too.)
+    const over = skiing ? Math.min(SPIN, v * 0.45) : 0, spin = over > 3 ? new THREE.Vector3(-cy * over, (Math.random() - 0.5) * over, -cx * over) : null;
     this.tumble = { t: 0, reason, furrow: 0, rested: false };
-    this.rag.start({ vel: new THREE.Vector3(Math.cos(dirT) * v, hard ? vz : 0, -Math.sin(dirT) * v), ground: this.ragGround(), trip: !hard, push: null, pose: 'brace',
-      fromGravity: 22, give: hard ? 0.15 : null,
+    this.rag.start({ vel: new THREE.Vector3(cx * v, vy, -cy * v), ground: this.ragGround(), trip: !hard, push: null, spin, pose: 'brace',
+      fromGravity: hard && !skiing ? 22 : null, give: hard ? 0.15 : null,
       onImpact: (c, speed) => { this.rig.setCover(0.88); this.onTumbleImpact?.(c.x, -c.z, this.pos.z, speed); } });
     this.onTumble?.(reason);
   }
@@ -402,23 +411,25 @@ export class Player {
   }
 
   // The ground for the ragdoll (three.js coordinates: (x, z) -> height), into the powder a little
-  // way. Looked up once per 10 cm square per frame. fresh: start a new frame's lookups.
+  // way. Looked up at the corners of 20 cm squares, once a frame, and smooth in between: in steps, each
+  // would kick him upward as he slid into it. fresh: start a new frame's lookups.
   ragGround(fresh = false) {
     if (fresh || !this.ragG) {
-      const cache = new Map(), ref = this.pos.z + 1.1;
-      this.ragG = (x, z) => {
-        const k = Math.round(x * 10) * 100003 + Math.round(z * 10);
-        let h = cache.get(k);
-        if (h === undefined) {
-          const y = -z, ok = this.surf(x, y).filter((g) => g <= ref);
-          h = (ok.length ? Math.max(...ok) : this.pos.z) + this.snowAt(x, y) * 0.5;
-          cache.set(k, h);
-        }
+      const cache = new Map(), S = 0.2;
+      const at = (i, j) => {
+        const k = i * 1000003 + j; let h = cache.get(k);
+        if (h === undefined) { const x = i * S, y = -j * S; h = this.L.terrainHeight(x, y) + this.snowAt(x, y) * 0.5; cache.set(k, h); }
         return h;
+      };
+      this.ragG = (x, z) => {
+        const i = Math.floor(x / S), j = Math.floor(z / S), u = x / S - i, v = z / S - j;
+        return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
       };
     }
     return this.ragG;
   }
+  // Is he up against a tree (or a boulder) at (x, y)?
+  inTree(x, y, z) { for (const t of this.L.obstaclesNear(x, y)) if (z < t.z + t.h && Math.hypot(x - t.x, y - t.y) < t.trunk + 0.4) return true; return false; }
 
   // A ragdoll tumble, each frame: the simulation, his model posed from it, and the game's view of
   // him (where he is, the trail he ploughs, the print he leaves) until he's back on his feet.
@@ -431,7 +442,7 @@ export class Player {
     // Trees stop him (the ragdoll knows only the ground).
     // If his middle has gone into something, the whole of him goes back, his slide stopped.
     const cx = R.c.x, cy = -R.c.z;
-    if (this.groundAt(cx, cy, this.pos.z) === null && this.groundAt(before.x, -before.z, this.pos.z) !== null) {
+    if (this.inTree(cx, cy, this.pos.z) && !this.inTree(before.x, -before.z, this.pos.z)) {
       const dx = before.x - R.c.x, dz = before.z - R.c.z;
       for (let i = 0; i < R.p.length; i++) { R.p[i].x += dx; R.p[i].z += dz; R.q[i].x = R.p[i].x; R.q[i].z = R.p[i].z; }
       R.c.x += dx; R.c.z += dz;
@@ -442,7 +453,7 @@ export class Player {
     const hd = new THREE.Vector3(up.x, 0, up.z);
     if (hd.lengthSq() > 1e-4) hd.normalize();
     const px = R.c.x, py = -R.c.z, g = this.ragGround()(R.c.x, R.c.z);
-    this.pos.x = px; this.pos.y = py; this.pos.z = Math.max(-5, ...this.surf(px, py).filter((h) => h <= this.pos.z + 1.1));
+    this.pos.x = px; this.pos.y = py; this.pos.z = this.L.terrainHeight(px, py);
     const sp = Math.hypot(R.c.x - before.x, R.c.z - before.z) / Math.max(dt, 1e-3);
     // The groove he ploughs sliding on his front, and the print where he stops. (The game's
     // trail hooks take his feet and heading, his body lying 1.1 m ahead of them.)
@@ -459,7 +470,7 @@ export class Player {
       const st = R.standing();
       R.handBack(); this.rig.endFlop();
       this.pos.x = st.x; this.pos.y = -st.z;
-      this.pos.z = Math.max(-5, ...this.surf(this.pos.x, this.pos.y).filter((h) => h <= this.pos.z + 1.1));
+      this.pos.z = this.L.terrainHeight(this.pos.x, this.pos.y);
       this.heading = Math.atan2(-Math.cos(st.yaw), Math.sin(st.yaw));
       this.hv.x = this.hv.y = 0; this.vz = 0; this.tumble = null; this.lay = null;
       this.model.quaternion.set(0, 0, 0, 1);

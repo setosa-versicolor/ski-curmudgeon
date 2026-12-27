@@ -586,8 +586,10 @@ export class Skis {
     player.pos = { x: s.x, y: s.y, z: s.z };
     player.onGround = !s.air || (why !== 'tree' && why !== 'rock');
     player.vz = s.vz;
-    if (why === 'hard') { player.vzLanding = vz; player.stumble('fall'); player.vzLanding = 0; }
-    else player.stumble('trip');
+    // (In the air he keeps the fall or the climb he has; on the snow he follows it. Stopped by something, he only comes down.)
+    const stopped = ['tree', 'rock', 'cliff', 'rail'].includes(why), up = s.air ? (stopped ? Math.min(0, s.vz) : s.vz) : null;
+    if (why === 'hard') { player.vzLanding = vz; player.stumble('fall', up); player.vzLanding = 0; }
+    else player.stumble('trip', up);
     this.onCrash?.(this.crashed);
   }
 

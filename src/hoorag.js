@@ -89,6 +89,14 @@ export class HooRag {
       const x = p[i * 3], z = p[i * 3 + 2], g = ground(x, z), nx = g - ground(x + e, z), nz = g - ground(x, z + e), l = Math.hypot(nx, e, nz);
       this.gh[i] = g; this.gx[i] = x; this.gz[i] = z; this.gn[i * 3] = nx / l; this.gn[i * 3 + 1] = e / l; this.gn[i * 3 + 2] = nz / l;
     }
+    // (Into a hollow or up a bank, the snow under them has risen since the last frame: they're lifted onto it, all of them
+    // and at no speed. Pushed out a point at a time, they'd be flung into the air.)
+    for (let r = 0; r < 2; r++) {
+      let most = 0.01, m = -1;
+      for (let i = 0; i < N; i++) { if (!this.rad[i]) continue; const j = i * 3, pen = this.rad[i] - ((p[j] - this.gx[i]) * this.gn[j] + (p[j + 1] - this.gh[i]) * this.gn[j + 1] + (p[j + 2] - this.gz[i]) * this.gn[j + 2]); if (pen > most) { most = pen; m = j; } }
+      if (m < 0) break;
+      for (let i = 0; i < N * 3; i++) { const d = this.gn[m + i % 3] * most; p[i] += d; this.q[i] += d; }
+    }
     this.hit = 0; this.rem += Math.min(dt, 0.05); let n = 0;
     while (this.rem >= H) { this.rem -= H; this.sub(); n++; }
     this.t += dt; if (!n) return;

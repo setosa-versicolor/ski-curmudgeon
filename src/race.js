@@ -248,7 +248,8 @@ export class Race {
     // (Turning about a line across the way they're going: over they go, head first.)
     this.w.set(-s.vy / sp * over, 0, -s.vx / sp * over); if (b) this.w.y += (Math.random() < 0.5 ? -1 : 1) * Math.min(9, b.hard); else this.w.y += (Math.random() - 0.5) * 6;
     if (b && b.hard > 3) { this.w.x -= b.ny * b.hard * 0.8; this.w.z -= b.nx * b.hard * 0.8; }
-    this.v.set(vx, Math.max(s.air ? s.vz : 0, 0) + up, -vy);
+    // (On down the slope, with a hop: level, they'd sail out over it.)
+    const g = r.skis.slopeAt(s.x, s.y, s.z); this.v.set(vx, (s.air ? s.vz : g.x * vx + g.y * vy) + up, -vy);
     r.rag.start({ rig: r.hoo?.rig ?? null, pos: r.hoo ? null : new Vector3(s.x, s.z, -s.y), yaw: s.h + Math.PI / 2, vel: this.v, spin: this.w }); r.hoo?.fell();
     r.x = s.x; r.y = s.y; r.z = s.z; r.vx = vx; r.vy = vy; r.vz = up;
   }

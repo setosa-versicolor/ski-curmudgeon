@@ -81,11 +81,12 @@ export class Ragdoll {
   // push (world m/s): extra speed for his upper body, growing with height above his feet (the
   // pile on his back toppling him; he goes over about his feet). pose: what his muscles do
   // falling: 'brace' (arms out ahead to catch himself) or 'flail' (going over backward).
+  // spin (rad/s, about his middle): sent turning over from the start.
   // give: seconds his arms and knees can hold him once they touch the ground (null: until he's down).
   // fromGravity: the gravity his speed was gained under (the game's is far stronger than real,
   // for snappy jumps): a drop's downward speed is scaled to what the same drop would give here,
   // or a jump off a ledge would hit like one off a four-storey building.
-  start({ vel = V3(), ground = () => 0, trip = true, push = null, pose = 'brace', fromGravity = null, give = null, onImpact = null } = {}) {
+  start({ vel = V3(), ground = () => 0, trip = true, push = null, pose = 'brace', spin = null, fromGravity = null, give = null, onImpact = null } = {}) {
     if (fromGravity && vel.y < 0) { vel = vel.clone(); vel.y *= Math.sqrt(this.g / fromGravity); }
     const r = this.rig; r.root.updateMatrixWorld(true);
     const wp = (o, x = 0, y = 0, z = 0) => o.localToWorld(V3().set(x, y, z));
@@ -105,6 +106,7 @@ export class Ragdoll {
     for (let i = 0; i < N; i++) { const y0 = ground(this.p[i].x, this.p[i].z) + RAD[i]; if (this.p[i].y < y0) this.p[i].y = y0; }
     this.v0 = vel.clone();   // (set as each point's velocity on the first sub-step, which knows its length)
     this.v0push = null;
+    if (spin) this.v0push = this.p.map((pt) => V3().crossVectors(spin, V3().subVectors(pt, this.c)));
     if (push) {
       const feet = Math.min(this.p[P.anL].y, this.p[P.anR].y);
       this.v0push = this.p.map((pt) => push.clone().multiplyScalar(clamp((pt.y - feet) / 1.6, 0, 1.2)));
@@ -336,6 +338,8 @@ export class Ragdoll {
       const n = V3().set(g(pt.x - e, pt.z) - g(pt.x + e, pt.z), 2 * e, g(pt.x, pt.z - e) - g(pt.x, pt.z + e)).normalize();
       const dn = pen * n.y;
       pt.addScaledVector(n, dn);
+      // (Put back on the snow, not thrown off it: being pushed out isn't speed.)
+      if (!this.driven) { const off = V3().subVectors(pt, q[i]).dot(n); if (off > 0) q[i].addScaledVector(n, off); }
       if (i < 31) this.touching |= 1 << i;
       if (i >= 21 || i === P.head) this.bodyTouch = true;
       // Coulomb friction (position-based): the slip along the ground this step is cancelled up
