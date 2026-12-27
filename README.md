@@ -48,6 +48,7 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/scenery.js` | Trees, jump markings and poles, rails, cliffs and boulders, the banner, far peaks, sky. |
 | `src/hud.js` | What the game says while he skis: messages (shouts, notes, tricks, wipeouts, results, each with a look of its own) and the plate along the top with his speed. |
 | `src/posters.js`, `ui/` | The courses' posters, for the card they're picked from (cut-paper pictures, as SVG; a new course needs one, and a `kind` in `courses/index.json`), and the lettering (Londrina Solid, SIL Open Font License). The rest of the menus' looks are in `index.html`. |
+| `tools/card.mjs`, `ui/card.png` | The picture shown when the game's link is sent to someone, and what draws it. |
 | `src/town.js`, `backdrop/` | Hooville in the distance: a flat picture of each building, and of its lit windows. |
 | `src/run.js` | A run: start, finish, bounds, wipeouts, records. |
 | `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
