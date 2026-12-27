@@ -16,7 +16,7 @@
 // Kept on a grid along the run: 1 m of s by 0.25 m of w.
 import { rng } from '../util3d.js';
 
-const DW = 0.25, STORMS = 3, SKIERS = 40;
+const DW = 0.25, STORMS = 3, SKIERS = 40, FRESH = 0.01, SLAB_DEEP = 0.12;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (a, b, v) => { const k = clamp01((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 
@@ -72,30 +72,40 @@ export function snowLayers(L) {
   }
 
   // What's on top, as he feels it: ice and loose snow, each 0 to 1. A little uneven, as snow is.
-  const ice = new Float32Array(N), loose = new Float32Array(N), look = new Uint8Array(N * 4);
+  // (under: ice, whether or not there's loose snow lying on it.)
+  const ice = new Float32Array(N), loose = new Float32Array(N), under = new Float32Array(N), look = new Uint8Array(N * 4);
   const bump = new Float32Array(N); { const h = rng(L.course.id + ' patches'), G = 6, a = Array.from({ length: (Math.ceil(ns / G) + 2) * (nw + 2) }, () => h());
     const M = Math.ceil(nw / G) + 2, v = (i, j) => a[i * M + j];
     for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) { const p = i / G, q = j / G, m = Math.floor(p), n = Math.floor(q), u = smooth(0, 1, p - m), t = smooth(0, 1, q - n); bump[i * nw + j] = (v(m, n) * (1 - u) + v(m + 1, n) * u) * (1 - t) + (v(m, n + 1) * (1 - u) + v(m + 1, n + 1) * u) * t; } }
+  // Last night's snow: a few centimetres everywhere but where the wind keeps the ice bare; and in places along the
+  // tops of the berms, blown in over the ice, a slab: it holds till somebody cuts it.
+  const SLAB = 14, high = Array.from({ length: Math.ceil(ns / SLAB) + 2 }, () => rand());
+  for (let i = 0; i < ns; i++) for (let j = 0; j < nw; j++) {
+    const k = i * nw + j; if (!inside[k]) continue;
+    const g = i / SLAB, n = Math.floor(g), here = high[n] + (high[n + 1] - high[n]) * smooth(0, 1, g - n), icy = smooth(0.05, 0.1, C[k]);
+    P[k] += FRESH * bump[k] * 2 * (1 - icy);
+    if (T) U[k] += SLAB_DEEP * smooth(0.55, 0.7, here + (bump[k] - 0.5) * 0.2) * smooth(0.95, 1.2, Math.abs(lean[k]));
+  }
   const show = (k) => {
     const cover = P[k] + U[k];
     loose[k] = inside[k] * smooth(0.035, 0.13, cover * (0.7 + 0.6 * bump[k]));
-    ice[k] = inside[k] * smooth(0.07, 0.15, C[k] * (0.7 + 0.6 * bump[k])) * (1 - smooth(0.01, 0.05, cover));
+    under[k] = inside[k] * smooth(0.07, 0.15, C[k] * (0.7 + 0.6 * bump[k])); ice[k] = under[k] * (1 - smooth(0.01, 0.05, cover));
     look[k * 4] = ice[k] * 255; look[k * 4 + 1] = loose[k] * 255; look[k * 4 + 3] = 255;
   };
   for (let k = 0; k < N; k++) show(k);
   console.log(`snow layers: ${Date.now() - t0} ms`);
 
-  const out = { ice: 0, loose: 0 };
+  const out = { ice: 0, loose: 0, under: 0 };
   const at = (x, y) => {
     const { s, w } = R.frame(x, y), i = Math.floor(s), q = w / DW + mid, j = Math.floor(q);
-    out.ice = out.loose = 0;
+    out.ice = out.loose = out.under = 0;
     if (i < 0 || j < 0 || i >= ns - 1 || j >= nw - 1) return out;
     const u = s - i, v = q - j, k = i * nw + j;
-    for (const [m, f] of [[k, (1 - u) * (1 - v)], [k + 1, (1 - u) * v], [k + nw, u * (1 - v)], [k + nw + 1, u * v]]) { out.ice += ice[m] * f; out.loose += loose[m] * f; }
+    for (const [m, f] of [[k, (1 - u) * (1 - v)], [k + 1, (1 - u) * v], [k + nw, u * (1 - v)], [k + nw + 1, u * v]]) { out.ice += ice[m] * f; out.loose += loose[m] * f; out.under += under[m] * f; }
     return out;
   };
   return {
-    look, ns, nw, dw: DW, C, S, U, P, ice, loose, at, dirty: false,
+    look, ns, nw, dw: DW, C, S, U, P, bump, ice, loose, at, dirty: false, touched: null,   // (touched: the first and last metre he's changed since pack.js last looked)
     // He skis over a spot, from (x0, y0): its snow's pressed, and the loose stuff thrown downhill
     // (scrape: 0 to 1, skidding), which shaves ice off too.
     ridden(x, y, scrape) {
@@ -107,7 +117,7 @@ export function snowLayers(L) {
         const shaved = Math.min(C[k], 0.012 * scrape * much); C[k] -= shaved;
         P[k] -= off; P[k + 3 * down] += off + shaved; press(k, much, 0.006); show(k); show(k + 3 * down);
       }
-      this.dirty = true;
+      this.dirty = true; this.touched = [Math.min(i, this.touched?.[0] ?? i), Math.max(i, this.touched?.[1] ?? i)];
     },
   };
 }

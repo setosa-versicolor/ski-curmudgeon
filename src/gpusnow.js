@@ -218,7 +218,7 @@ function makeRefill(sample, trail, player) {
 }
 
 // ---------- the snow cover ----------
-export function makeSnowCover(map, trail, { lite = false, rocky = false } = {}) {
+export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = null } = {}) {
   // Square grids nested round the player, each twice as coarse as the one inside it: 6 cm apart
   // round him, 2 m at the rim. Each moves with him in steps of two of its own cells, so every
   // vertex stands on a fixed spot in the world (on the snow map's own corners, from 1 m down), and
@@ -260,7 +260,7 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false } = {}) 
   const player = uniform(new THREE.Vector2());
   const sample = mapSampler(map);
   const size = trail.size, tex = trail.texture;
-  if (!/[?&]slump=0/.test(location.search)) trail.slump = makeSlump(sample, trail, player);
+  if (!pack && !/[?&]slump=0/.test(location.search)) trail.slump = makeSlump(sample, trail, player);
   makeRefill(sample, trail, player);
   const trailAt = (xz) => textureLevel(tex, vec2(xz.x.div(size), float(1).sub(xz.y.div(size))), 0);
   // The shape the mesh takes: the trail softened over a few centimetres, as loose snow slumps.
@@ -279,6 +279,14 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false } = {}) 
     for (const [a, b, w] of [[1, 0, 2], [-1, 0, 2], [0, 1, 2], [0, -1, 2], [1, 1, 1], [1, -1, 1], [-1, 1, 1], [-1, -1, 1]]) sum = sum.add(trailAt(xz.add(vec2(sr.mul(a), sr.mul(b)))).mul(w));
     return sum.div(16);
   };
+  // The snow as its physics has it (snow/pack.js), over 60 m or so round him: how much higher it stands than
+  // it's drawn here (x), how icy (y), how loose (z).
+  const packAt = (p) => textureLevel(pack.tex, p.div(pack.size), 0), fadePack = (p) => float(1).sub(smoothstep(24, 30, length(p.sub(player))));
+  const packSoft = (p) => {
+    let sum = packAt(p).x.mul(4);
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) sum = sum.add(packAt(p.add(vec2(sr.mul(a), sr.mul(b)))).x);
+    return sum.div(8).mul(fadePack(p));
+  };
   const fadeFar = (xz) => smoothstep(60, 90, length(xz.sub(player)));
   const fadeTrail = (xz) => float(1).sub(smoothstep(22, 30, length(xz.sub(player))));
   // The smooth shape of the snow, for the vertex normal: taken a map cell apart, so the slope
@@ -294,7 +302,8 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false } = {}) 
   const hBase = m0.x.add(d0).sub(fadeFar(xz).mul(d0.add(0.35)));   // (the surface before anything pressed into it)
   // Pressed down by prints (to 15% of the depth at most), pushed up by rims and mounds.
   // (G below 0: snow that slid away, see makeSlump.)
-  const hC = hBase.sub(d0.max(0).mul(clamp(t0.r, 0, 1)).mul(0.85).mul(ft0)).add(clamp(t0.g, d0.max(0).div(-0.22), GMAX).mul(0.22).mul(ft0));
+  const hP = pack ? packSoft(xz) : float(0);
+  const hC = hBase.add(hP).sub(d0.max(0).mul(clamp(t0.r, 0, 1)).mul(0.85).mul(ft0)).add(clamp(t0.g, d0.max(0).div(-0.22), GMAX).mul(0.22).mul(ft0));
   // How pressed the snow is here, how heaped up, and how deep; and the normal (x and z, y rebuilt below).
   const vPack = varying(vec3(t0.r.mul(ft0), t0.g.mul(ft0), d0.max(0))), vNS = varying(vec2(objN.x, objN.z)), vRock = varying(m0.z);
   const vPress = vPack.x, vRim = vPack.y, vDepth = vPack.z;
@@ -318,8 +327,12 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false } = {}) 
   };
   const pxH = (q) => { const t = bspline(vec2(q.x.div(size), float(1).sub(q.y.div(size)))); return clamp(t.g, vPack.z.div(-0.22), GMAX).mul(0.22).sub(clamp(t.r, 0, 1).mul(0.85).mul(vPack.z)); };
   const pe = 0.05, wq = positionWorld.xz, ftp = fadeTrail(wq);
-  const gx = pxH(wq.add(vec2(pe, 0))).sub(pxH(wq.sub(vec2(pe, 0)))).div(2 * pe).mul(ftp);
-  const gz = pxH(wq.add(vec2(0, pe))).sub(pxH(wq.sub(vec2(0, pe)))).div(2 * pe).mul(ftp);
+  let gx = pxH(wq.add(vec2(pe, 0))).sub(pxH(wq.sub(vec2(pe, 0)))).div(2 * pe).mul(ftp);
+  let gz = pxH(wq.add(vec2(0, pe))).sub(pxH(wq.sub(vec2(0, pe)))).div(2 * pe).mul(ftp);
+  if (pack) {
+    const c = pack.size / pack.tex.image.width, up = (x, z) => packAt(wq.add(vec2(x, z))).x, f = fadePack(wq).div(2 * c);
+    gx = gx.add(up(c, 0).sub(up(-c, 0)).mul(f)); gz = gz.add(up(0, c).sub(up(0, -c)).mul(f));
+  }
   const vN = vec3(vNS.x, float(1).sub(vNS.x.mul(vNS.x)).sub(vNS.y.mul(vNS.y)).max(0.04).sqrt(), vNS.y);
   // (Bare rock, on a course that has some.)
   const rock = rocky ? rockLook(positionWorld, vN, vRock) : null;
@@ -339,7 +352,7 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false } = {}) 
   let glint = float(1);
   if (map.layers) {
     // Ice: blue, glassy, scraped along its length; loose snow: soft, white and lumpy.
-    const sw = varying(m0.zw), y = map.layers.at(sw.x, sw.y), streak = mx_noise_float(vec3(sw.x.mul(0.35), sw.y.mul(5), 0)), grain = mx_noise_float(vec3(wp.x.mul(1.1), wp.z.mul(1.1), 3)), lumps = mx_noise_float(vec3(wp.x.mul(4.5), wp.z.mul(4.5), 7));
+    const sw = varying(m0.zw), far = map.layers.at(sw.x, sw.y), y = pack ? mix(far, packAt(wq).yz, fadePack(wq)) : far, streak = mx_noise_float(vec3(sw.x.mul(0.35), sw.y.mul(5), 0)), grain = mx_noise_float(vec3(wp.x.mul(1.1), wp.z.mul(1.1), 3)), lumps = mx_noise_float(vec3(wp.x.mul(4.5), wp.z.mul(4.5), 7));
     const ice = smoothstep(0.25, 0.75, y.r.add(streak.mul(0.22)).add(grain.mul(0.12))), loose = smoothstep(0.2, 0.8, y.g.add(grain.mul(0.25)));
     const blue = mix(vec3(0.2, 0.48, 0.8), vec3(0.5, 0.76, 0.95), clamp(streak.mul(0.9).add(0.5), 0, 1));
     col = mix(col, vec3(1.0, 1.0, 1.0).mul(lumps.mul(0.1).add(0.96)), loose.mul(float(1).sub(pr)));

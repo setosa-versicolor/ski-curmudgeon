@@ -27,10 +27,12 @@ const EDGE = 1.25, R_CARVE = 7, TURN_MAX = 2.6, PIVOT = 1.6, SPIN = 5.5, FLIP = 
 // and he rides up it and off over the top. (WALL_STEER: how fast he turns there, rad/s.)
 // (Down in the track, between berms, or in a park, steering is calmer than on the open hill: it's narrow.
 // In a park, when he isn't steering, the skis ease round to run along the lane.)
-const WALL_TURN = 0.25, WALL_STEER = 2.2, TRACK_STEER = 1.7, TRACK_EASE = 0.9, TRACK_DRAG = 0.72;   // (and the air holds him back less: it's a fast place)
+const WALL_TURN = 0.25, WALL_STEER = 2.2, TRACK_STEER = 1.7, TRACK_EASE = 0.9, TRACK_DRAG = 0.6;   // (and the air holds him back less: it's a fast place)
 // Snow by its layers (snow/layers.js). Ice: next to no friction, but the edges hardly hold, and answer
 // slowly. Loose snow: slow going.
 const ICE_MU = 0.012, ICE_EDGE = 0.3, ICE_STEER = 0.6, LOOSE_MU = 0.11;
+// Live snow (snow/pack.js): how hard deep loose snow is to plough through (/m, a metre of it), and how much of it he sinks into.
+const DEEP = 0.09, SINK = 0.7;
 const GAP = 0.16;   // each ski this far out from his middle
 const LIFT = 1.0;   // he rides this far up the snow's depth (at speed skis plane on top, so you can see them)
 // Into a cliff faster than this (m/s, square on) and he's over; slower, he's turned aside.
@@ -104,7 +106,7 @@ export class Skis {
     const { player } = this.ctx;
     const z = this.surface(x, y, player.pos.z + 2) ?? player.pos.z;
     this.s = { x, y, z, h, vx: 0, vy: 0, vz: 0, air: false, steer: 0, tuck: 0, plough: 0, pitch: 0, roll: 0, flip: 0, spinAcc: 0, flipAcc: 0, airT: 0, skid: 0, lat: 0, w: 0, takeoff: null, grab: null, rail: null, slide: 0, square: false, balancing: false, line: [] };
-    this.on = true; this.trk = null; this.popReq = false;
+    this.on = true; this.trk = null; this.popReq = false; this.ctx.L.pack?.forget();
     for (const m of [...this.skis, ...this.poles]) m.visible = true;
     player.ride = { step: (dt) => this.step(dt), thrown: (why) => this.thrown(why), jump: () => { this.popReq = true; } };
     player.heading = h; player.yaw = h; player.hv.x = player.hv.y = 0; player.vz = 0;
@@ -192,8 +194,12 @@ export class Skis {
       // steeper) the tighter.
       const track = this.ctx.L.bermAt(s.x, s.y), lane = this.ctx.L.run.park ? this.ctx.L.packedAt(s.x, s.y) : track, berm = track * smoothstep(0.08, 0.35, Math.abs(side));
       const N = (G + berm * Math.max(0, side * v * s.w)) / Math.sqrt(q);
-      const powder = this.ctx.L.snowDepthAt(s.x, s.y) > 0.3, { ice, loose } = this.ctx.L.snowAt(s.x, s.y);
-      s.ice = ice; s.loose = loose; s.side = side;
+      const powder = this.ctx.L.snowDepthAt(s.x, s.y) > 0.3, snow = this.ctx.L.snowAt(s.x, s.y), { ice, loose } = snow, slick = Math.max(ice, loose * (snow.under ?? 0));   // (slick: loose snow lying on ice shears off it as soon as an edge pushes on it)
+      s.ice = ice; s.loose = loose; s.side = side; s.N = N / G;
+      // The snow under him may be on the move itself (a slide): it's across that that he slips and grips, so it
+      // takes him along. (snow/pack.js.) And deep loose snow has to be shoved out of the way, harder the faster he goes.
+      const cv = snow.live ? snow.vx * fx + snow.vy * fy : 0, cu = snow.live ? -snow.vx * fy + snow.vy * fx : 0, bog = snow.live ? Math.min(0.5, snow.deep) * DEEP : 0;
+      v -= cv; u -= cu; s.sliding = snow.live ? Math.hypot(snow.vx, snow.vy) : 0; s.up = snow.live ? snow.up - snow.deep * SINK : 0; s.bog = bog * v * v;
       // Steering: the skis bend into an arc, tighter slow than fast; tucked, wider; in powder, slower.
       const sp = Math.abs(v), R = R_CARVE * (1 + 0.6 * s.tuck);
       const own = Math.max(PIVOT, Math.min(sp / R, TURN_MAX)) * (powder ? 0.85 : 1), wall = clamp((G * side) / Math.max(7, sp), -2, 2) * WALL_TURN * Math.sign(v || 1);
@@ -202,7 +208,7 @@ export class Skis {
       // Along the skis: the slope, the air (less tucked), and friction (more in powder, much more
       // ploughing), which only ever slows them, down to a stop.
       const fric = (lerp(MU, ICE_MU, ice) + (powder ? POWDER_MU : 0) + LOOSE_MU * loose + s.plough * PLOUGH * lerp(1, 0.4, ice)) * Math.min(N, 2 * G);
-      let a = -G * along / q - lerp(DRAG, DRAG_TUCK, s.tuck) * lerp(1, TRACK_DRAG, track) * v * Math.abs(v);
+      let a = -G * along / q - lerp(DRAG, DRAG_TUCK, s.tuck) * lerp(1, TRACK_DRAG, track) * v * Math.abs(v) - bog * v * Math.abs(v);
       if (push && Math.abs(v) < 3) a += 3.5;   // (a shove with the poles to get going)
       if (Math.abs(v) < 0.3 && !push && Math.abs(a) <= fric) v = 0;
       else { v += a * dt; v = Math.sign(v) * Math.max(0, Math.abs(v) - fric * dt); }
@@ -210,9 +216,10 @@ export class Skis {
       // Sideways: a side slope pulls; the edges cancel sideways sliding, by at most grip × weight
       // each second. Beyond that they skid.
       u -= G * side / q * dt;
-      const grip = (EDGE * lerp(1, ICE_EDGE, ice) + s.plough * 0.4) * N * dt;
+      const grip = (EDGE * lerp(1, ICE_EDGE, slick) + s.plough * 0.4) * N * dt;
       s.skid = Math.max(0, Math.abs(u) - grip) / dt * 0.02;   // (how hard it's skidding, for the spray)
       u = Math.sign(u) * Math.max(0, Math.abs(u) - grip);
+      v += cv; u += cu;
       s.lat = clamp((v * w) / G, -1.3, 1.3);
       s.pitch += (Math.atan(-along) - s.pitch) * Math.min(1, dt * 12);
       // (He leans into his turns; on a berm, square to the wall, or thereabouts.)
@@ -531,7 +538,7 @@ export class Skis {
           const d = L.snowDepthAt(s.x, s.y), sk = Math.min(1, s.skid), soft = 1 - 0.8 * (s.ice ?? 0);
           if (d > 0.05) for (let i = 0; i < 2; i++) {
             const a = t.feet[i], b = feet[i];
-            trail.furrow(a.x, -a.y, b.x, -b.y, 0.13 + 0.25 * sk + 0.12 * s.plough, (0.32 + 0.25 * sk) * soft, (0.28 + 0.4 * sk) * soft);
+            trail.furrow(a.x, -a.y, b.x, -b.y, 0.13 + 0.25 * sk + 0.12 * s.plough, (0.32 + 0.25 * sk) * soft, L.pack ? 0 : (0.28 + 0.4 * sk) * soft);   // (what's shoved aside is real: snow/pack.js)
           }
           L.layers?.ridden(s.x, s.y, sk);
           this.trk = { x: s.x, y: s.y, feet };
@@ -555,6 +562,7 @@ export class Skis {
     const out = -Math.sign(s.lat || 1);   // (to his left +1: the outside of a right turn)
     for (let i = 0; i < nSpray; i++) {
       const fine = Math.random() < 0.55, tail = Math.random() < 0.75;
+      if (L.pack && !fine) continue;   // (the lumps are real snow there: snow/pack.js. This is only the dust.)
       const ox = s.x - fx * (tail ? 0.6 : -0.6) + lx * out * GAP, oy = s.y - fy * (tail ? 0.6 : -0.6) + ly * out * GAP;
       const kick = (1.5 + load * 3) * (0.5 + Math.random()), back = sp * (0.15 + 0.2 * Math.random());
       const vx = -fx * back + lx * out * kick + (Math.random() - 0.5) * 1.2, vy = -fy * back + ly * out * kick + (Math.random() - 0.5) * 1.2;
@@ -580,8 +588,10 @@ export class Skis {
     // his turns; in the air, spinning and flipping.
     // (Along a rail or a log: its own line. grinding: on a park's, rails.js.)
     const grinding = this.park && !!s.rail, rl = this.park ? null : s.rail, rail = rl?.r, up = (p) => s.z + rail.slope * ((p.x - s.x) * rail.dx + (p.y - s.y) * rail.dy);
-    const zs = spots.map((p) => (s.air || grinding ? s.z : rail ? up(p) : this.surface(p.x, p.y, s.z) ?? s.z));
-    const z0 = s.air || s.rail ? s.z : Math.min(...zs);
+    // (Up over what's heaped there, live: snow/pack.js.)
+    s.heap = (s.heap ?? 0) + ((s.air || s.rail ? 0 : clamp(s.up ?? 0, -0.12, 0.4)) - (s.heap ?? 0)) * Math.min(1, dt * 14);
+    const zs = spots.map((p) => (s.air || grinding ? s.z : rail ? up(p) : (this.surface(p.x, p.y, s.z) ?? s.z)));
+    const z0 = (s.air || s.rail ? s.z : Math.min(...zs)) + s.heap;
     // (Upright on the snow; in the air, tipped with his flight and flipping. The tip eases in and out
     // at takeoff and landing; a flip's leftover settles as he rides away.)
     this.airK = (this.airK ?? 0) + ((s.air ? 1 : 0) - (this.airK ?? 0)) * Math.min(1, dt * 8);
@@ -617,7 +627,7 @@ export class Skis {
         const at = (d) => { const x = p.x + Math.cos(p.yaw) * d, y = p.y + Math.sin(p.yaw) * d; return rail ? up({ x, y }) : this.surface(x, y, zs[i]) ?? zs[i]; };
         const z = zs[i], ahead = at(0.6), behind = at(-0.6);
         const pitch = Math.atan2(behind - ahead, 1.2);
-        ski.position.copy(V(p.x, p.y, z)); if (rail) ski.updateMatrixWorld();
+        ski.position.copy(V(p.x, p.y, z + s.heap)); if (rail) ski.updateMatrixWorld();
         ski.quaternion.setFromEuler(E.set(pitch, p.yaw + Math.PI / 2, (s.bank ?? 0) + (s.roll - (s.bank ?? 0)) * 0.35, 'YXZ'));
         feet.push(this.footFrom(ski, pitch - bodyPitch));
       }

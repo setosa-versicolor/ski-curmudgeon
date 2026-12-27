@@ -139,10 +139,19 @@ export async function convertMaterials(scene) {
 }
 
 // The footprint map, the snow cover that follows Chuck, and the snowfall (gpusnow.js).
-export async function gpuSnow(L, trail, scene, renderer, { lite }) {
+export async function gpuSnow(L, trail, scene, renderer, { lite, puffs }) {
   const S = await import('./gpusnow.js');
   const map = S.bakeSnowMap(L);
-  const cover = S.makeSnowCover(map, trail, { lite, rocky: !!L.ravine && !L.layers });
+  // On a course with its snow in layers, with WebGPU: the snow's own physics (snow/pack.js).
+  let pack = null, tools = null;
+  if (L.layers && renderer.backend.isWebGPUBackend && !new URLSearchParams(location.search).has('nopack')) {
+    try {
+      const K = await import('./snow/pack.js');
+      pack = L.pack = await K.makePack(renderer, map, L, { lite }); tools = K.packTools();
+      scene.add(K.grainSprites(pack, puffs.uniforms));
+    } catch (e) { console.warn('snow physics unavailable:', e); pack = L.pack = null; }
+  }
+  const cover = S.makeSnowCover(map, trail, { lite, rocky: !!L.ravine && !L.layers, pack });
   scene.add(cover.mesh);
   // Falling snow worked out on the GPU, in place of the main sprite flakes (the soft near ones and the
   // spindrift along the ground stay).
@@ -157,7 +166,12 @@ export async function gpuSnow(L, trail, scene, renderer, { lite }) {
   }
   return {
     // Where Chuck is (three.js x, z), and the time since the last frame.
-    update(x, z, dt) {
+    // (him: { player, skis, contact, wind }.)
+    update(x, z, dt, him) {
+      if (pack && him) {
+        const { player: p, skis } = him, v = skis.on ? { x: skis.s.vx, y: skis.s.vy } : p.hv, h = p.heading;
+        pack.update(dt, { x, y: p.pos.z, z, vx: v.x, vz: -v.y, fx: Math.cos(h), fz: -Math.sin(h) }, tools(dt, p, skis, him.contact), him.wind.vec);
+      }
       cover.update(x, z);
       if (!fall) return;
       try { fall.update(renderer, dt); } catch (e) { console.warn('compute snow failed:', e); fall.mesh.visible = false; fall = null; }

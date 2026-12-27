@@ -296,7 +296,7 @@ await convertMaterials(scene);
 await loadStep('Letting it snow…', 0.75);
 portFx(scene);
 const breath = breathFx(scene);
-const snow = await gpuSnow(L, trail, scene, renderer, { lite });
+const snow = await gpuSnow(L, trail, scene, renderer, { lite, puffs });
 weldStatic(scene);                        // (each distinct vertex stored once)
 if (lite) lightenShadows(scene, sun);
 
@@ -395,7 +395,7 @@ function step() {
   puffs.update(dt); puffs.setNight(night);
   trail.update(renderer, dt);
   breath.update(dt, player, wind);
-  snow.update(P.x, -P.y, dt);
+  snow.update(P.x, -P.y, dt, paused ? null : { player, skis: run.skis, contact, wind });
   flakes.update(dt, camera, P.z, night);
   moveSun();
   post.render();
@@ -478,7 +478,7 @@ if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (⚙ Settings).');
 playing = true;
-window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, town, setNight, show };
+window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

@@ -211,7 +211,9 @@ export function buildMountain(course) {
   // What kind of snow it is, on a packed course (snow/layers.js): { ice, loose }, each 0 to 1.
   const PLAIN = { ice: 0, loose: 0 };
   L.layers = packed ? snowLayers(L) : null;
-  L.snowAt = L.layers ? L.layers.at : () => PLAIN;
+  // (On the graphics card, it's as he's really left it, once that comes back: snow/pack.js.)
+  L.pack = null;
+  L.snowAt = L.layers ? (x, y) => L.pack?.at(x, y) ?? L.layers.at(x, y) : () => PLAIN;
   // The rails, but for a park's: each a straight line from (x, y, z) at its upper end, along (dx, dy), falling `slope` a
   // metre over its `len`. z is its top, where the skis go.
   if (!park) R.rails = (course.rails ?? []).map((r) => {
