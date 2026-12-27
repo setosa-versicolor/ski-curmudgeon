@@ -1,7 +1,7 @@
 // The WebGPU renderer. It uses three.js's node system (TSL) for materials and post-processing; on
 // browsers without WebGPU it falls back to WebGL 2 by itself.
 import * as THREE from 'three/webgpu';
-import { pass, vec3, vec4, float, uniform, Fn, mix, smoothstep, length, dot, renderOutput, hash, screenUV, time, convertToTexture } from 'three/tsl';
+import { pass, max, vec2, screenSize, vec3, vec4, float, uniform, Fn, mix, smoothstep, length, dot, renderOutput, hash, screenUV, time, convertToTexture } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
@@ -67,7 +67,11 @@ export function makeGpuPost(renderer, scene, camera, { lite = false } = {}) {
     // can't cast AO (a normal buffer would take their square outlines).
     aoPass = ao(scenePass.getTextureNode('depth'), null, camera);
     aoPass.radius.value = 1.4; aoPass.thickness.value = 1.2; aoPass.distanceExponent.value = 1.6;
-    lit = vec4(color.rgb.mul(mix(float(1), aoPass.getTextureNode().r, 0.85)), color.a);
+    // (On steep snow it now and then gets a lone pixel badly wrong, a black speck: none is much darker than
+    // those round it.)
+    const T = aoPass.getTextureNode(), px = vec2(1).div(screenSize), near = [[1.5, 0.5], [-1.5, -0.5], [-0.5, 1.5], [0.5, -1.5]].map(([a, b]) => T.sample(screenUV.add(px.mul(vec2(a, b)))).r);
+    const round = near.reduce((a, b) => a.add(b)).div(4), most = near.reduce((a, b) => max(a, b));
+    lit = vec4(color.rgb.mul(mix(float(1), max(T.r, mix(round, most, 0.5).sub(0.06)), 0.85)), color.a);
   }
   const uNight = uniform(1);
   const bloomPass = bloom(lit, 0.5, 0.42, 2.6);
@@ -138,7 +142,7 @@ export async function convertMaterials(scene) {
 export async function gpuSnow(L, trail, scene, renderer, { lite }) {
   const S = await import('./gpusnow.js');
   const map = S.bakeSnowMap(L);
-  const cover = S.makeSnowCover(map, trail, { lite, rocky: !!L.ravine });
+  const cover = S.makeSnowCover(map, trail, { lite, rocky: !!L.ravine && !L.layers });
   scene.add(cover.mesh);
   // Falling snow worked out on the GPU, in place of the main sprite flakes (the soft near ones and the
   // spindrift along the ground stay).

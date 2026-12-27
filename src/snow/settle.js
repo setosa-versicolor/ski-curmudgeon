@@ -9,9 +9,8 @@
 //      clings where it fell.
 //
 // What's packed hard (the jumps) keeps its depth, and neither sheds snow nor takes it.
-//
-// Nor does what the map says is settled already (its fourth number: a ravine's floor, ledges and drifts,
-// worked out in mountain.js, where the skis need to know them too).
+// Nor, if some is laid already (laid), does what the map says is (its fourth number: a ravine's floor,
+// ledges and drifts, worked out in mountain.js, where the skis need to know them too).
 //
 // data: the snow map (RGBA floats per cell: ground height, snow depth, rock, settled), W its row length; sec: the
 // section to settle ({ x0, y0, s, nx, ny, row0 }).
@@ -27,7 +26,7 @@ function noise(x, y) {
 }
 const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
-export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 3000 } = {}) {
+export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 3000, laid = false } = {}) {
   const { x0, y0, s, nx, ny, row0 = 0 } = sec, N = nx * ny;
   const t0 = performance.now();
   const at = (i, j) => ((row0 + j) * W + i) * 4;
@@ -35,7 +34,7 @@ export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 300
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, q = at(i, j);
     g[k] = data[q]; d[k] = data[q + 1];
-    kind[k] = d[k] <= 0.1 || data[q + 3] ? FIXED : OPEN;
+    kind[k] = d[k] < 0.101 || (laid && data[q + 3]) ? FIXED : OPEN;   // (a little over: 0.1 comes out of the map as 0.100000001)
   }
   // 1. Snowfall on the wind. Shelter: the steepest rise of anything upwind, as seen from here.
   const wa = (wind * Math.PI) / 180, ux = -Math.cos(wa), uy = -Math.sin(wa);   // (upwind)

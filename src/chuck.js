@@ -393,6 +393,14 @@ export class Player {
     this.onTumble?.(reason);
   }
 
+  // Out of a tumble at once, wherever it's got to (he's about to be put somewhere else).
+  cutTumble() {
+    if (!this.tumble) return;
+    this.rag.handBack(); this.rig.endFlop();
+    this.tumble = null; this.lay = null;
+    this.model.quaternion.set(0, 0, 0, 1);
+  }
+
   // The ground for the ragdoll (three.js coordinates: (x, z) -> height), into the powder a little
   // way. Looked up once per 10 cm square per frame. fresh: start a new frame's lookups.
   ragGround(fresh = false) {
@@ -487,6 +495,14 @@ export class Player {
     const lookH = 2.2 - 0.3 * cs.rest, baseDist = this.dist, basePitch = this.pitch;
     this.dist = baseDist * (1 + 0.15 * cs.rest - 0.38 * cs.ski);
     this.pitch = basePitch - 0.08 * cs.rest - 0.1 * cs.ski + cs.tilt;
+    // The faster he skis, the wider the view (and the nearer the camera, to match); on a wall, it leans
+    // with him; down a steep place it looks down the hill, not out over it.
+    const skiing = cs.ski * (this.ride ? 1 : 0), fast = Math.max(0, Math.min(1, (hs - 9) / 23));
+    cs.fast = (cs.fast ?? 0) + (fast * skiing - (cs.fast ?? 0)) * Math.min(1, dt * 2);
+    cs.lean = (cs.lean ?? 0) + ((this.lean ?? 0) * skiing - (cs.lean ?? 0)) * Math.min(1, dt * 4);
+    this.dist *= 1 - 0.2 * cs.fast;
+    const fov = (this.baseFov ?? 60) + 20 * cs.fast;
+    if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH);
     // Pull the camera in front of any ground between it and Chuck, or swing it up over that first,
     // so it doesn't end up in his fur.
@@ -523,5 +539,6 @@ export class Player {
       this.camShake = Math.max(0, this.camShake - dt * 3);
     }
     this.camera.lookAt(target);
+    if (Math.abs(cs.lean) > 1e-3) this.camera.rotateZ(cs.lean);
   }
 }

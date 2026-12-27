@@ -11,7 +11,7 @@ import { lightenShadows } from './shadowlod.js';
 import { chunkStatic } from './chunks.js';
 import { weldStatic } from './weld.js';
 import { Player } from './chuck.js';
-import { SkiRun } from './run.js';
+import { SkiRun, records, clock } from './run.js';
 import { Wind } from './snow/wind.js';
 import { TrailMap } from './snow/trail.js';
 import { Flakes } from './snow/flakes.js';
@@ -33,12 +33,11 @@ const versioned = (path) => path + new URL(import.meta.url).search;
 const loadStep = (t, f) => window.__load?.(t, f) ?? Promise.resolve();
 
 await loadStep('Reading the trail map…', 0.05);
-// The runs: the one asked for (?course=), or the last one picked, or the first. (Picking another loads
-// the page afresh: each is a mountain of its own.)
-const COURSES = ['curmudgeon-run', 'grumble-gulch'], COURSE = 'skicurmudgeon.course';
-let chosen = params.get('course'); if (!COURSES.includes(chosen)) try { chosen = localStorage.getItem(COURSE); } catch { /* private mode */ }
-if (!COURSES.includes(chosen)) chosen = COURSES[0];
-const course = await (await fetch(versioned(`courses/${chosen}.json`))).json();
+// Which course: ?course=…, or the last one chosen, or the first.
+const COURSE = 'skicurmudgeon.course';
+const courses = await (await fetch(versioned('courses/index.json'))).json();
+let chosen = params.get('course'); if (!chosen) try { chosen = localStorage.getItem(COURSE); } catch { /* private mode */ }
+const course = await (await fetch(versioned(`courses/${(courses.find((c) => c.id === chosen) ?? courses[0]).id}.json`))).json();
 const L = buildMountain(course);
 
 const canvas = $('game');
@@ -219,11 +218,28 @@ function fade(fn) {
   $('fade').classList.add('on');
   setTimeout(() => { try { fn(); } finally { $('fade').classList.remove('on'); fading = false; } }, 240);
 }
-const run = new SkiRun({ L, scene, player, puffs, trail, sound, toast, fade, touch });
+const run = new SkiRun({ L, scene, player, puffs, trail, sound, toast, fade, touch, onRail: (on, r) => sound.rail(on, r?.box) });
 let paused = false;
-const cards = ['settings', 'intro', 'runs'];
+const cards = ['settings', 'intro', 'courses'];
 const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; };
 function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
+// The courses to choose from, each with his best time down it. (Another one is another mountain: the
+// page starts afresh with it.)
+function openCourses() {
+  const best = records(), list = $('courseList'); list.textContent = '';
+  for (const c of courses) {
+    const b = document.createElement('button'), text = document.createElement('span'), name = document.createElement('b'), about = document.createElement('small'), t = best[`time.${c.id}`];
+    name.textContent = c.name; about.textContent = `${c.about}${t ? ` Best: ${clock(t)}` : ''}`;
+    text.append(name, about); b.append(text, c.id === course.id ? '✓' : '›'); b.className = 'set'; b.dataset.course = c.id;
+    tapScroll(b, () => { if (c.id === course.id) { closeCard(); run.toTop(); } else goTo(c.id); });
+    list.append(b);
+  }
+  show('courses');
+}
+function goTo(id) {
+  try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
+  const q = new URLSearchParams(location.search); q.set('course', id); location.search = q;
+}
 const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (!paused) run.toTop(); }, night: () => setNight(!night) };
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
@@ -231,7 +247,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') actions.skis();
   if (e.code === 'KeyR') actions.top();
   if (e.code === 'KeyN') actions.night();
-  if (e.code === 'KeyC') show('runs');
+  if (e.code === 'KeyC') openCourses();
   if (e.code === 'Slash') openIntro();
 });
 // Backup: if detection missed a touch screen, switch the touch controls on at the first touch.
@@ -258,22 +274,14 @@ const INTRO_V = '2';   // (how-to card's edition: a new one, with something new 
 const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
+tap($('tbCourses'), openCourses);
+tapScroll($('coursesDone'), closeCard);
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
 $('setSound').setAttribute('aria-checked', sound.on);
 tapScroll($('setCool'), () => setCool(!coolMode));
 tapScroll($('setHelp'), openIntro);
 tapScroll($('setDone'), closeCard);
 tapScroll($('introOk'), closeCard);
-tap($('tbRuns'), () => show('runs'));
-tapScroll($('runsDone'), closeCard);
-for (const b of document.querySelectorAll('[data-course]')) {
-  const id = b.dataset.course; b.setAttribute('aria-current', id === chosen);
-  tapScroll(b, () => {
-    if (id === chosen) { closeCard(); return; }
-    try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
-    const u = new URL(location.href); u.searchParams.set('course', id); location.href = u;
-  });
-}
 tapScroll($('crashBtn'), () => window.__crashes?.show());
 // (The crash reports: only once there are some.)
 window.__flightMenu = () => { const n = window.__crashes?.count() ?? 0; $('crashBtn').style.display = n ? '' : 'none'; $('crashCount').textContent = n; };
@@ -296,7 +304,7 @@ function resize() {
   const w = innerWidth, h = innerHeight;
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
-  camera.fov = w / h < 1 ? 72 : 60;   // a wider view on a phone held upright
+  camera.fov = player.baseFov = w / h < 1 ? 72 : 60;   // a wider view on a phone held upright
   camera.updateProjectionMatrix();
 }
 visualViewport?.addEventListener('resize', resize);
@@ -376,6 +384,7 @@ function step() {
   // (A gale makes him shiver; the bright day makes him squint a little.)
   player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
   if (!paused) { player.update(dt); run.update(dt); }
+  sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   updatePage();
   // Snow in the air and on the ground.

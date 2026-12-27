@@ -1,0 +1,17 @@
+[
+  {
+    "id": "curmudgeon-run",
+    "name": "Curmudgeon Run",
+    "about": "A wide open face, deep powder and one big jump, with a few rails off to the sides."
+  },
+  {
+    "id": "grumble-gulch",
+    "name": "Grumble Gulch",
+    "about": "Down a winding ravine: cliffs each side, boulders in the way, four drops, and fallen logs to slide."
+  },
+  {
+    "id": "the-bobbin",
+    "name": "The Bobbin",
+    "about": "Steep, fast and banked all the way: walls over your head, with ice along the top."
+  }
+]

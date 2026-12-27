@@ -5,21 +5,36 @@
 //
 //   mountain  the peak: where it is, how high, how far it spreads and how sharply it rises, and
 //             the level shelf cut into its summit
-//   line      the way down (a straight one, for now): its first point is s = 0
+//   line      the way down: straight, from one point (s = 0) to another; or winding, { from,
+//             heading (degrees, anticlockwise from east), legs }, each leg [length] straight on or
+//             [radius, degrees] round a turn (+ to the left)
+//   track     (for a winding line) the banked track cut along it: a flat floor (metres each side of
+//             the line), and round the outside of each turn a wall curving up (wall: its radius) to
+//             a lip (metres out from the floor), all cut a little into the hill (sink); rolls,
+//             humps across the straights that throw him (at: s, long and high in metres)
 //   start     where he sets off (s), and finish, where the slope runs out onto the flat
 //   bounds    how far he may go before he's brought back to the top
 //   powder    how deep the deep snow is, and where it fades in and out
-//   kickers   the jumps, each a ramp curving up out of the slope to its lip (at: s, across: w)
+//   park      a wide lane packed hard for tricks (half: metres each side of the line); a course with
+//             one is scored
+//   kickers   the jumps, each a ramp curving up out of the slope to its lip (at: s, across: w);
+//             with a deck, a table: level on past the lip, then a landing ramp (run: how long)
 //   rails     things to slide along: { kind: 'rail' (steel) or 'log', at, across (its upper end), len,
-//             up: how high each end's top stands over the snow, turn: degrees off the way down }
+//             up: how high each end's top stands over the snow, turn: degrees off the way down }.
+//             In a park they're another sort (rails.js), each from at down the line for len metres: how
+//             high it stands over the snow (up: from its start to its end, evenly spaced), ramp: how
+//             long a ramp up to it (0: none), box: a wide flat one
 //   ravine    a gorge cut into the mountain, see carve() below. Down it, `across` is measured from
-//             the middle of its winding floor
+//             the middle of its winding floor. (Not together with a track or a park.)
 //   trees     the forest: how many, how wide a way it leaves for the run (clear: metres each side
 //             of the line), the band of it (from s to s, side: metres out) whose trees he can ski
-//             into, and a view kept open through it (from one point to another)
+//             into, and a view kept open through it (from one point to another); and woods, thicker
+//             ones along the track (gap: about how far apart, deep: how far out they go)
 //   banner    the sign across the run
 //   camera    { tilt }: how far the camera rises with the slope as he skis (0 to 1), to see over the
 //             edge of it to what's in the way
+import { snowLayers } from './snow/layers.js';
+
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const smooth = (a, b, v) => { const k = clamp01((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 // A smooth way through [s, value] points, level at each of them.
@@ -102,18 +117,25 @@ export function buildMountain(course) {
   const L = { course };
 
   // The bare mountain, before anything's built on it.
-  const land = (x, y) => {
+  const bare = (x, y) => {
     let h = M.height * Math.pow(Math.max(0, 1 - Math.hypot(x - px, y - py) / M.radius), M.steepness);
     if (S) { const d = Math.hypot(x - S.at[0], y - S.at[1]); if (d < S.outer) { const u = smooth(S.inner, S.outer, d); h = S.z * (1 - u) + h * u; } }
     return h;
   };
 
   // ---------- the run ----------
-  const [[ax, ay], [bx, by]] = course.line, len = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / len, dy = (by - ay) / len;
+  const line = course.line.legs ? windingLine(course.line) : straightLine(course.line);
+  const R = L.run = { ...line, top: course.start, finish: course.finish, bounds: course.bounds };   // (len, frame, at, headingAt)
+  const OPEN = 0.4, PACKED = 0.1;   // (how deep the snow lies: on the open hill, and packed hard)
+  const track = course.track ? buildTrack(R, course.track, bare) : null;
+  R.track = track;
+  const park = R.park = course.park ?? null;
+  // How far a spot is in packed snow, 0 to 1: the track, or the park's lane.
+  const packed = track ? track.packed : park ? (s, w) => (1 - smooth(park.half - 1, park.half + 3, Math.abs(w))) * smooth(R.top - 40, R.top - 20, s) * (1 - smooth(R.finish + 20, R.finish + 50, s)) : null;
+  // How far out the woods begin, on that side.
+  R.edgeAt = (s, side) => (track ? track.bank(s, side).lip : park ? park.half + 2 : 0);
+  const land = track ? track.height : bare;
   const V = course.ravine;
-  const R = L.run = { len, top: course.start, finish: course.finish, bounds: course.bounds, heading: Math.atan2(dy, dx) };   // (heading: downhill)
-  R.frame = (x, y) => ({ s: (x - ax) * dx + (y - ay) * dy, w: -(x - ax) * dy + (y - ay) * dx });
-  R.at = (s, w = 0) => [ax + dx * s - dy * w, ay + dy * s + dx * w];
   R.centre = V ? through(V.path) : () => 0;   // (the middle of the way down: w, at s)
 
   // Each jump: a ramp curving up from the slope until its lip is nearly level, wide enough to aim
@@ -121,15 +143,26 @@ export function buildMountain(course) {
   // if it matches your fall. (K: how far the ramp has to turn up from the slope's own fall; H: how
   // high that puts the lip above the slope.)
   R.kickers = course.kickers.map((k) => {
-    const [lx, ly] = R.at(k.at, k.across), fall = (land(lx + dx, ly + dy) - land(lx - dx, ly - dy)) / 2, K = k.lipSlope - fall;
-    return { ...k, x: lx, y: ly, K, H: (K * k.ramp) / 2 };
+    const [lx, ly] = R.at(k.at, k.across), h = R.headingAt(k.at), dx = Math.cos(h), dy = Math.sin(h), fall = (land(lx + dx, ly + dy) - land(lx - dx, ly - dy)) / 2, K = k.lipSlope - fall;
+    return { ...k, x: lx, y: ly, heading: h, K, H: (K * k.ramp) / 2 };
   });
+  // A park's rails, and the ramps up to them: a gentle rise that ends along the rail.
+  R.rails = (park && course.rails ? course.rails : []).map((r) => {
+    const [x, y] = R.at(r.at, r.across), heading = R.headingAt(r.at), hx = Math.cos(heading), hy = Math.sin(heading), up = r.up, n = up.length - 1;
+    const over = (u) => { const q = Math.max(0, Math.min(1, u / r.len)) * n, i = Math.min(n - 1, Math.floor(q)); return n ? up[i] + (up[i + 1] - up[i]) * (q - i) : up[0]; };
+    const z = (u) => land(x + hx * u, y + hy * u) + PACKED + over(u);
+    return { ...r, x, y, heading, hx, hy, ramp: r.ramp ?? 6, half: r.box ? 0.3 : 0.06, z, slope: (u) => (z(u + 0.3) - z(u - 0.3)) / 0.6 };
+  });
+  const ramps = R.rails.filter((r) => r.ramp).map((r) => { const [x, y] = R.at(r.at - 0.4, r.across); return { at: r.at - 0.4, across: r.across, x, y, heading: r.heading, ramp: r.ramp, back: 0.5, half: 1.1, edge: 0.4, H: r.up[0] + 0.04, gentle: true }; });
+  R.features = [...R.kickers, ...ramps];
   const bumpOf = (k, s, w) => {
-    const u = s - k.at, a = Math.abs(w - k.across);
-    if (u < -k.ramp || u > k.back || a > k.half + k.edge) return 0;
+    const u = s - k.at, a = Math.abs(w - k.across), past = k.deck ? k.deck + k.run : k.back;
+    if (u < -k.ramp || u > past || a > k.half + k.edge) return 0;
+    if (k.gentle && u <= 0) return k.H * smooth(-k.ramp, 0, u) * (1 - smooth(k.half, k.half + k.edge, a));
+    if (k.deck && u > 0) return k.H * (1 - smooth(k.deck, past, u)) * (1 - smooth(k.half, k.half + k.edge, a));
     return (u <= 0 ? (k.K * (u + k.ramp) ** 2) / (2 * k.ramp) : k.H * (1 - u / k.back) ** 2) * (1 - smooth(k.half, k.half + k.edge, a));
   };
-  R.bump = (x, y) => { const { s, w } = R.frame(x, y); let h = 0; for (const k of R.kickers) h = Math.max(h, bumpOf(k, s, w)); return h; };
+  R.bump = (x, y) => { const { s, w } = R.frame(x, y); let h = 0; for (const k of R.features) h = Math.max(h, bumpOf(k, s, w)); return h; };
 
   // Deep powder (0 to 1) down the face, fading out above the start, below the last of the slope and
   // off to the sides. The run-in to each jump is groomed, back to ordinary snow, so the ramp rises
@@ -140,12 +173,16 @@ export function buildMountain(course) {
     if (s < P.from[0] || s > P.to[1] || a > P.side[1]) return 0;
     let deep = smooth(...P.from, s) * (1 - smooth(...P.to, s)) * (1 - smooth(...P.side, a));
     for (const k of R.kickers) deep *= 1 - smooth(k.at - k.groom, k.at - k.groom + 30, s) * (1 - smooth(k.at + k.back + 2, k.at + k.back + 12, s)) * (1 - smooth(k.half + 3, k.half + 8, Math.abs(w - k.across)));
+    if (packed) deep *= 1 - packed(s, w);
     return deep;
   };
 
   // ---------- what everything else asks of it ----------
   L.landHeight = land;                                           // (without the jumps, or the ravine)
   const cut = L.ravine = V ? { ...V, ...carve(V, R, land) } : null;
+  L.packedAt = packed ? (x, y) => { const { s, w } = R.frame(x, y); return packed(s, w); } : () => 0;
+  // How far he's in a banked track (0 to 1): there the wall itself turns him (skis.js).
+  L.bermAt = track ? (x, y) => { const { s, w } = R.frame(x, y); return track.packed(s, w); } : () => 0;
   L.terrainHeight = (x, y) => (cut?.inside(x, y) ? cut.height(x, y) : land(x, y)) + R.bump(x, y);
   L.rockAt = (x, y) => (cut?.inside(x, y) ? cut.rock(x, y) : 0);   // (bare rock underfoot: 0 to 1)
   L.groundSurface = L.topSurface = L.terrainHeight;
@@ -163,19 +200,124 @@ export function buildMountain(course) {
   L.slopeAt = (x, y) => Math.hypot(L.terrainHeight(x + 0.5, y) - L.terrainHeight(x - 0.5, y), L.terrainHeight(x, y + 0.5) - L.terrainHeight(x, y - 0.5));
   // How deep the snow lies (m): deep down the run, packed hard on a jump (so its shape is crisp),
   // easing out into the powder round it.
-  const OPEN = 0.4;
   L.snowDepthAt = (x, y) => {
     const b = R.bump(x, y);
-    if (b > 0) return OPEN - 0.3 * smooth(0, 0.6, b);
+    if (b > 0 && !packed) return OPEN - 0.3 * smooth(0, 0.6, b);
     if (cut?.inside(x, y)) return cut.snow(x, y);
-    return OPEN + (P.depth - OPEN) * R.powder(x, y);
+    const d = OPEN + (P.depth - OPEN) * R.powder(x, y);
+    if (!packed) return d;
+    const { s, w } = R.frame(x, y); return d + (PACKED - d) * packed(s, w);   // (jumps and all)
   };
-  // The rails: each a straight line from (x, y, z) at its upper end, along (dx, dy), falling `slope` a
+  // What kind of snow it is, on a packed course (snow/layers.js): { ice, loose }, each 0 to 1.
+  const PLAIN = { ice: 0, loose: 0 };
+  L.layers = packed ? snowLayers(L) : null;
+  L.snowAt = L.layers ? L.layers.at : () => PLAIN;
+  // The rails, but for a park's: each a straight line from (x, y, z) at its upper end, along (dx, dy), falling `slope` a
   // metre over its `len`. z is its top, where the skis go.
-  R.rails = (course.rails ?? []).map((r) => {
-    const [x, y] = R.at(r.at, R.centre(r.at) + r.across), dir = R.heading + ((r.turn ?? 0) * Math.PI) / 180, rx = Math.cos(dir), ry = Math.sin(dir);
+  if (!park) R.rails = (course.rails ?? []).map((r) => {
+    const [x, y] = R.at(r.at, R.centre(r.at) + r.across), dir = R.headingAt(r.at) + ((r.turn ?? 0) * Math.PI) / 180, rx = Math.cos(dir), ry = Math.sin(dir);
     const ex = x + rx * r.len, ey = y + ry * r.len, top = (a, b) => L.terrainHeight(a, b) + L.snowDepthAt(a, b), z = top(x, y) + r.up[0], slope = (top(ex, ey) + r.up[1] - z) / r.len;
     return { ...r, x, y, z, dir, dx: rx, dy: ry, slope };
   });
   return L;
+}
+
+// ---------- the line ----------
+// Each kind: { len, frame(x, y) -> { s, w }, at(s, w) -> [x, y], headingAt(s) }. (Straight on past
+// both ends.)
+function straightLine([[ax, ay], [bx, by]]) {
+  const len = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / len, dy = (by - ay) / len, heading = Math.atan2(dy, dx);
+  return {
+    len, headingAt: () => heading,
+    frame: (x, y) => ({ s: (x - ax) * dx + (y - ay) * dy, w: -(x - ax) * dy + (y - ay) * dx }),
+    at: (s, w = 0) => [ax + dx * s - dy * w, ay + dy * s + dx * w],
+  };
+}
+
+function windingLine({ from, heading, legs, ease = 14 }) {
+  // How sharply it bends (1/radius, + to the left) at every metre, eased in and out of each turn.
+  const sharp = [];
+  for (const [a, deg] of legs) {
+    const n = Math.round(deg === undefined ? a : a * Math.abs(deg) * Math.PI / 180);
+    for (let i = 0; i < n; i++) sharp.push(deg === undefined ? 0 : (deg * Math.PI / 180) / n);
+  }
+  const len = sharp.length, K = new Float64Array(len + 1), X = new Float64Array(len + 1), Y = new Float64Array(len + 1), H = new Float64Array(len + 1);
+  for (let i = 0; i <= len; i++) { let sum = 0, all = 0; for (let j = -ease; j <= ease; j++) { const u = 1 - Math.abs(j) / (ease + 1); sum += u * (sharp[i + j] ?? 0); all += u; } K[i] = sum / all; }
+  X[0] = from[0]; Y[0] = from[1]; H[0] = heading * Math.PI / 180;
+  for (let i = 1; i <= len; i++) {
+    H[i] = H[i - 1] + (K[i - 1] + K[i]) / 2;
+    const h = (H[i - 1] + H[i]) / 2; X[i] = X[i - 1] + Math.cos(h); Y[i] = Y[i - 1] + Math.sin(h);
+  }
+  // Which metre of it is nearest: a table for every 8 m square round about, then a walk from there.
+  const C = 8, PAD = 200, x0 = Math.min(...X) - PAD, y0 = Math.min(...Y) - PAD, nx = Math.ceil((Math.max(...X) + PAD - x0) / C), ny = Math.ceil((Math.max(...Y) + PAD - y0) / C);
+  const near = new Uint16Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = x0 + (i + 0.5) * C, y = y0 + (j + 0.5) * C; let best = Infinity;
+    for (let k = 0; k <= len; k += 4) { const d = (X[k] - x) ** 2 + (Y[k] - y) ** 2; if (d < best) { best = d; near[j * nx + i] = k; } }
+  }
+  const cell = (v, n) => Math.max(0, Math.min(n - 1, Math.floor(v / C)));
+  let lx = NaN, ly = NaN, last = null;   // (asked for the same spot several times running)
+  const frame = (x, y) => {
+    if (x === lx && y === ly) return last;
+    let i = near[cell(y - y0, ny) * nx + cell(x - x0, nx)], d = (X[i] - x) ** 2 + (Y[i] - y) ** 2;
+    for (;;) {
+      const a = i > 0 ? (X[i - 1] - x) ** 2 + (Y[i - 1] - y) ** 2 : Infinity, b = i < len ? (X[i + 1] - x) ** 2 + (Y[i + 1] - y) ** 2 : Infinity;
+      if (a < d && a <= b) { i--; d = a; } else if (b < d) { i++; d = b; } else break;
+    }
+    // Then exactly: along the arc through that metre, to where the line is square to (x, y).
+    const k = K[i]; let s = 0, w = 0;
+    for (let n = 0; n < 3; n++) {
+      const h = H[i] + k * s, c = Math.cos(h), q = Math.sin(h), hm = H[i] + k * s / 2, ex = x - X[i] - Math.cos(hm) * s, ey = y - Y[i] - Math.sin(hm) * s;
+      w = -ex * q + ey * c; if (n < 2) s += (ex * c + ey * q) / Math.max(0.2, 1 - k * w);
+      if (i > 0 && i < len) s = Math.max(-1, Math.min(1, s));
+    }
+    lx = x; ly = y;
+    return (last = { s: i + s, w });
+  };
+  const mid = (A, s) => { const i = Math.max(0, Math.min(len - 1, Math.floor(s))), u = Math.max(0, Math.min(1, s - i)); return A[i] * (1 - u) + A[i + 1] * u; };
+  const headingAt = (s) => mid(H, s);
+  return {
+    len, frame, headingAt, bendAt: (s) => (s < 0 || s > len ? 0 : mid(K, s)),
+    at: (s, w = 0) => { const h = headingAt(s), over = s < 0 ? s : s > len ? s - len : 0; return [mid(X, s) + Math.cos(h) * over - Math.sin(h) * w, mid(Y, s) + Math.sin(h) * over + Math.cos(h) * w]; },
+  };
+}
+
+// ---------- the banked track ----------
+// A trough cut down the line. Its floor is level across, whatever the hill does beside it; round
+// the outside of each turn the snow curves up into a wall (a berm), the steeper the farther up it
+// you ride, so the faster you come the higher you're carried; then over the lip and back to the
+// hill. The sharper the turn the higher the wall; along the straights the banks are lower, but
+// never gone: it's a gully all the way down.
+function buildTrack(R, T, bare) {
+  const n = R.len, z = new Float64Array(n + 1), FULL = 1 / 24, LOW = 0.45, INNER = 4.6;   // (FULL: a bend this sharp has the whole wall)
+  const raw = Array.from({ length: n + 1 }, (_, i) => bare(...R.at(i)));
+  for (let i = 0; i <= n; i++) { let sum = 0, all = 0; for (let j = -20; j <= 20; j++) { const u = 1 - Math.abs(j) / 21; if (raw[i + j] === undefined) continue; sum += u * raw[i + j]; all += u; } z[i] = sum / all; }
+  for (const r of T.rolls ?? []) for (let i = Math.max(0, r.at); i <= Math.min(n, r.at + r.long); i++) z[i] += r.high * Math.sin((Math.PI * (i - r.at)) / r.long) ** 2;
+  const floorAt = (s) => { const i = Math.max(0, Math.min(n - 1, Math.floor(s))); return z[i] + (z[i + 1] - z[i]) * (s - i); };
+  const there = (s) => smooth(0, 25, s) * (1 - smooth(n - 45, n - 5, s));   // (it comes out of the hill at the top and runs out onto the flat)
+  // How much of a turn's wall there is on each side, all along: the sharper the turn the more, begun well
+  // before it and carried on past its end, so it's still there as he comes down off it.
+  const walls = [-1, 1].map((side) => {
+    const e = Array.from({ length: n + 1 }, (_, i) => clamp01((-side * R.bendAt(i)) / FULL)), wide = e.map((_, i) => Math.max(...e.slice(Math.max(0, i - 11), i + 7)));
+    return Float32Array.from(wide, (_, i) => { let sum = 0, all = 0; for (let j = -9; j <= 9; j++) { const u = 10 - Math.abs(j); sum += u * (wide[i + j] ?? 0); all += u; } return sum / all; });
+  });
+  // The bank on one side (side: +1 his left, -1 his right) at s: how much of the wall, and how far out its lip.
+  const bank = (s, side) => { const E = walls[side < 0 ? 0 : 1], i = Math.max(0, Math.min(n - 1, Math.floor(s))), e = E[i] + (E[i + 1] - E[i]) * clamp01(s - i); return { much: LOW + (1 - LOW) * e, lip: T.floor + INNER + (T.lip - INNER) * e, e }; };
+  const section = (s, w) => {
+    const { much, lip, e } = bank(s, w < 0 ? -1 : 1), a = Math.abs(w), u = Math.max(0, Math.min(a, lip) - T.floor);
+    let h = (much * u * u) / (2 * T.wall);
+    if (a > lip) h += ((much * u) / T.wall) * 1.2 * (1 - Math.exp((lip - a) / 1.2));   // (rounded over)
+    return { h, lip, out: 9 + 5 * e };
+  };
+  return {
+    floor: T.floor, bank,
+    reach: T.floor + T.lip + 15,
+    packed: (s, w) => { const a = Math.abs(w); if (a > T.floor + T.lip + 4 || s < 0 || s > n) return 0; return there(s) * (1 - smooth(1.4, 3.4, a - bank(s, w < 0 ? -1 : 1).lip)); },
+    height: (x, y) => {
+      const { s, w } = R.frame(x, y), a = Math.abs(w), h0 = bare(x, y);
+      if (a > T.floor + T.lip + 15 || s <= 0 || s >= n) return h0;
+      const { h, lip, out } = section(s, w), k = there(s) * (1 - smooth(lip + 0.6, lip + 0.6 + out, a));
+      return k > 0 ? h0 + (floorAt(s) - T.sink + h - h0) * k : h0;
+    },
+  };
 }

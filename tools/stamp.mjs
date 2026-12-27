@@ -45,10 +45,9 @@ const visit = (f) => {
   }
 };
 visit(join(ROOT, 'src/main.js'));
-// (Of the courses, only the one a new player starts on.)
-const first = data.filter((f) => !f.includes('/courses/') || f.endsWith('/curmudgeon-run.json'));
 const build = ['module', 'webgpu', 'tsl', 'core'].map((n) => `${CDN}/build/three.${n}.min.js`);
-const preload = `<!-- preload -->\n${[...build, ...addons, ...[...seen].map((f) => `./${relative(ROOT, f)}?v=${v}`)].map((u) => `<link rel="modulepreload" href="${u}">`).join('\n')}\n${first.map((f) => `<link rel="preload" as="${f.endsWith('.webp') ? 'image' : 'fetch'}" crossorigin href="${relative(ROOT, f)}?v=${v}">`).join('\n')}\n<!-- /preload -->`;
+// (Not the courses themselves: only one of them will be wanted.)
+const preload = `<!-- preload -->\n${[...build, ...addons, ...[...seen].map((f) => `./${relative(ROOT, f)}?v=${v}`)].map((u) => `<link rel="modulepreload" href="${u}">`).join('\n')}\n${data.filter((f) => !/courses\/(?!index)/.test(f)).map((f) => `<link rel="preload" as="${f.endsWith('.webp') ? 'image' : 'fetch'}" crossorigin href="${relative(ROOT, f)}?v=${v}">`).join('\n')}\n<!-- /preload -->`;
 
 const htmlPath = join(ROOT, 'index.html');
 const html = readFileSync(htmlPath, 'utf8');
