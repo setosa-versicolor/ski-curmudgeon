@@ -9,6 +9,7 @@ import {
 } from 'three/tsl';
 import { SNOW_UNIFORMS } from './snow/look.js';
 import { uv as uvT, normalMap as normalMapT, positionView, normalView, normalWorldGeometry, faceDirection, sign } from 'three/tsl';
+import { ICE_FAR, iceShine } from './snow/ice.js';
 import { snowPatch } from './snowcoat.js';
 
 // ---------- shared helpers ----------
@@ -59,10 +60,12 @@ export function rockNodeMaterial(src) {
   const m = new THREE.MeshStandardNodeMaterial();
   copyBasics(m, src);
   const N = normalWorldGeometry, kind = src.userData.rock === 'ground' ? varying(attribute('aRock', 'float')) : float(1), r = rockLook(positionWorld, N, kind.max(0));
-  m.colorNode = mix(mix(vec3(0.95, 0.97, 1.0), vec3(0.38, 0.64, 0.88), smoothstep(0.25, 0.8, kind.negate()).mul(0.85)), r.color, r.k);
+  const ice = src.userData.rock === 'ground' ? smoothstep(0.25, 0.8, kind.negate()) : null;
+  m.colorNode = mix(ice ? mix(vec3(0.95, 0.97, 1.0), vec3(...ICE_FAR), ice.mul(0.9)) : vec3(0.95, 0.97, 1.0), r.color, r.k);
   m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.add(r.bump.mul(r.k))), 0)).xyz;
   m.emissiveNode = sparkle(positionWorld, r.k.oneMinus().mul(mix(float(1), float(0.25), uNight)));
   m.roughnessNode = float(0.93);
+  if (ice) { m.emissiveNode = m.emissiveNode.mul(ice.oneMinus()).add(iceShine(normalize(N), float(0.3)).sky.mul(ice)); m.roughnessNode = mix(float(0.93), float(0.55), ice); }
   return m;
 }
 

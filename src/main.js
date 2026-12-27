@@ -91,6 +91,7 @@ function setNight(on) {
   sun.color.set(m.sun[0]); sun.intensity = m.sun[1];
   renderer.toneMappingExposure = m.exposure;
   SNOW_UNIFORMS.uNight.value = on ? 1 : 0;
+  SNOW_UNIFORMS.uSky.value.set(m.sky); SNOW_UNIFORMS.uSunCol.value.set(m.sun[0]).multiplyScalar(m.sun[1]); SNOW_UNIFORMS.uSunDir.value.set(...m.dir).normalize();
   scenery.sky.visible = on;
   town.setNight(on); player.rig.setNight(on); post.setNight(on);
   shadowAt = -1e9;

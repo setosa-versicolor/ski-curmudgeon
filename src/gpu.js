@@ -141,7 +141,7 @@ export async function convertMaterials(scene) {
 // The footprint map, the snow cover that follows Chuck, and the snowfall (gpusnow.js).
 export async function gpuSnow(L, trail, scene, renderer, { lite, puffs }) {
   const S = await import('./gpusnow.js');
-  const map = S.bakeSnowMap(L);
+  const map = S.bakeSnowMap(L), { iceTexture } = await import('./snow/ice.js');
   // On a course with its snow in layers, or in a ravine's deep snow, with WebGPU: the snow's own physics (snow/pack.js).
   let pack = null, tools = null;
   if ((L.layers || L.ravine) && renderer.backend.isWebGPUBackend && !new URLSearchParams(location.search).has('nopack')) {
@@ -151,7 +151,7 @@ export async function gpuSnow(L, trail, scene, renderer, { lite, puffs }) {
       scene.add(K.grainSprites(pack, puffs.uniforms));
     } catch (e) { console.warn('snow physics unavailable:', e); pack = L.pack = null; }
   }
-  const cover = S.makeSnowCover(map, trail, { lite, rocky: !!L.ravine && !L.layers, pack });
+  const cover = S.makeSnowCover(map, trail, { lite, rocky: !!L.ravine && !L.layers, pack, ice: L.layers || L.ravine ? iceTexture(renderer, { lite }) : null });
   scene.add(cover.mesh);
   // Falling snow worked out on the GPU, in place of the main sprite flakes (the soft near ones and the
   // spindrift along the ground stay).

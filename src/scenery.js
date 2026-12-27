@@ -38,7 +38,7 @@ function ground(L, snow, lite) {
   let mat = snow;
   if (packed) {
     const q = g.attributes.position, c = new Float32Array(q.count * 3);
-    for (let i = 0; i < q.count; i++) { const { ice } = L.snowAt(q.getX(i), -q.getZ(i)); c[i * 3] = 1 - 0.5 * ice; c[i * 3 + 1] = 1 - 0.25 * ice; c[i * 3 + 2] = 1 - 0.05 * ice; }
+    for (let i = 0; i < q.count; i++) { const { ice } = L.snowAt(q.getX(i), -q.getZ(i)); c[i * 3] = 1 - 0.55 * ice; c[i * 3 + 1] = 1 - 0.38 * ice; c[i * 3 + 2] = 1 - 0.27 * ice; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); mat = applySnowLook(new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 0.95, vertexColors: true }));
   }
   const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'ground';

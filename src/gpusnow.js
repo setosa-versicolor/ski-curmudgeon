@@ -11,10 +11,11 @@
 //                sprite flakes from gpufx.js stay.)
 import * as THREE from 'three/webgpu';
 import {
-  Fn, vec2, vec3, vec4, float, int, ivec2, uniform, reference, attribute, textureLoad, textureLevel, positionGeometry, modelWorldMatrix, positionWorld, cameraPosition, mix, smoothstep, floor, fract, clamp, max, min, abs, exp, length, normalize, step, mod, varying, If, select, transformNormalToView, instancedArray, instanceIndex, hash, mx_noise_vec3, mx_noise_float, uv,
+  Fn, vec2, vec3, vec4, float, int, ivec2, uniform, reference, attribute, textureLoad, textureLevel, positionGeometry, modelWorldMatrix, positionWorld, cameraPosition, mix, smoothstep, floor, fract, clamp, max, min, abs, exp, length, normalize, step, mod, varying, property, output, If, select, transformNormalToView, instancedArray, instanceIndex, hash, mx_noise_vec3, mx_noise_float, uv,
 } from 'three/tsl';
 import { sparkle, rockLook } from './gpumats.js';
 import { SNOW_UNIFORMS } from './snow/look.js';
+import { iceLook, iceShine } from './snow/ice.js';
 import { settleSnow } from './snow/settle.js';
 
 // ---------- the snow map ----------
@@ -218,7 +219,7 @@ function makeRefill(sample, trail, player) {
 }
 
 // ---------- the snow cover ----------
-export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = null } = {}) {
+export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = null, ice: iceTex = null } = {}) {
   // Square grids nested round the player, each twice as coarse as the one inside it: 6 cm apart
   // round him, 2 m at the rim. Each moves with him in steps of two of its own cells, so every
   // vertex stands on a fixed spot in the world (on the snow map's own corners, from 1 m down), and
@@ -295,7 +296,7 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   const base = (m, q) => m.x.add(m.y).sub(fadeFar(q).mul(m.y.add(0.35)));   // far away it tucks under the ground's own snow
   // (Taken farther apart out where the vertices are, so it's as smooth as the shape they make.)
   const e = max(float(1.0), gap);
-  const [hL, hR, hD, hU] = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => { const q = xz.add(vec2(e.mul(a), e.mul(b))); return base(sample(q), q); });
+  const round = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => { const q = xz.add(vec2(e.mul(a), e.mul(b))), m = sample(q).toVar(); return { h: base(m, q), sw: m.zw }; }), [hL, hR, hD, hU] = round.map((r) => r.h);
   const objN = normalize(vec3(hL.sub(hR), e.mul(2), hD.sub(hU)));
   const m0 = sample(xz), ft0 = fadeTrail(xz), t0 = trailSoft(xz);
   const d0 = m0.y;
@@ -336,6 +337,17 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   const vN = vec3(vNS.x, float(1).sub(vNS.x.mul(vNS.x)).sub(vNS.y.mul(vNS.y)).max(0.04).sqrt(), vNS.y);
   // (Bare rock, on a course that has some.)
   const rock = rocky ? rockLook(positionWorld, vN, vRock.max(0)) : null;
+  // Ice, on a course that has some: how much of it there is here, what sort of loose snow, and how the ice looks (snow/ice.js).
+  let ice = null, loose = null, lumps = null;
+  if (iceTex) {
+    // (Where that is along the run and across it, and how that changes in x and in z, so its streaks run down the run.)
+    const sw = map.layers ? varying(m0.zw) : vec2(wq.y, wq.x), turn = (a, b) => varying(b.sw.sub(a.sw).div(e.mul(2)).yx);
+    const far = map.layers ? map.layers.at(sw.x, sw.y).xy : vec2(clamp(vRock.negate(), 0, 1), 0), y = pack ? mix(far, packAt(wq).yz, fadePack(wq)) : far;
+    const grain = mx_noise_float(vec3(wq.mul(1.1), 3)); lumps = mx_noise_float(vec3(wq.mul(4.5), 7));
+    ice = iceLook(iceTex, { p: sw.yx, dx: map.layers ? turn(round[0], round[1]) : vec2(1, 0), dz: map.layers ? turn(round[2], round[3]) : vec2(0, 1), n: vN, patchy: mx_noise_float(vec3(wq.mul(0.19), 11)) });
+    ice.k = smoothstep(0.25, 0.8, y.x.add(ice.streak.mul(0.12)).add(grain.mul(0.14)).sub(ice.frost.mul(0.12))).toVar(); loose = smoothstep(0.2, 0.8, y.y.add(grain.mul(0.25)));
+    gx = gx.add(ice.lean.x.mul(ice.k)); gz = gz.add(ice.lean.y.mul(ice.k));
+  }
   const objNormal = normalize(vN.div(vN.y.max(0.2)).sub(vec3(gx, 0, gz)));
   mat.normalNode = transformNormalToView(rock ? normalize(mix(objNormal, vN.add(rock.bump), rock.k)) : objNormal);
   // The cut sides of prints and trenches: snow seen side-on, a little bluer and dimmer than the top.
@@ -350,19 +362,23 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   if (rock) col = mix(col, rock.color, rock.k);
   mat.roughnessNode = float(0.9);
   let glint = float(1);
-  if (map.layers || rocky) {
-    // Ice: blue, glassy, scraped along its length; loose snow: soft, white and lumpy.
-    const sw = map.layers ? varying(m0.zw) : vec2(wp.z, wp.x), far = map.layers ? map.layers.at(sw.x, sw.y) : vec4(clamp(vRock.negate(), 0, 1), 0, 0, 0), y = pack ? mix(far.xy, packAt(wq).yz, fadePack(wq)) : far.xy, streak = mx_noise_float(vec3(sw.x.mul(0.35), sw.y.mul(5), 0)), grain = mx_noise_float(vec3(wp.x.mul(1.1), wp.z.mul(1.1), 3)), lumps = mx_noise_float(vec3(wp.x.mul(4.5), wp.z.mul(4.5), 7));
-    const ice = smoothstep(0.25, 0.75, y.r.add(streak.mul(0.22)).add(grain.mul(0.12))), loose = smoothstep(0.2, 0.8, y.g.add(grain.mul(0.25)));
-    const blue = mix(vec3(0.2, 0.48, 0.8), vec3(0.5, 0.76, 0.95), clamp(streak.mul(0.9).add(0.5), 0, 1));
+  if (ice) {
     col = mix(col, vec3(1.0, 1.0, 1.0).mul(lumps.mul(0.1).add(0.96)), loose.mul(float(1).sub(pr)));
-    col = mix(col, blue, ice.mul(0.88));
-    mat.roughnessNode = mix(float(0.9), streak.mul(0.12).add(0.2), ice);
-    glint = float(1).sub(ice.mul(0.8));
+    col = mix(col, ice.color, ice.k);
+    mat.roughnessNode = mix(float(0.9), ice.rough, ice.k);
+    glint = float(1).sub(ice.k.mul(0.6));
   }
   mat.colorNode = col;
   if (new URLSearchParams(location.search).has('snowdbg')) { mat.colorNode = vec3(vPress, vRim, varying(fadeTrail(xz))); mat.emissiveNode = mat.colorNode; }
   else mat.emissiveNode = sparkle(wp, glint.mul(rock ? pr.oneMinus().mul(rock.k.oneMinus()) : pr.oneMinus()).mul(mix(float(1), float(0.25), reference('value', 'float', SNOW_UNIFORMS.uNight))));
+  if (ice) {
+    const shine = iceShine(objNormal, ice.frost, normalize(vN.div(vN.y.max(0.2)).sub(vec3(ice.lean.x, 0, ice.lean.y).mul(3)))), k = rock ? ice.k.mul(rock.k.oneMinus()) : ice.k;
+    mat.emissiveNode = mat.emissiveNode.add(shine.sky.mul(k));
+    // (The sun flashes off it only where it's not in the shade: that comes out of the lighting, so it's added after.)
+    const lit = property('vec3', 'iceLit');
+    mat.receivedShadowNode = Fn(([s]) => { lit.assign(vec3(s)); return s; });
+    mat.outputNode = vec4(output.rgb.add(shine.sun.mul(k).mul(lit)), output.a);
+  }
   mat.polygonOffset = true; mat.polygonOffsetFactor = -2; mat.polygonOffsetUnits = -2;
 
   const group = new THREE.Group();
