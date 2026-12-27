@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { V } from './util3d.js';
+import { clamp, V } from './util3d.js';
 import { CharacterRig } from './character.js';
 import { Ragdoll } from './ragdoll.js';
 
@@ -494,6 +494,9 @@ export class Player {
     // he's going, eases out into a wider, lower framing when he's been standing a while, chases
     // him closer and lower on skis, and gives a little shake on hard landings.
     const k = Math.min(1, dt * 2.5), cs = (this.camS ??= { lx: 0, ly: 0, rest: 0, ski: 0, tilt: 0 });
+    // (lookBack: from in front of him, low, looking back up the hill at what's coming.)
+    const yaw0 = this.yaw; cs.back = this.snapCamera ? this.lookBack ?? 0 : clamp((cs.back ?? 0) + Math.sign((this.lookBack ?? 0) - (cs.back ?? 0)) * dt * 1.5, 0, 1);
+    const back = cs.back * cs.back * (3 - 2 * cs.back); if (back) this.yaw += Math.PI * back;
     const hs = Math.hypot(this.hv.x, this.hv.y), lead = Math.min(2.4, hs * 0.3);
     cs.lx += ((hs > 0.3 ? (this.hv.x / hs) * lead : 0) - cs.lx) * k;
     cs.ly += ((hs > 0.3 ? (this.hv.y / hs) * lead : 0) - cs.ly) * k;
@@ -518,7 +521,8 @@ export class Player {
     if (Math.abs(this.camera.fov - fov) > 0.05) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     cs.steep = (cs.steep ?? 0) + ((this.L.layers && hs > 3 ? Math.max(0, Math.min(0.8, -this.vz / hs)) * skiing : 0) - (cs.steep ?? 0)) * Math.min(1, dt * 1.5);
     this.pitch += 0.5 * cs.steep;
-    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep);
+    if (back) { this.pitch += (-0.42 - this.pitch) * back; this.dist *= 1 + 0.3 * back; }
+    const target = V(this.pos.x + cs.lx, this.pos.y + cs.ly, this.pos.z + lookH - 1.3 * cs.steep + 3 * back);
     // Pull the camera in front of any ground between it and Chuck, or swing it up over that first,
     // so it doesn't end up in his fur.
     const tx0 = this.pos.x + cs.lx * 0.5, ty0 = this.pos.y + cs.ly * 0.5, tz0 = this.pos.z + lookH;
@@ -544,9 +548,11 @@ export class Player {
     let fz = tz0 + (cz - tz0) * f;
     fz = Math.max(fz, this.L.terrainHeight(fx, fy) + 1.2);
     const want = V(fx, fy, fz);
+    // (camHold: it stays up here, at least this high, watching him drop out of reach.)
+    if (this.camHold != null && !this.snapCamera) { want.copy(cs.held ??= this.camPos.clone()); want.y = Math.max(want.y, this.camHold); } else cs.held = null;
     if (this.snapCamera) { this.camPos.copy(want); this.snapCamera = false; }
     this.camPos.lerp(want, Math.min(1, dt * 10));
-    this.dist = baseDist; this.pitch = basePitch;       // (the player's own zoom and tilt stay theirs)
+    this.dist = baseDist; this.pitch = basePitch; this.yaw = yaw0;       // (the player's own zoom and tilt stay theirs)
     this.camera.position.copy(this.camPos);
     if (this.camShake > 0) {
       const a = this.camShake * 0.12, t = performance.now() / 1000;

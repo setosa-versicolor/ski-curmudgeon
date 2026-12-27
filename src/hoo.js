@@ -66,7 +66,7 @@ export class Hoo extends HooBody {
     this.t = i * 1.7; this.style = i; this.seed = i * 2.39; this.yaw = 0; this.near = 0; this.prevPos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.acc = new THREE.Vector3();
     this.reset();
   }
-  reset() { this.blend = 1; this.knocked = 0; this.jolt = 0; this.joltDir = 0; this.airK = 0; this.happy = 0; this.rank = 0; this.starK = 0; for (const k in this.S) { this.S[k].v = this.S[k].vel = 0; } this.S.lid.v = 1; this.prevPos.set(0, 0, 0); }
+  reset() { this.blend = 1; this.knocked = 0; this.jolt = 0; this.joltDir = 0; this.airK = 0; this.happy = 0; this.rank = 0; this.starK = 0; this.yodel = 0; for (const k in this.S) { this.S[k].v = this.S[k].vel = 0; } this.S.lid.v = 1; this.prevPos.set(0, 0, 0); }
 
   // A pose's targets, before anything's going on.
   base() {
@@ -84,6 +84,8 @@ export class Hoo extends HooBody {
       // At the gate: bouncing on their toes, eyeing the others.
       const b = Math.max(0, Math.sin(t * 5 + this.seed)); this.crouch(P, 0.45 + 0.2 * b); P.torsoX = 0.42; P.headX = -0.35; P.headY = Math.sin(t * 0.8 + this.seed) * 0.7;
       P.shXL = P.shXR = -0.75; P.elL = P.elR = -0.9; P.shZL = -0.3; P.shZR = 0.3; P.brow = -0.3; P.smile = 0.4;
+      // (Yodelling: head back, chest out, arms wide.)
+      if (this.yodel) { const w = Math.sin(t * 22) * 0.06; this.crouch(P, 0.1); P.torsoX = -0.18; P.headX = -0.4 + w; P.headY = 0; P.mouth = this.yodel === 2 ? 0.8 : 1; P.smile = -0.4; P.brow = 1; P.shXL = P.shXR = -1.3; P.shZL = -1.1; P.shZR = 1.1; P.elL = P.elR = -0.3; }
     } else if (this.happy) this.party(P, t);
     else {
       const c = 0.55 + 0.45 * s.tuck + 0.12 * Math.sin(t * 7 + this.seed) * Math.min(1, sp / 20) + 0.25 * Math.abs(turn);

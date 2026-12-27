@@ -329,7 +329,7 @@ function tapScroll(el, fn) {
   el.addEventListener('pointerup', (e) => { if (down?.id !== e.pointerId) return; down = null; e.preventDefault(); e.stopPropagation(); fn(); });
 }
 const INTRO = 'skicurmudgeon.intro';
-const INTRO_V = '5';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
+const INTRO_V = '6';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
 const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
@@ -358,6 +358,8 @@ const breath = breathFx(scene);
 const snow = await gpuSnow(L, trail, scene, renderer, { lite, puffs });
 weldStatic(scene);                        // (each distinct vertex stored once)
 if (lite) lightenShadows(scene, sun);
+// (The avalanche, where there is one.)
+const slideLook = run.race?.slide ? new (await import('./avalanchelook.js')).AvalancheLook(L, run.race.slide, scene, { lite, puffs }) : null;
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -445,6 +447,8 @@ function step() {
   if (!paused) { if (L.run.pipe) updateGrab(dt); player.update(dt); run.update(dt); hooGear?.sync(); }
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
+  slideLook?.update(paused ? 0 : dt, camera, night);
+  sound.roar(paused ? null : run.race?.slide);
   updatePage();
   // Snow in the air and on the ground.
   const P = player.pos;
@@ -538,7 +542,7 @@ if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (⚙ Settings).');
 playing = true;
-window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear };
+window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, hooGear, slideLook };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

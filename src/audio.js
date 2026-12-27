@@ -35,6 +35,7 @@ export class Sound {
       // On skis: the air rushing past, and the edges on the snow.
       const loop = (type, f, Q, rate) => { const n = c.createBufferSource(), F = c.createBiquadFilter(), G = c.createGain(); n.buffer = buf; n.loop = true; n.playbackRate.value = rate; F.type = type; F.frequency.value = f; F.Q.value = Q; G.gain.value = 0; n.connect(F).connect(G).connect(this.master); n.start(0, Math.random()); return { F, G }; };
       this.rush = loop('bandpass', 400, 0.5, 0.9); this.edge = loop('bandpass', 1500, 0.8, 1);
+      this.rumble = loop('lowpass', 130, 0.8, 0.5); this.hiss = loop('bandpass', 900, 0.4, 0.8);
     }
     if (this.ctx.state !== 'running') this.ctx.resume?.().catch(() => {});
   }
@@ -96,6 +97,22 @@ export class Sound {
   jump() { if (this.ready) { this.burst({ dur: 0.18, f: 600, to: 2200, q: 0.8, gain: 0.05 }); this.tone({ f: 300, to: 520, dur: 0.14, type: 'triangle', gain: 0.04 }); } }
   // The start: a light (a pip), and the last of them (the off).
   light(go) { if (this.ready) this.tone({ f: go ? 1046 : 523, dur: go ? 0.55 : 0.16, type: 'triangle', gain: 0.16, attack: 0.003 }); }
+  // Somebody yodelling, in three goes (k: which), each breaking up into falsetto. pitch: whose voice.
+  yodel(k, pitch) {
+    if (!this.ready) return;
+    const p = 330 * pitch, note = (t, f, dur, gain = 0.15) => { for (const [m, g] of [[1, 1], [2, 0.35], [3, 0.12]]) this.tone({ t, f: f * m * 0.97, to: f * m, dur, type: 'triangle', gain: gain * g, attack: 0.025 }); };
+    if (k === 1) { note(0, p, 0.22); note(0.2, p * 1.68, 0.2); note(0.4, p * 1.26, 0.3); }
+    if (k === 2) { note(0, p, 0.18); note(0.16, p * 2, 0.6, 0.17); }
+    if (k === 3) { note(0, p * 1.5, 0.16); note(0.15, p * 2.52, 1.1, 0.2); for (let i = 1; i < 4; i++) note(0.15 + i * 0.36, p * 2.52, 0.7, 0.2 * 0.38 ** i); }   // (and its echo)
+  }
+  // The snow giving way, all across the mountain.
+  whoomph() { if (this.ready) { this.tone({ f: 88, to: 26, dur: 1.4, gain: 0.7, attack: 0.02 }); this.burst({ dur: 1.8, f: 500, to: 70, q: 0.4, gain: 0.6, type: 'lowpass', attack: 0.04 }); this.burst({ dur: 0.12, f: 1800, q: 0.7, gain: 0.25, attack: 0.002 }); } }
+  // The avalanche, each frame (avalanche.js; or null): louder the nearer it is.
+  roar(A) {
+    if (!this.ctx || this.ctx.state !== 'running' || !this.rumble) return;
+    const now = this.ctx.currentTime, k = A?.on ? Math.max(0, 1 - Math.max(0, A.near) / 95) * Math.max(0, 1 - A.poured / 7) * Math.min(1, A.t * 1.5) : 0;
+    this.rumble.G.gain.setTargetAtTime(0.18 * Math.min(1, k * 4) + 0.75 * k * k, now, 0.15); this.rumble.F.frequency.setTargetAtTime(90 + 170 * k, now, 0.2); this.hiss.G.gain.setTargetAtTime(0.16 * k * k * k, now, 0.15);
+  }
   // Skiers knocking into each other, how hard (0 to 1); somebody thrown down in the snow; somebody landed on.
   bump(k) { if (!this.ready || this.ctx.currentTime < (this.bumpAt ?? 0)) return; this.bumpAt = this.ctx.currentTime + 0.09; this.tone({ f: 150 + 40 * Math.random(), to: 60, dur: 0.12 + 0.1 * k, gain: 0.12 + 0.4 * k, attack: 0.002 }); this.burst({ dur: 0.1, f: 900, to: 400, q: 0.7, gain: 0.05 + 0.16 * k, attack: 0.002 }); }
   thud(k) { if (this.ready) { this.tone({ f: 95, to: 45, dur: 0.16, gain: 0.3 * k }); this.burst({ dur: 0.2, f: 600, q: 0.6, gain: 0.16 * k, type: 'lowpass' }); } }

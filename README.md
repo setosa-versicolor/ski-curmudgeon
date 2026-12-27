@@ -23,6 +23,11 @@ crash. Space hops off. In Candy Cane Park, slides, turns, tricks and grabs score
 twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. Once down, they gather below the finish to cheer, like skittles. After a crash
 he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis on). Cutting through the woods costs him his place.
 
+**The Big Whoomph:** a race against the Hoos and an avalanche. One of them yodels, the mountain lets go, and it's
+every skier for himself down an open face, any line you like. The avalanche never drops far behind, and surges past on both sides to
+hem him in: a fall costs most of his lead, a slow one the race. Hoos you knock down may not get up in time. At the
+bottom, jump the crevasse (from 60 km/h or so): the avalanche can't.
+
 ## Running it
 
     npm run serve        # then open http://localhost:8000
@@ -45,6 +50,7 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/run.js` | A run: start, finish, bounds, wipeouts, records. |
 | `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
 | `src/race.js` | A race: the Hoos' own steering, everyone bumping into everyone, who's in front. Who they are and how good is `FIELD`. |
+| `src/avalanche.js`, `src/avalanchelook.js` | The avalanche in a race: where its front is and how fast it comes; and the cloud, mist and blocks of snow it's drawn as. |
 | `src/hoo.js`, `src/hoobody.js`, `src/hoorag.js` | The Hoos who race: how they move; how they're built and dressed (each one mesh); and their ragdoll when they're knocked down. |
 | `src/rails.js`, `src/park.js`, `src/tricks.js` | A park's rails and boxes: how they ride, how they look; and the points for tricks and combos. |
 | `src/chuck.js`, `character.js`, `locomotion.js`, `ragdoll.js` | Chuck on foot, his body, how he moves, how he falls; and the camera. |
@@ -68,7 +74,9 @@ turns. Then `npm run stamp`, and open it with `?course=its-id`.
 
 For a park, see `courses/candy-cane-park.json`: a straight line, a packed lane (`park`), `kickers` with a
 `deck` and a landing (`run`), and `rails`. A course with a `park` is scored instead of timed;
-one with a `race` (`field`: how many) has Hoos to beat.
+one with a `race` (`field`: how many) has Hoos to beat. For an open face with an avalanche down it, see
+`courses/the-big-whoomph.json`: a wide `ravine` with a crevasse (`gaps`), and an `avalanche` (where it starts and stops, its
+`pace`, and how much of a lead it allows him by how far down he is: `gap`).
 
 Settings on the address: `?course=the-bobbin`, `?play` skips the how-to card, `?mode=night`, `?wind=0..1`, `?snow=0..1`,
 `?lite` / `?full` for the phone or the desktop version, `?dpr=1` to fix the sharpness, `?timing` for
