@@ -11,9 +11,10 @@
 //                sprite flakes from gpufx.js stay.)
 import * as THREE from 'three/webgpu';
 import {
-  Fn, vec2, vec3, vec4, float, int, ivec2, uniform, reference, attribute, textureLoad, textureLevel, positionGeometry, modelWorldMatrix, positionWorld, cameraPosition, mix, smoothstep, floor, fract, clamp, max, min, abs, exp, length, normalize, step, mod, varying, property, output, If, select, transformNormalToView, instancedArray, instanceIndex, hash, mx_noise_vec3, mx_noise_float, uv,
+  Fn, vec2, vec3, vec4, float, int, ivec2, uniform, reference, attribute, textureLoad, textureLevel, positionGeometry, modelWorldMatrix, positionWorld, cameraPosition, mix, smoothstep, floor, fract, clamp, max, min, abs, exp, length, normalize, step, mod, varying, property, output, If, select, transformNormalToView, fwidth, sin, dFdx, dFdy, cross, positionView, cameraWorldMatrix, instancedArray, instanceIndex, hash, mx_noise_vec3, mx_noise_float, uv,
 } from 'three/tsl';
-import { sparkle, rockLook } from './gpumats.js';
+import { sparkle, rockLook, SNOW_GRAIN, snowTone } from './gpumats.js';
+import { snowGrain } from './grain.js';
 import { SNOW_UNIFORMS } from './snow/look.js';
 import { iceLook, iceShine } from './snow/ice.js';
 import { settleSnow } from './snow/settle.js';
@@ -344,12 +345,12 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   }
   const vN = vec3(vNS.x, float(1).sub(vNS.x.mul(vNS.x)).sub(vNS.y.mul(vNS.y)).max(0.04).sqrt(), vNS.y);
   // (Bare rock, on a course that has some.)
-  const rock = rocky ? rockLook(positionWorld, vN, vRock.max(0)) : null;
+  const rock = rocky ? rockLook(positionWorld, vN, vRock.max(0), cameraWorldMatrix.mul(vec4(cross(dFdx(positionView), dFdy(positionView)), 0)).xyz) : null;
   // Ice, on a course that has some: how much of it there is here, what sort of loose snow, and how the ice looks (snow/ice.js).
-  let ice = null, loose = null, lumps = null;
+  let ice = null, loose = null, lumps = null, sw = null, turn = null;
   if (iceTex) {
     // (Where that is along the run and across it, and how that changes in x and in z, so its streaks run down the run.)
-    const sw = map.layers ? varying(m0.zw) : vec2(wq.y, wq.x), turn = (a, b) => varying(b.sw.sub(a.sw).div(e.mul(2)).yx);
+    sw = map.layers ? varying(m0.zw) : vec2(wq.y, wq.x); turn = (a, b) => varying(b.sw.sub(a.sw).div(e.mul(2)).yx);
     const far = map.layers ? map.layers.at(sw.x, sw.y).xy : vec2(clamp(vRock.negate(), 0, 1), 0), y = pack ? mix(far, packAt(wq).yz, fadePack(wq)) : far;
     const grain = mx_noise_float(vec3(wq.mul(1.1), 3)); lumps = mx_noise_float(vec3(wq.mul(4.5), 7));
     ice = iceLook(iceTex, { p: sw.yx, dx: map.layers ? turn(round[0], round[1]) : vec2(1, 0), dz: map.layers ? turn(round[2], round[3]) : vec2(0, 1), n: vN, patchy: mx_noise_float(vec3(wq.mul(0.19), 11)) });
@@ -367,6 +368,20 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
     gx = gx.add(rough.x); gz = gz.add(rough.y);
     const bury = smoothstep(0.1, 0.4, slid.x).oneMinus(); if (rock) rock.k = rock.k.mul(bury).toVar(); if (ice) ice.k = ice.k.mul(bury).toVar();
   }
+  // What the wind has left on the snow (grain.js), where nothing's been over it since; and where a piste machine has, what that
+  // leaves: fine ridges all down the run, and an edge between one pass and the next.
+  const smoothed = float(1).sub(smoothstep(0.22, 0.3, vDepth)), fresh = clamp(vPress, 0, 1).oneMinus().mul(ice ? ice.k.oneMinus() : float(1)).toVar(), grain = snowGrain(wq);
+  const worn = fresh.mul(smoothed.mul(0.6).oneMinus()).mul(slid ? clamp(abs(slid.x).mul(2), 0, 0.8).oneMinus() : float(1)).mul(SNOW_GRAIN).toVar();
+  gx = gx.add(grain.lean.x.mul(worn)); gz = gz.add(grain.lean.y.mul(worn));
+  let lane = null;
+  if (sw && map.layers) {
+    const RIDGE = 0.12, PASS = 3.7, w = sw.y, ph = w.div(RIDGE), see = smoothstep(0.42, 0.12, fwidth(ph)), q = fract(w.div(PASS).add(0.5)).sub(0.5), from = q.abs().sub(0.5).abs().mul(PASS), wide = fwidth(w).max(0.03);
+    const kept = fresh.mul(smoothed).mul(loose.mul(0.85).oneMinus()).mul(smoothstep(-0.5, 0.15, lumps.mul(0.5).add(grain.crust.mul(0.2)).add(mx_noise_float(vec3(wq.mul(0.23), 21))))).toVar();
+    const up = sin(ph.mul(6.2832)).mul(0.27).mul(see).add(smoothstep(wide.mul(2).add(0.05), 0, from).mul(q.sign()).mul(-0.4)).mul(kept), dx = turn(round[0], round[1]).x, dz = turn(round[2], round[3]).x;
+    gx = gx.add(up.mul(dx)); gz = gz.add(up.mul(dz));
+    // (One pass up the hill, the next one down it: each lies its own way to the light.)
+    lane = { kept, tone: smoothstep(-0.04, 0.04, sin(w.div(PASS).mul(3.14159).add(1.5708))).sub(0.5).mul(kept), dark: smoothstep(wide.mul(2).add(0.07), 0, from).mul(kept) };
+  }
   const objNormal = normalize(vN.div(vN.y.max(0.2)).sub(vec3(gx, 0, gz)));
   mat.normalNode = transformNormalToView(rock ? normalize(mix(objNormal, vN.add(rock.bump), rock.k)) : objNormal);
   // The cut sides of prints and trenches: snow seen side-on, a little bluer and dimmer than the top.
@@ -376,6 +391,7 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   // Where it's packed thin (the jumps), a little greyer than the powder.
   const packed = float(1).sub(smoothstep(0.22, 0.3, vDepth));
   let col = vec3(0.97, 0.98, 1.0).mul(mix(vec3(1), vec3(0.86, 0.88, 0.94), packed.mul(0.6)));
+  col = col.mul(mix(vec3(1), snowTone(grain), worn)); if (lane) col = col.mul(lane.tone.mul(0.055).add(1)).mul(mix(vec3(1), vec3(0.89, 0.92, 0.965), lane.dark));
   col = mix(col, vec3(0.52, 0.62, 0.86), pr.mul(0.85)).mul(float(1).sub(pr.mul(0.25))).mul(clamp(vRim, 0, 1).mul(0.06).add(1));
   col = mix(col, col.mul(vec3(0.84, 0.89, 0.98)), cut.mul(0.7));
   if (rock) col = mix(col, rock.color, rock.k);

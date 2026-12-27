@@ -351,6 +351,7 @@ await loadStep('Grooming the run…', 0.6);
 const post = makeGpuPost(renderer, scene, camera, { lite });
 chunkStatic(scene);                       // (big meshes cut into tiles, so the parts out of view aren't drawn)
 realMod?.realizeChuck(player.rig, {});
+(await import('./grain.js')).drawGrain(renderer, { lite, rock: !!L.ravine });
 await convertMaterials(scene);
 await loadStep('Letting it snow…', 0.75);
 portFx(scene);

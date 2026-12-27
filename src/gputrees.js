@@ -35,13 +35,13 @@ export function treeNodeMaterial(src) {
   m.colorNode = Fn(() => {
     // Ragged snow edge: cut away the rim of each snow cone in hanging scallops.
     If(isSnow.greaterThan(0.5).and(down.lessThan(scallop.mul(0.22).add(0.02))), () => { Discard(); });
-    const snowC = vec3(0.95, 0.97, 1.0).mul(n2(positionWorld.xz.mul(2.1)).mul(0.08).add(0.93));
+    const snowC = mix(vec3(0.8, 0.87, 0.98), vec3(0.97, 0.985, 1.0), smoothstep(0.28, 0.62, strands.mul(0.7).add(n2(positionWorld.xz.mul(2.1)).mul(0.3))));   // (slumped, and a little blue in its folds)
     const greenC = c.mul(needles.mul(0.45).add(0.6)).mul(strands.mul(0.35).add(0.75)).mul(mix(0.55, 1.05, down.oneMinus().mul(0.5).add(up.mul(0.5))));
     const trunkC = c.mul(bark.mul(0.5).add(0.6));
     let col = snowC.mul(isSnow).add(mix(greenC, vec3(0.92, 0.95, 1.0), clump.mul(0.85)).mul(isGreen)).add(trunkC.mul(isTrunk));
     return col;
   })();
-  const h = needles.mul(0.5).add(strands.mul(0.5)).mul(isGreen).mul(float(1).sub(clump)).add(bark.mul(isTrunk)).add(clump.mul(0.6).mul(isGreen)).add(n2(positionWorld.xz.mul(6)).mul(0.25).mul(isSnow));
+  const h = needles.mul(0.5).add(strands.mul(0.5)).mul(isGreen).mul(float(1).sub(clump)).add(bark.mul(isTrunk)).add(clump.mul(0.6).mul(isGreen)).add(n2(positionWorld.xz.mul(6)).mul(0.25).add(strands.mul(0.55)).mul(isSnow));
   m.normalNode = bumpMap(h.mul(0.6), 1.0);
   m.roughnessNode = mix(float(0.85), float(0.95), isGreen);
   m.emissiveNode = sparkle(positionWorld, isSnow.add(clump.mul(isGreen)).mul(0.6));

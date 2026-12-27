@@ -1,7 +1,7 @@
 // The WebGPU renderer. It uses three.js's node system (TSL) for materials and post-processing; on
 // browsers without WebGPU it falls back to WebGL 2 by itself.
 import * as THREE from 'three/webgpu';
-import { pass, max, vec2, screenSize, vec3, vec4, float, uniform, Fn, mix, smoothstep, length, dot, renderOutput, hash, screenUV, time, convertToTexture } from 'three/tsl';
+import { pass, max, floor, screenCoordinate, vec2, screenSize, vec3, vec4, float, uniform, Fn, mix, smoothstep, length, dot, renderOutput, hash, screenUV, time, convertToTexture } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { smaa } from 'three/addons/tsl/display/SMAANode.js';
@@ -88,7 +88,8 @@ export function makeGpuPost(renderer, scene, camera, { lite = false } = {}) {
     c.assign(mix(vec3(l), c, float(1.12).sub(smoothstep(0.75, 1.0, l).mul(0.08))));
     const d = screenUV.sub(0.5);
     c.mulAssign(mix(float(1), float(1).sub(mix(float(0.22), float(0.32), uNight)), smoothstep(0.3, 0.85, length(d).mul(1.35))));
-    c.addAssign(hash(screenUV.mul(1000).add(time.fract().mul(17))).sub(0.5).mul(0.012));
+    // (A fine grain, a number for each pixel. `hash` takes a whole number: given two, it used only the first, and drew every column alike.)
+    c.addAssign(hash(floor(screenCoordinate.y).mul(8192).add(floor(screenCoordinate.x)).add(floor(time.fract().mul(61)).mul(977))).sub(0.5).mul(0.012));
     return vec4(c.clamp(0, 1), 1);
   })();
   // Smooth the edges last (SMAA; the cheaper FXAA on phones), so fine detail doesn't shimmer.
@@ -126,6 +127,8 @@ export async function convertMaterials(scene) {
     if (cache.has(mat)) return cache.get(mat);
     let out = mat;
     if (mat.userData?.snowLook) out = M.snowNodeMaterial(mat);
+    else if (mat.userData?.dye) out = M.dyeNodeMaterial(mat);
+    else if (mat.userData?.peaks) out = M.peakNodeMaterial(mat);
     else if (mat.userData?.rock) out = M.rockNodeMaterial(mat);
     else if (mat.userData?.tree) out = Tr.treeNodeMaterial(mat);
     else if (mat.userData?.fur) out = M.furNodeMaterial(mat);

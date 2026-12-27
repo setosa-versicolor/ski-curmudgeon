@@ -29,14 +29,19 @@ export function snowLayers(L) {
   const lean = new Float32Array(N), crest = new Float32Array(N);
   for (let i = 0; i < ns; i++) for (let j = 4; j < nw - 4; j++) { const k = i * nw + j; lean[k] = (z[k + 1] - z[k - 1]) / (2 * DW); crest[k] = (2 * z[k] - z[k - 4] - z[k + 4]) / (16 * DW * DW); }
 
+  // (Smoothed across a metre or so: where a slope only bends, all along one line, that's no crest.)
+  for (let pass = 0; pass < 2; pass++) { const was = crest.slice(); for (let i = 0; i < ns; i++) for (let j = 4; j < nw - 4; j++) { const k = i * nw + j; crest[k] = (was[k - 2] + was[k - 1] + was[k] + was[k + 1] + was[k + 2]) / 5; } }
+
   // A skier down the run: how far out across it he rides at each s.
   const lines = R.park ? [...R.features.map((f) => [f.at, f.across])] : null;
   const ride = (nerve) => {
     let w = (rand() - 0.5) * 3; const pick = rand();
+    // (In a park each wanders his own way between one thing and the next; in a pipe, from wall to wall.)
+    const roam = T ? 0 : R.pipe ? (R.pipe.floor + 4) * (0.35 + 0.65 * rand()) : 0.5 + 5 * rand(), long = T ? 1 : 9 + 16 * rand(), from = T ? 0 : rand() * 6.283;
     return (s) => {
       let to = 0;
       if (T) { const b = R.bendAt(s + 3), side = b > 0 ? -1 : 1, { lip, e } = T.bank(s, side); to = side * e * nerve * (lip - 0.3); }
-      else { const near = lines.filter(([at]) => at > s - 4 && at < s + 45); if (near.length) to = near[Math.floor(pick * near.length)][1]; }
+      else { const near = lines.filter(([at]) => at > s - 4 && at < s + 45); to = roam * Math.sin(s / long + from); if (near.length) to = near[Math.floor(pick * near.length)][1] + (to / 5) * 0.4; }
       return (w += (to - w) * 0.16);
     };
   };

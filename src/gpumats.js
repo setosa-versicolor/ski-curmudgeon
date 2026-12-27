@@ -4,13 +4,14 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, vec2, vec3, float, texture, reference, positionWorld, cameraPosition, attribute, mix, smoothstep, floor,
-  fract, sin, dot, abs, min, max, clamp, step, length, normalize, mx_noise_float, bumpMap, materialColor,
+  fract, sin, dot, abs, min, max, clamp, step, length, normalize, mx_noise_float, materialColor,
   vec4, vertexColor, varying, pow, positionGeometry, If, dFdx, dFdy, cross,
 } from 'three/tsl';
 import { SNOW_UNIFORMS } from './snow/look.js';
 import { uv as uvT, normalMap as normalMapT, positionView, normalView, normalWorldGeometry, faceDirection, sign } from 'three/tsl';
 import { ICE_FAR, iceShine } from './snow/ice.js';
 import { snowPatch } from './snowcoat.js';
+import { rockGrain, snowGrain } from './grain.js';
 
 // ---------- shared helpers ----------
 export const hash2 = Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
@@ -27,32 +28,33 @@ export const sparkle = Fn(([wp, amount]) => {
 });
 
 // ---------- snow ----------
+// How much the wind has worn it (grain.js), as it's drawn everywhere: its slopes, and a little blue down in the hollows.
+export const SNOW_GRAIN = 3, snowTone = (g) => mix(vec3(1), vec3(0.6, 0.73, 0.93), g.hollow).mul(g.crust.mul(0.06).add(1));
 // The mountain: soft lumps near the camera, and a glitter of ice crystals.
 export function snowNodeMaterial(src) {
   const m = new THREE.MeshStandardNodeMaterial();
   copyBasics(m, src);
-  const wp = positionWorld, near = float(1).sub(smoothstep(25, 70, length(cameraPosition.sub(wp))));
-  m.normalNode = bumpMap(noise2(wp.xz.mul(0.45)).mul(0.12).add(noise2(wp.xz.mul(1.3)).mul(0.05)).mul(near), 1.0);
-  m.colorNode = materialColor.rgb;
+  const wp = positionWorld, g = snowGrain(wp.xz), N = normalize(normalWorldGeometry);
+  m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.sub(vec3(g.lean.x, 0, g.lean.y).mul(SNOW_GRAIN))), 0)).xyz;
+  m.colorNode = materialColor.rgb.mul(snowTone(g));
   m.emissiveNode = sparkle(wp, mix(float(1), float(0.25), uNight));
   return m;
 }
 
 // ---------- rock ----------
-// Cliffs and boulders: grey-brown stone in uneven layers, darker in its cracks, with snow caught on
-// whatever faces up. wp: where (world); n: which way it faces (world, any length); amount: how much of
-// this is rock at all. Returns its colour, how much of it shows (k), and its grain, as a push to the normal.
-export function rockLook(wp, n, amount) {
-  const broad = mx_noise_float(wp.mul(0.22)).toVar(), mid = mx_noise_float(wp.mul(vec3(1.1, 1.9, 1.1))).toVar(), fine = mx_noise_float(wp.mul(5.5)).toVar();
-  const layers = mx_noise_float(vec3(wp.x.mul(0.07), wp.y.mul(1.25).add(broad.mul(2.2)), wp.z.mul(0.07)));
-  let c = mix(vec3(0.115, 0.115, 0.135), vec3(0.33, 0.30, 0.275), smoothstep(-0.55, 0.6, layers.add(mid.mul(0.5))));
-  c = c.mul(fine.mul(0.28).add(1)).mul(mix(float(0.62), float(1), smoothstep(0, 0.13, abs(mid.add(fine.mul(0.45))))));   // (cracks, where the noise crosses nothing)
-  const up = normalize(n).y, dust = smoothstep(0.5, 0.78, up.add(mid.mul(0.22)).add(fine.mul(0.08)));
-  // (Its edge with the snow, ragged.)
-  const k = smoothstep(0.3, 0.6, amount.add(mid.mul(0.3)).add(fine.mul(0.12))).mul(smoothstep(0.02, 0.15, amount)).mul(dust.mul(0.92).oneMinus());
-  const near = float(1).sub(smoothstep(30, 90, length(cameraPosition.sub(wp))));
-  const bump = vec3(mid.add(fine.mul(0.7)), layers.mul(0.5), mx_noise_float(wp.mul(2.3).add(17)).add(fine.mul(-0.6))).mul(near.mul(0.42));
-  return { color: c, k, bump };
+// Cliffs and boulders: grey and brown stone, split into blocks (its grain: grain.js), darker down in its cracks, stained where
+// water has run down it, with snow caught on whatever faces up, ledges too. wp: where (world); n: which way it faces (world, any
+// length); amount: how much of this is rock at all; face: which way the bare surface itself faces, if n is rounded off. Returns its colour, how much of it shows (k), and its grain, as a push to the normal.
+export function rockLook(wp, n, amount, face = n) {
+  const N = normalize(n), g = rockGrain(wp, normalize(face)), far = length(cameraPosition.sub(wp)), high = g.high.toVar(), push = g.push.toVar();
+  const tone = mx_noise_float(wp.mul(vec3(0.045, 0.1, 0.045))).toVar(), open = mix(g.open, float(1), smoothstep(-0.15, 0.4, tone).mul(0.65)).toVar(), stain = mx_noise_float(vec3(wp.x.mul(0.75), wp.y.mul(0.06), wp.z.mul(0.75)));
+  let c = mix(vec3(0.125, 0.125, 0.14), vec3(0.36, 0.325, 0.29), smoothstep(0.22, 0.72, high.add(tone.mul(0.3))));
+  c = mix(c, vec3(0.30, 0.215, 0.15), smoothstep(0.15, 0.6, tone.add(g.big.high.sub(0.5))).mul(0.45));   // (rusty, here and there)
+  c = c.mul(mix(float(0.3), float(1.08), smoothstep(0.15, 0.9, open))).mul(smoothstep(0.1, 0.45, stain).mul(-0.35).add(1));
+  // (Ledges hold snow, and cracks a little; its edge with the snow, ragged.)
+  const up = N.y.add(g.ledge).clamp(0, 1), dust = smoothstep(0.59, 0.77, up.mul(0.75).add(N.y.mul(0.25)).add(tone.mul(0.12)));
+  const k = smoothstep(0.35, 0.55, amount.add(high.sub(0.5).mul(0.7))).mul(smoothstep(0.02, 0.15, amount)).mul(dust.mul(0.94).oneMinus());
+  return { color: c, k, bump: push.mul(float(1).sub(smoothstep(60, 260, far).mul(0.55))), dust };
 }
 // The ravine seen from beyond the snow cover's reach (attribute aRock: how much of it is rock; below 0, ice), and
 // boulders (rock all over).
@@ -66,6 +68,27 @@ export function rockNodeMaterial(src) {
   m.emissiveNode = sparkle(positionWorld, r.k.oneMinus().mul(mix(float(1), float(0.25), uNight)));
   m.roughnessNode = float(0.93);
   if (ice) { m.emissiveNode = m.emissiveNode.mul(ice.oneMinus()).add(iceShine(normalize(N), float(0.3)).sky.mul(ice)); m.roughnessNode = mix(float(0.93), float(0.55), ice); }
+  return m;
+}
+
+// The far peaks: rock where they're steep and along their ridges, streaked down with snow.
+export function peakNodeMaterial(src) {
+  const m = new THREE.MeshStandardNodeMaterial(), p = positionWorld, N = normalize(normalWorldGeometry); copyBasics(m, src);
+  const a = mx_noise_float(p.mul(vec3(0.011, 0.0045, 0.011))).toVar(), b = mx_noise_float(p.mul(vec3(0.036, 0.012, 0.036))).toVar(), c = mx_noise_float(p.mul(0.075));
+  const k = smoothstep(-0.12, 0.2, a.mul(0.9).add(b.mul(0.55)).add(c.mul(0.22)).sub(N.y.sub(0.5).mul(1.5))).mul(smoothstep(60, 260, p.y).mul(0.7).add(0.3));
+  m.colorNode = mix(vec3(0.95, 0.97, 1), mix(vec3(0.17, 0.185, 0.225), vec3(0.34, 0.33, 0.34), smoothstep(-0.4, 0.5, b.add(c.mul(0.5)))), k.mul(0.85));
+  m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.add(vec3(b, c.mul(0.5), a.add(c).negate()).mul(0.5))), 0)).xyz;
+  return m;
+}
+// Dye sprayed on the snow (strip in scenery.js: uv.x across the line): thin and speckled toward its edges, and it takes the snow's grain.
+export function dyeNodeMaterial(src) {
+  const m = new THREE.MeshStandardNodeMaterial(), wp = positionWorld, u = uvT(), g = snowGrain(wp.xz.mul(1.9)), [day, night] = src.userData.dye; copyBasics(m, src);
+  const edge = min(u.x, u.x.oneMinus()), blot = mx_noise_float(vec3(wp.xz.mul(2.3), wp.y.mul(2.3))), near = float(1).sub(smoothstep(20, 70, length(cameraPosition.sub(wp))));
+  const thick = smoothstep(0, 0.2, edge.add(blot.mul(0.07)).add(g.crust.mul(0.1).mul(near)).sub(0.015)).toVar();
+  m.transparent = true; m.depthWrite = false; m.opacityNode = thick.mul(blot.mul(0.16).add(g.crust.mul(0.2).mul(near)).add(0.86)).clamp(0, 1);
+  m.colorNode = materialColor.rgb.mul(g.hollow.mul(-0.25).add(1)).mul(g.crust.mul(0.14).add(blot.mul(0.1)).add(1));
+  m.normalNode = cameraViewMatrix.mul(vec4(normalize(normalize(normalWorldGeometry).mul(sign(normalWorldGeometry.y)).sub(vec3(g.lean.x, 0, g.lean.y).mul(1.2))), 0)).xyz;
+  m.emissiveNode = materialColor.rgb.mul(mix(float(day), float(night), uNight));
   return m;
 }
 

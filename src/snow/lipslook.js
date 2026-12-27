@@ -5,6 +5,7 @@ import { uniform, vec2, vec3, float, vec4, textureLevel, mix, smoothstep, mx_noi
 import { puffballs, U } from './cloud.js';
 import { Lips } from './lips.js';
 import { facing } from './clumps.js';
+import { chunkGeometry } from '../util3d.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 
@@ -52,21 +53,6 @@ export function packed({ glow = 0.16, sieve = true } = {}) {
   return sieve ? seeThrough(m) : m;
 }
 
-// A piece broken off a slab: flat where it broke, its edges knocked off, and rough all over.
-function pieceGeometry(rand, fine) {
-  const cuts = Array.from({ length: 11 }, () => { const z = rand() * 2 - 1, a = rand() * 6.283, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), z, r * Math.sin(a), 0.62 + rand() * 0.24]; }), S = Math.sin;
-  const g = new THREE.IcosahedronGeometry(1, fine), P = g.attributes.position, at = new Map(), pos = [], idx = [], v = new THREE.Vector3();
-  for (let i = 0; i < P.count; i++) {
-    v.fromBufferAttribute(P, i).normalize(); const key = `${v.x.toFixed(4)},${v.y.toFixed(4)},${v.z.toFixed(4)}`; let k = at.get(key);
-    if (k === undefined) {
-      let sum = 1; for (const [a, b, c, d] of cuts) { const q = v.x * a + v.y * b + v.z * c; if (q > 0) sum += (q / d) ** 18; }   // (the nearest cut, or just inside it where two meet)
-      const r = sum ** (-1 / 18) * (1 + 0.035 * S(v.x * 7 + 2 * S(v.y * 5)) * S(v.z * 6 + 1.5 * S(v.x * 4)) + 0.018 * S(v.x * 17 + v.y * 11) * S(v.z * 15 - v.y * 13)); k = pos.length / 3; at.set(key, k); pos.push(v.x * r, v.y * r, v.z * r);
-    }
-    idx.push(k);
-  }
-  const o = new THREE.BufferGeometry(); o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); o.setIndex(idx); o.computeVertexNormals(); return o;
-}
-
 export class LipsLook {
   constructor(L, lips, slide, scene, { lite }) {
     Object.assign(this, { L, lips, slide, lite }); const g = this.group = new THREE.Group(); this.night = 0;
@@ -77,7 +63,7 @@ export class LipsLook {
     const G = this.geo = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage)); G.setIndex(idx);
     const mat = packed(); mat.side = THREE.DoubleSide; const m = new THREE.Mesh(G, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.name = 'lips'; g.add(m); this.was = S.map(() => ''); this.shape();
     // ---------- the blocks ----------
-    let seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, B = this.B = lips.clumps.max, bg = pieceGeometry(rand, lite ? 4 : 7);
+    let seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }, B = this.B = lips.clumps.max, bg = chunkGeometry(rand, { fine: lite ? 4 : 7 });
     this.blocks = new THREE.InstancedMesh(bg, packed({ glow: 0.06 }), B); this.blocks.castShadow = this.blocks.receiveShadow = true; this.blocks.frustumCulled = false; this.blocks.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.blocks.count = 1; this.blocks.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0)); g.add(this.blocks);
     // ---------- the powder ----------
     const N = this.N = lite ? 80 : 150; this.map = new SlideMap(slide); this.ball = puffballs(N, lite); this.puffs = Array.from({ length: N }, () => ({ live: false, d: 0 })); this.order = this.puffs.slice(); this.next = 0; g.add(this.ball.mesh);

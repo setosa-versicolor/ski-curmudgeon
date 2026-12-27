@@ -4,7 +4,7 @@
 import { cave, seracs } from './cave.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { V, rng, tint, clean, geo, canvasTexture } from './util3d.js';
+import { V, rng, tint, clean, geo, canvasTexture, chunkGeometry } from './util3d.js';
 import { applySnowLook } from './snow/look.js';
 import { chunkInstanced } from './chunks.js';
 import { park } from './park.js';
@@ -12,8 +12,8 @@ import { park } from './park.js';
 export function buildScenery(L, { lite }) {
   const scene = new THREE.Group(), snow = applySnowLook(), rand = rng(L.course.trees.seed);
   const { list, near } = treePlan(L, rand, lite);
-  scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), mountains(rand));
-  if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`)));
+  scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), mountains(rand, lite));
+  if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`), lite));
   if (L.ravine?.roof) scene.add(cave(L, lite));
   if (L.ravine?.seracs) scene.add(seracs(L, rng(`${L.course.id} seracs`)));
   if (L.run.track) scene.add(berms(L));
@@ -81,11 +81,11 @@ function finer(L, plane, cell, n) {
   return g;
 }
 
-// A ribbon between pairs of points.
+// A ribbon between pairs of points. (Its uv: across it, 0 to 1, and metres along.)
 function strip(pairs) {
-  const pos = [], idx = [];
-  pairs.forEach(([a, b], i) => { pos.push(...a.toArray(), ...b.toArray()); if (i) { const q = i * 2; idx.push(q - 2, q - 1, q, q - 1, q + 1, q); } });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const pos = [], idx = [], uv = []; let far = 0;
+  pairs.forEach(([a, b], i) => { if (i) far += a.distanceTo(pairs[i - 1][0]); uv.push(0, far, 1, far); pos.push(...a.toArray(), ...b.toArray()); if (i) { const q = i * 2; idx.push(q - 2, q - 1, q, q - 1, q + 1, q); } });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
 
@@ -108,25 +108,11 @@ function cliffs(L, lite) {
   return m;
 }
 
-// A boulder about 1 m in radius: a ball cut flat on every side by planes, its faces a little rough.
-export function boulderGeometry(rand) {
-  const cuts = Array.from({ length: 22 }, () => { const z = rand() * 2 - 1, a = rand() * 6.283, r = Math.sqrt(1 - z * z); return [r * Math.cos(a), z, r * Math.sin(a), 0.58 + rand() * 0.27]; });
-  const g = new THREE.IcosahedronGeometry(1, 5), P = g.attributes.position, v = new THREE.Vector3();   // (its corners aren't shared: each triangle is lit flat)
-  for (let i = 0; i < P.count; i++) {
-    v.fromBufferAttribute(P, i).normalize();
-    let r = 1; for (const [a, b, c, d] of cuts) { const k = v.x * a + v.y * b + v.z * c; if (k > 0) r = Math.min(r, d / k); }
-    r *= 1 + 0.02 * Math.sin(v.x * 9 + v.y * 5) * Math.sin(v.z * 8 - v.y * 7);
-    P.setXYZ(i, v.x * r, v.y * r, v.z * r);
-  }
-  g.deleteAttribute('uv'); g.computeVertexNormals();
-  return g;
-}
-
 // The boulders on its floor (where the course puts them), and outcrops, only to look at, breaking out of
 // its walls and standing along its rim.
 // And at the edge of each drop, a red flag either side, to be seen in time from above it.
-function boulders(L, rand) {
-  const R = L.run, C = L.ravine, kinds = Array.from({ length: 5 }, () => boulderGeometry(rand)), lists = kinds.map(() => []), out = new THREE.Group();
+function boulders(L, rand, lite) {
+  const R = L.run, C = L.ravine, kinds = Array.from({ length: 5 }, () => chunkGeometry(rand, { cuts: 22, near: 0.58, far: 0.85, hard: 40, rough: 1.3, fine: lite ? 5 : 9 })), lists = kinds.map(() => []), out = new THREE.Group();
   const put = (x, y, r, sink, tall) => lists[Math.floor(rand() * kinds.length)].push({ x, y, z: L.terrainHeight(x, y) + r * (tall * 0.86 - sink), r, tall, a: rand() * 6.283, lean: (rand() - 0.5) * 0.35 });
   for (const [s, across, r] of C.rocks) {
     const [x, y] = R.at(s, R.centre(s) + across), z = L.terrainHeight(x, y), tall = 0.8 + rand() * 0.25;
@@ -210,8 +196,10 @@ function rails(L) {
   return out;
 }
 
-const dye = new THREE.MeshStandardMaterial({ color: '#2f6fe0', roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-const RED = dye.clone(); RED.color.set('#d8262c');   // (the lips of berms: blue there is ice)
+// (Sprayed on: ragged at the edges, and taking the grain of the snow. dye: how much it glows, by day and by night: gpumats.js.)
+const sprayed = (color, glow = [0, 0]) => new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, userData: { dye: glow } });
+const dye = sprayed('#2f6fe0');
+const RED = sprayed('#d8262c');   // (the lips of berms: blue there is ice)
 const ORANGE = new THREE.MeshStandardMaterial({ color: '#ff7a1a', roughness: 0.6 }), WHITE = new THREE.MeshStandardMaterial({ color: '#f4f4f4', roughness: 0.6 });
 
 // The jumps: each drawn finely (the coarse ground can't), with dye lines, orange and white marker
@@ -265,8 +253,8 @@ function kickers(L, snow) {
 function pipeMarkers(L) {
   const R = L.run, { lip, end } = R.pipe, out = new THREE.Group();
   for (const side of [-1, 1]) {
-    const parts = [], colour = side > 0 ? '#ff247b' : '#008fff';
-    const top = (s, w, lift = 0.21) => {
+    const parts = [], fins = [], colour = side > 0 ? '#ff247b' : '#008fff';
+    const top = (s, w, lift = 0.1) => {
       const [x, y] = R.at(s, w * side);
       return V(x, y, L.terrainHeight(x, y) + L.snowDepthAt(x, y) + lift);
     };
@@ -284,12 +272,12 @@ function pipeMarkers(L) {
       }
       for (let j = 0; j < 3; j++) {
         const w = lip + 2 + j * 0.6, h = 4.5 - j;
-        parts.push(strip([[top(s, w, -0.2), top(s, w + 0.4, -0.2)],
+        fins.push(strip([[top(s, w, -0.2), top(s, w + 0.4, -0.2)],
           [top(s + 1, w, h), top(s + 1, w + 0.4, h - 0.6)]]));
       }
     }
-    const mat = new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.75, side: THREE.DoubleSide });
-    out.add(new THREE.Mesh(mergeGeometries(parts), mat));
+    const mat = new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.45, roughness: 0.45, side: THREE.DoubleSide });
+    out.add(new THREE.Mesh(mergeGeometries(parts), sprayed(colour, [0.3, 0.85])), new THREE.Mesh(mergeGeometries(fins), mat));
   }
   return out;
 }
@@ -499,14 +487,20 @@ export function treePlan(L, rand, lite) {
   return { list, near };
 }
 
-function mountains(rand) {
-  const parts = [];
+// The far peaks: ridges and gullies running down from a crooked top. (Where rock shows through: gpumats.js.)
+function mountains(rand, lite) {
+  const parts = [], S = Math.sin, AROUND = lite ? 36 : 56, UP = lite ? 8 : 16;
   for (let i = 0; i < 46; i++) {
-    const a = rand() * Math.PI * 2, r = 2300 + rand() * 900, h = 400 + rand() * 700, w = h * (0.5 + rand() * 0.4);
-    const c = new THREE.ConeGeometry(w, h, 5 + Math.floor(rand() * 3)).rotateY(rand() * 6.28).translate(Math.cos(a) * r, h / 2 - 20, -Math.sin(a) * r);
-    parts.push(clean(tint(c, rand() < 0.3 ? '#e7eef8' : '#ffffff')));
+    const a = rand() * Math.PI * 2, r = 2300 + rand() * 900, h = 400 + rand() * 700, w = h * (0.5 + rand() * 0.4), sides = 5 + Math.floor(rand() * 3), turn = rand() * 6.28; rand();
+    const g = new THREE.CylinderGeometry(0, 1, 1, AROUND, UP, true), P = g.attributes.position;
+    for (let k = 0; k < P.count; k++) {
+      const down = 0.5 - P.getY(k), q = Math.atan2(P.getZ(k), P.getX(k)) + turn, bent = q + 0.22 * S(down * 7 + i) + 0.1 * S(down * 17 + i * 2);
+      const ridge = 1 - Math.abs(S((bent * sides) / 2)) * 1.1, small = 1 - Math.abs(S(bent * sides * 1.5 + 1.3 * S(down * 9 + i))) * 1.6, out = w * down * (1 + 0.3 * ridge + 0.1 * small);
+      P.setXYZ(k, Math.cos(q - turn) * out + 0.1 * w * S(down * 5 + i) * (1 - down), (1 - down) * h * (1 + 0.05 * small * down) + 14 * S(q * 9 + down * 21) * down, Math.sin(q - turn) * out);
+    }
+    g.computeVertexNormals(); parts.push(clean(g.translate(Math.cos(a) * r, -20, -Math.sin(a) * r)));
   }
-  return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }));
+  return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ roughness: 1, userData: { peaks: true } }));
 }
 
 // Moon and stars (by night).
