@@ -3,6 +3,7 @@
 // (town-night.webp), standing on a coarse model of the hill (town.json); then the street lamps, the
 // clock tower on the summit, the great tree in the square and a few firs. Made once from Hooville
 // itself, so there's none of its houses' geometry here, and nobody can get near enough to tell.
+import { getJson } from './net.js';
 import * as THREE from 'three';
 import { rng, tint, geo } from './util3d.js';
 import { applySnowLook } from './snow/look.js';
@@ -10,10 +11,12 @@ import { plant } from './scenery.js';
 
 // load(path): the address of a file of the game's (with its version tag).
 export async function buildTown(load) {
-  const T = await (await fetch(load('backdrop/town.json'))).json();
-  const tex = new THREE.TextureLoader();
-  const [day, night] = await Promise.all(['backdrop/town-day.webp', 'backdrop/town-night.webp'].map((f) => tex.loadAsync(load(f))));
-  for (const t of [day, night]) { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; }
+  const T = await getJson(load('backdrop/town.json'));
+  // (Its pictures are the biggest thing to download. They're given a moment; if they're slow the skiing starts
+  // without them, and the houses turn up when they do.)
+  const [day, night] = [0, 1].map(() => { const t = new THREE.Texture(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; });
+  const picture = async (t, f) => { for (let n = 1; ; n++) try { t.image = await new THREE.ImageLoader().loadAsync(load(f) + (n > 1 ? `&again=${n}` : '')); t.needsUpdate = true; return; } catch (e) { if (n >= 5) throw e; await new Promise((r) => setTimeout(r, 2000 * n)); } };
+  const pictures = Promise.all([picture(day, 'backdrop/town-day.webp'), picture(night, 'backdrop/town-night.webp')]);
   const group = new THREE.Group(); group.name = 'town';
 
   // ---------- the hill, and the frozen river round its foot ----------
@@ -47,7 +50,8 @@ export async function buildTown(load) {
   // (The pictures hold half the brightness they were taken at, with room for the snow; and they were
   // taken already lit, so by day they're to come out just as they are.)
   const wall = new THREE.MeshLambertMaterial({ color: new THREE.Color(2.4, 2.4, 2.4), map: day, alphaTest: 0.4, emissive: '#ffffff', emissiveMap: night, emissiveIntensity: 0 });
-  group.add(new THREE.Mesh(cards, wall));
+  const houses = new THREE.Mesh(cards, wall); houses.visible = false; group.add(houses);
+  const come = pictures.then(() => { houses.visible = true; }, () => console.warn('The town’s pictures didn’t download: no houses this time.'));
 
   // ---------- the clock tower and the great tree ----------
   const at = T.summit, parts = [], lit = [];
@@ -88,5 +92,6 @@ export async function buildTown(load) {
   }
   group.add(plant(firs, rand));
 
+  await Promise.race([come, new Promise((r) => setTimeout(r, 3000))]);
   return { group, setNight(on) { lamps.visible = on; bulbs.visible = on; wall.emissiveIntensity = on ? 3 : 0; } };
 }

@@ -21,6 +21,7 @@ import { Flakes } from './snow/flakes.js';
 import { Particles } from './snow/particles.js';
 import { BodyContact } from './snow/contact.js';
 import { SNOW_UNIFORMS } from './snow/look.js';
+import { getJson } from './net.js';
 import { isTouchDevice, blockPageZoom, setupTouch } from './touch.js';
 import { Sound } from './audio.js';
 
@@ -38,9 +39,9 @@ const loadStep = (t, f) => window.__load?.(t, f) ?? Promise.resolve();
 await loadStep('Reading the trail map…', 0.05);
 // Which course: ?course=…, or the last one chosen, or the first.
 const COURSE = 'skicurmudgeon.course';
-const courses = await (await fetch(versioned('courses/index.json'))).json();
+const courses = await getJson(versioned('courses/index.json'));
 let chosen = params.get('course'); if (!chosen) try { chosen = localStorage.getItem(COURSE); } catch { /* private mode */ }
-const course = await (await fetch(versioned(`courses/${(courses.find((c) => c.id === chosen) ?? courses[0]).id}.json`))).json();
+const course = await getJson(versioned(`courses/${(courses.find((c) => c.id === chosen) ?? courses[0]).id}.json`));
 const L = buildMountain(course);
 
 const canvas = $('game');
