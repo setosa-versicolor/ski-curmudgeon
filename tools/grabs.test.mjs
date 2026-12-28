@@ -18,6 +18,10 @@ test('grabs reward distinct poses and hold time, then bank with rotations', () =
   assert.equal(score.total, 3750);
 });
 
+test('in a rail park a grab is worth half as much', () => {
+  const s = new Tricks(() => {}, 0.5); s.chain.update(0.25, grabs[0]); assert.equal(s.held, 150); s.air({ t: 1 }, '', 0, 0); assert.equal(s.pending, 250);
+});
+
 test('taps do not count and crashes clear unbanked grabs', () => {
   const score = new Tricks(() => {});
   score.chain.update(0.1, grabs[0]);
@@ -71,4 +75,8 @@ test('clean linked flights multiply at banking and reset the flight sequence', (
   const pending = t.pending;
   t.update(1, false);
   assert.equal(t.total, pending * 2);
+});
+test('what a jump was called: its grabs, not too many of them, and the best bonus', () => {
+  const c = new GrabChain(); c.press(0.2, 0, orientation(0, 0)); assert.deepEqual(c.told, ['Nose']); c.press(0.5, 1, orientation(0, 0)); assert.deepEqual(c.told, ['Nose', 'Tail', 'Tip to Tail']); assert.equal(c.longest, 0.5);
+  c.press(0.2, 2, orientation(0, 0)); c.press(0.2, 3, orientation(0, 0)); assert.deepEqual(c.told, ['Nose', 'Tail', '×4 moves', 'Tip to Tail']);
 });

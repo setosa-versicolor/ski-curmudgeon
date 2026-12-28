@@ -180,6 +180,8 @@ export class Sound {
   }
   // Down into deep snow off a drop: a great soft thump, and the hiss of it settling.
   whumph(k) { if (this.ready) { this.tone({ f: 70, to: 34, dur: 0.35, gain: 0.35 * k, attack: 0.01 }); this.burst({ dur: 0.45, f: 420, to: 160, q: 0.5, gain: 0.3 * k, type: 'lowpass', attack: 0.015 }); this.burst({ t: 0.12, dur: 1.1, f: 2600, to: 900, q: 0.4, gain: 0.05 * k, attack: 0.2 }); } }
+  // Hold of his skis (n: how many grabs he's strung together already): a slap of the glove, and whatever the band makes of it.
+  grab(n) { if (!this.ready) return; this.burst({ dur: 0.05, f: 1500, q: 1.1, gain: 0.13, attack: 0.001 }); this.tone({ f: 240 + 25 * Math.min(6, n), to: 130, dur: 0.07, type: 'triangle', gain: 0.1, attack: 0.002 }); this.music?.stab(n); }
   // Both poles into the snow: a soft crunch; on ice, a tick.
   pole(ice, k) { if (this.ready) { this.burst({ dur: 0.09, f: 900 + 1800 * ice, q: 0.8, gain: 0.07 * k, attack: 0.004 }); this.burst({ t: 0.05, dur: 0.2, f: 500, to: 1100, q: 0.6, gain: 0.04 * k, attack: 0.05 }); } }
   scrape(k) { if (this.ready) this.burst({ dur: 0.18, f: 1900, to: 900, q: 0.8, gain: 0.08 + 0.14 * k }); }

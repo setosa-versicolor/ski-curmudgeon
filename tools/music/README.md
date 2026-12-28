@@ -13,7 +13,8 @@ To put in a new recording, make a folder with each one as `<tune>.wav` (44.1 kHz
 `MAP` in `cut.py` says where in each recording things happen: where a go can start, where it goes round again, the quiet bars
 for waiting about, the northern lights, the ending.
 
-Last Light's own landing and fall are `hush.py` (made the same way). The other falls ("wah, wah, wah"), the shrugs and the crash of a landing are from `sting.py`, played through sampled instruments by
+Last Light's own landing and fall are `hush.py` (made the same way). The trick parks' landing, and the
+horns for each grab, are `horns.py`. The other falls ("wah, wah, wah"), the shrugs and the crash of a landing are from `sting.py`, played through sampled instruments by
 `band.py` (it borrows players from `grump.py` and `hoot.py`; `attack.py` and then `balance.py grump`, `balance.py sting` once before
 `render.py sting '' '' -x ../../music/sting`). It needs `fluidsynth`, `ffmpeg` and the packages `musescore-general-soundfont-lossless` and
 `fluid-soundfont-gm`. The instruments are from the MuseScore_General SoundFont (S. Christian Collins; MIT licence), made from

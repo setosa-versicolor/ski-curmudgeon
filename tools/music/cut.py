@@ -7,12 +7,13 @@ PRE, LEAD, FADE, GAIN = .18, .02, .006, .8   # silence before each piece; how fa
 # By bar number. starts: where a go can set off. quiet: the bars for waiting about. loops: [from, up to], for good; the
 # game goes round the first it hasn't passed the end of. lights: where the northern lights come in. win: the last bars.
 # whole: left in one layer (there's next to no drumming in it to take out).
-# own: has a landing, and a fall, of its own (hush.py).
+# fly: for courses that are all jumps: in the air it opens out, not in (the length of a beat, s, for its echo). stabs: how
+# many grabs in a row the horns have a shout for (horns.py). own: has a landing, and a fall, of its own (hush.py, horns.py).
 MAP = dict(
   grump=dict(starts=[0, 80, 40], quiet=[64, 76], loops=[[59, 139]], win=149, key=587.33),
   hoot=dict(starts=[0, 52, 92], quiet=[72, 80], loops=[[8, 104]], win=104, key=391.995),
   outlaw=dict(starts=[0, 12, 38], quiet=[0, 6], loops=[[6, 49]], win=49, key=440.0),
-  funk=dict(starts=[0, 32, 60], quiet=[52, 60], loops=[[20, 76]], win=82, key=349.23),
+  funk=dict(starts=[0, 32, 60], quiet=[52, 60], loops=[[20, 76]], win=82, key=349.23, own=['hit'], fly=.58, stabs=6),
   night=dict(starts=[0, 16, 4], quiet=[4, 12], loops=[[4, 44], [52, 66]], lights=52, win=67, key=391.995, whole=True, own=['hit', 'fall']))
 bars = json.load(open(f'{SRC}/bars.json')); STAMP = lambda pat: hashlib.sha256(b''.join(open(f, 'rb').read() for f in sorted(glob.glob(pat)))).hexdigest()[:8]
 def save(x, sr, path):
@@ -34,6 +35,7 @@ for n, M in MAP.items():
     P = [dict(d=round(T[i + 1] - T[i], 5), bars=[round(D[b] - LEAD - T[i], 4) for b in range(cuts[i] + 1, cuts[i + 1])]) for i in range(len(T) - 1)]
     end = lambda b: at[b] - 1
     out[n] = dict(v=STAMP(f'{G}/music/{n}/*.mp3'), key=M['key'], parts=['rest'] if M.get('whole') else ['rest', 'drums'], starts=[at[b] for b in M['starts']], quiet=[at[M['quiet'][0]], end(M['quiet'][1])], loops=[[at[a], end(z)] for a, z in M['loops']], end=round(sf.info(f'{SRC}/{n}.wav').duration - T[-1] - 1.5, 2), pieces=P)
+    if 'fly' in M: out[n].update(fly=True, beat=M['fly'], stabs=M['stabs'])
     if 'own' in M: out[n]['own'] = M['own']
     if 'lights' in M: out[n]['lights'] = at[M['lights']]
     print(n, len(P), 'pieces', {k: v for k, v in out[n].items() if k != 'pieces'}, 'longest %.1f s' % max(p['d'] for p in P))

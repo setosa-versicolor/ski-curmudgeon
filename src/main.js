@@ -247,50 +247,54 @@ const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fad
 const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.lamp, { scene, player, hemi, sun, sky: scenery.sky, lite }) : null;
 
 
-// Keep touch and keyboard separate so releasing one finger can't cancel a key.
-const grabPad = $('grabPad'), callout = $('grabCall'), fingers = new Map();
-let shownRow;
-if (L.run.pipe) {
-  player.dist = 8;
-  document.body.classList.add('pipe');
-  for (let slot = 0; slot < 4; slot++) {
-    const b = document.createElement('button');
-    b.onpointerdown = e => {
-      e.preventDefault();
-      b.setPointerCapture(e.pointerId);
-      fingers.set(e.pointerId, slot);
-    };
-    // Slide across the pad without lifting the grabbing thumb.
-    b.onpointermove = e => {
-      if (!fingers.has(e.pointerId)) return;
-      const hit = document.elementFromPoint(e.clientX, e.clientY);
-      if (hit?.parentElement === grabPad) fingers.set(e.pointerId, [...grabPad.children].indexOf(hit));
-    };
-    b.onlostpointercapture = e => fingers.delete(e.pointerId);
-    grabPad.append(b);
-  }
-  addEventListener('blur', () => fingers.clear());
+// Grabs, in the air: a button each for four of them, or 1 to 4; and which four they are goes by how far round he's
+// turned and flipped (freestyle.js). The Grab button (or Shift, or J) is always the third.
+// (Touch and keyboard are kept apart, so releasing one finger can't cancel a key.)
+const grabPad = $('grabPad'), callout = $('grabCall'), fingers = new Map(), PAD_AIR = 0.75;   // (the pad's not worth bringing up for less than this in the air, s)
+let shownRow, padUp = false, lookT = 0, grabbed = 0;
+if (L.run.pipe) { player.dist = 8; document.body.classList.add('pipe'); }
+for (let slot = 0; slot < 4; slot++) {
+  const b = document.createElement('button');
+  b.onpointerdown = e => {
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    // (As good as landed: too late for a grab. He means the Jump button, that's under here.)
+    if (!L.run.pipe && run.skis.on && run.skis.aloft() < 0.2) { player.holdJump = true; player.ride?.jump(); return; }
+    fingers.set(e.pointerId, slot);
+  };
+  // Slide across the pad without lifting the grabbing thumb.
+  b.onpointermove = e => {
+    if (!fingers.has(e.pointerId)) return;
+    const hit = document.elementFromPoint(e.clientX, e.clientY);
+    if (hit?.parentElement === grabPad) fingers.set(e.pointerId, [...grabPad.children].indexOf(hit));
+  };
+  b.onlostpointercapture = e => { fingers.delete(e.pointerId); player.holdJump = false; };
+  grabPad.append(b);
 }
+addEventListener('blur', () => fingers.clear());
 function updateGrab(dt) {
-  const s = run.skis.s;
-  const flying = run.skis.on && s.air && !run.done;
-  document.body.classList.toggle('flying', flying);
+  const { skis, chain } = run, s = skis.s, flying = skis.on && s.air && !run.done;
+  // (Elsewhere than in a pipe, only for a proper flight; and not while the Jump button's still making it one.)
+  if (!flying) { padUp = false; lookT = 0; }
+  else if (!padUp && (lookT -= dt) <= 0) { lookT = 0.08; padUp = !!L.run.pipe || (!s.spring && s.airT > 0.1 && skis.aloft() > PAD_AIR - Math.min(0.35, s.airT)); }
+  document.body.classList.toggle('flying', padUp);
   const row = flying ? sector(s.spinAcc, s.flipAcc) : 'Straight';
-  const chain = run.tricks.chain;
   const key = [...player.keys].reverse().find(k => /^(Digit|Numpad)[1-4]$/.test(k));
-  const slot = [...fingers.values()].at(-1) ?? (key ? Number(key.at(-1)) - 1 : null);
-  if (s) s.pipeGrab = flying ? chain.press(dt, slot, s) : null;
-  if (!flying) fingers.clear();
-  const labels = moves[row].map((name, i) => flying && i === slot ? s.pipeGrab : name);
+  const slot = [...fingers.values()].at(-1) ?? (key ? Number(key.at(-1)) - 1 : skis.reaching && s?.airT > 0.05 ? 2 : null);
+  if (s) s.grab = flying ? chain.press(dt, slot, s) : null;
+  if (!padUp) fingers.clear();
+  // (Each new one he gets hold of: a sound, higher every time.)
+  const n = flying ? chain.history.length : 0; if (n > grabbed) sound.grab(n - 1); grabbed = n;
+  const labels = moves[row].map((name, i) => flying && i === slot ? s.grab : name);
   const hint = row + '  ·  ' + labels.map((name, i) => (i + 1) + ' ' + name).join('   ');
   if (hint !== shownRow) {
     shownRow = hint;
     $('grabHint').textContent = hint;
     labels.forEach((name, i) => { grabPad.children[i].textContent = name; });
   }
-  const title = flying && s.pipeGrab;
-  callout.textContent = title ? title + (chain.points ? '  +' + num(chain.points) : '') : '';
-  $('grabBonus').textContent = flying ? [chain.highlight, chain.names.size > 1 ? chain.names.size + ' moves' : ''].filter(Boolean).join(' · ') : '';
+  setText('grabCall', flying && s.grab ? s.grab + (run.tricks?.held ? '  +' + num(run.tricks.held) : '') : '');
+  setText('grabBonus', flying ? [chain.highlight, chain.names.size > 1 ? chain.names.size + ' moves' : ''].filter(Boolean).join(' · ') : '');
+  document.body.classList.toggle('grabbing', !!callout.textContent || !!$('grabBonus').textContent);
 }
 let paused = false;
 const cards = ['settings', 'intro', 'courses', 'results'];
@@ -504,7 +508,7 @@ function step() {
   sound.update(dt, { wind: wind.gust });
   // (A gale makes him shiver; the bright day makes him squint a little.)
   player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
-  if (!paused) { if (L.run.pipe) updateGrab(dt); player.update(dt); run.update(dt, real); hooGear?.sync(); }
+  if (!paused) { updateGrab(dt); player.update(dt); run.update(dt, real); hooGear?.sync(); }
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   slideLook?.update(paused ? 0 : dt, camera, night);

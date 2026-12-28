@@ -11,8 +11,9 @@ to the top. N turns day to night, and C (or the skier button) picks the course.
 Tap again just as his hands come back up and each push is stronger; hold it for a steady plod. It's worth most
 when he's slow, nothing much over 85 km/h, and he can't tuck meanwhile. (Not in the halfpipe, where he has no poles.)
 
-**Grabs:** in the air, hold Shift or J (or the Grab button). Straight, it's a safety; spinning, a mute;
-flipping forward, a nose; flipping back, a tail; both at once, a japan. Let go before you land.
+**Grabs:** on a proper jump, four buttons come up (or press 1 to 4): hold one for a grab, and go from one to another. Which four
+they are changes as he spins and flips, 28 in all; holding on through a turn, or the right ones in a row, earns a bonus. Shift or J
+(or the Grab button) does one of them too, on any jump.
 
 **Rails and logs:** ski on at the flagged end, or hop on. Nothing pulls him
 to one: line it up yourself. On it, steering turns him, right round if you like, but tips him over that way
@@ -21,7 +22,8 @@ crash. Space hops off. In Candy Cane Park, slides, turns, tricks and grabs score
 
 **Music:** five recordings, one for each kind of course: swing, polka, a western, funk, and a winter night for Last Light. The
 music follows him: bigger and brighter the faster he goes, a rumble in the air, back with a crash when he lands, and rude when
-he falls over. (On or off in Settings. How it works: `tools/music`.)
+he falls over. In Candy Cane Park and Neon Gully the air opens it out instead: the bass drops away and it echoes, the horns shout at
+each grab, and the bass comes back as he lands. (On or off in Settings. How it works: `tools/music`.)
 
 **Racing:** in The Hootenanny seven Hoos start alongside him. Steer into one to shove them: once unsteadies them,
 twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. Once down, they gather below the finish to cheer, like skittles. After a crash

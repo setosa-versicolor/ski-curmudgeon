@@ -5,7 +5,7 @@
 // line, it goes to its own last bars.
 import { PRE, STING, TUNES } from './score.js';
 
-const KEY = 'skicurmudgeon.music', LOUD = 0.75, OPEN = 18000;
+const KEY = 'skicurmudgeon.music', LOUD = 0.75, OPEN = 18000, LOW = 20;
 const RATE = 32000;            // (unpacked at this many samples a second: a third less memory than usual, and nobody can hear it)
 const AHEAD = 3;               // seconds before a piece ends that the next is lined up
 const TICK = 200, SOON = PRE + 0.04; // ms between looks at the clock; and the least notice a sound needs
@@ -18,6 +18,9 @@ export function levels(s) {
   if (s.done) return { rest: 1, drums: 0.35, cut: 4000, all: 0.5 };
   if (s.rest) return { rest: 1, drums: 0.3, cut: 1100, all: 0.55 };
   if (s.held) return { rest: 1, drums: 0.3, cut: 1800, all: 0.7 };
+  // (On a course that's all jumps, the air's where it's at. Up there the whole band's playing, but the bottom drops out of
+  // it, more the longer he's up, and it echoes round the walls; and as he lands, down comes the bass.)
+  if (s.fly) { const up = s.air ? step(0.25, 1.3, s.airT) : 0, go = Math.max(step(7, 17, s.v), s.air ? 1 : 0); return { rest: 1, drums: 0.3 + 0.7 * go, cut: OPEN * 0.36 ** (1 - go), low: LOW * (330 / LOW) ** up, echo: 0.4 * up, all: (0.7 + 0.3 * go) * (1 + 0.3 * up) * (s.slip ? 0.7 : 1) }; }   // (a bit louder up there: it'd sound quieter, with no bass)
   const up = s.air && s.airT > 0.35 ? step(0.35, 0.8, s.airT) : 0, dark = s.lamp == null ? 0 : 1 - step(0.05, 0.45, s.lamp);
   const go = Math.max(step(7, 17, s.v), s.race ? 0.6 : 0, s.danger ?? 0);
   // (Never quite none of them: what's left has holes where they were.)
@@ -45,7 +48,13 @@ export class Music {
   wire() {
     const c = this.ctx; if (this.out || !c) return !!this.out;
     this.out = c.createGain(); this.out.gain.value = 0; this.out.connect(this.sound.master);
-    this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = OPEN; this.lp.Q.value = 0.6; this.lp.connect(this.out);
+    this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = OPEN; this.lp.Q.value = 0.6;
+    if (this.T.fly) {
+      this.hp = c.createBiquadFilter(); this.hp.type = 'highpass'; this.hp.frequency.value = LOW; this.hp.Q.value = 0.7; this.lp.connect(this.hp); this.hp.connect(this.out);
+      // (The echo: three sixteenths late, each time round a bit duller.)
+      const d = c.createDelay(1), f = c.createGain(), b = c.createBiquadFilter(); this.echo = c.createGain(); this.echo.gain.value = 0; d.delayTime.value = this.T.beat * 0.75; f.gain.value = 0.42; b.type = 'bandpass'; b.frequency.value = 1400; b.Q.value = 0.4;
+      this.hp.connect(this.echo); this.echo.connect(d); d.connect(b); b.connect(f); f.connect(d); b.connect(this.out);
+    } else this.lp.connect(this.out);
     this.side = c.createGain(); this.side.gain.value = LOUD; this.side.connect(this.sound.master);   // (endings and crashes: never muffled)
     this.stem = {}; for (const k of ['rest', 'drums']) { const g = this.stem[k] = c.createGain(); g.gain.value = 0; g.connect(this.lp); }
     return true;
@@ -70,8 +79,14 @@ export class Music {
   // Before he sets off: what he'll set off to. (Nothing's heard till the first tap, but it can be ready for it.)
   warm() { if (this.on) { this.get(this.T.quiet[0]); this.get(this.top); } }
   get top() { return this.T.starts[this.goes % this.T.starts.length]; }   // (not always from the beginning: most runs are over before the half of it)
-  get stings() { return ['win', 'meh', 'fall', 'hit'].map((k) => this.sting(k)); }
-  sting(k) { return k === 'hit' && !this.T.own?.includes(k) ? k : `${k}_${this.name}`; }   // (all but Last Light land with the same crash)
+  get stings() { return [...['win', 'meh', 'fall', 'hit'].map((k) => this.sting(k)), ...this.stabs]; }
+  // Grabs, on a course that's all jumps: the horns shout, on the beat (or near enough: a sixteenth of a bar), higher each time.
+  stab(n) {
+    const k = this.T.stabs; if (!k || !this.live || this.mode !== 'run') return;
+    const p = this.playing.findLast((q) => !q.over && !q.side); this.play(this.stabs[Math.min(n, k - 1)], this.bar(16, 0.01), { side: true, rate: p?.rate ?? 1, gain: 0.8 });
+  }
+  get stabs() { return Array.from({ length: this.T.stabs ?? 0 }, (_, i) => `stab${i}_${this.name}`); }
+  sting(k) { return k === 'hit' && !this.T.own?.includes(k) ? k : `${k}_${this.name}`; }   // (some land with a sound of their own)
   forget() { const keep = new Set([...this.playing.map((p) => p.sec), this.i, this.T.quiet[0], this.top, ...this.stings, this.cued, this.T.lights]); for (const [k, b] of this.bufs) if (b.ready && !keep.has(k)) this.bufs.delete(k); }
 
   // Sets a piece going, its first beat at time t.
@@ -144,8 +159,9 @@ export class Music {
     this.mix(s);
   }
   mix(s) {
-    const L = levels({ ...s, slip: s.slip || (s.down && this.mode === 'run') }), quick = s.air ? 0.1 : 0.03;
+    const L = levels({ ...s, fly: this.T.fly, slip: s.slip || (s.down && this.mode === 'run') }), quick = s.air ? 0.1 : 0.03;
     this.to('rest', this.stem.rest.gain, L.rest, 0.3); this.to('drums', this.stem.drums.gain, L.drums, s.air ? 0.12 : L.drums > (this.now.drums ?? 0) ? 0.35 : 0.9);
+    if (this.hp) { this.to('low', this.hp.frequency, L.low ?? LOW, s.air ? 0.12 : 0.012); this.to('echo', this.echo.gain, L.echo ?? 0, s.air ? 0.15 : 0.03); }
     this.to('cut', this.lp.frequency, L.cut, s.rest ? 0.25 : quick); this.to('all', this.out.gain, L.all * LOUD, s.rest ? 0.3 : 0.08);
   }
   // Over the line. k: 0 only down, up to 3 a win. (False: no music here, so somebody else had better.)

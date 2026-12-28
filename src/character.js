@@ -7,7 +7,6 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const LEAN = 0.95;   // (rad: how far he bends over his skis, going for speed)
 
 const TILT_Q = new THREE.Quaternion();   // (scratch)
-const REACH_Q = new THREE.Quaternion(), REACH_E = new THREE.Euler();
 
 // Our own original character: a tall, lanky, hunched green grump with shaggy fur,
 // long floppy ears, big mismatched heavy-lidded eyes, a cold potato nose, a snaggle-toothed pout and a knitted mustard-and-plum scarf.
@@ -814,7 +813,7 @@ export class CharacterRig {
   // c: { moving, run, onGround, slide (0..1), speed, vx, vy (world m/s), heading, pos (world, feet),
   //      rootZ (model height), depth (snow), ground(x, y) -> foot height, look (rad), accF, accL
   //      (m/s², along heading and to his left), crouch (0..1, winding up a jump),
-  //      reach: { side, at (three.js), k, fold }: a hand taking hold of a ski, and how far he bends to it; balance (0..1, arms out along a
+  //      balance (0..1, arms out along a
   //      rail) and tip (-1..1, how far he's going over); pole: { k, sweep: 0 hands up in front .. 1 right back }, pushing
   //      himself along with his ski poles; lean (0..1): chest down over his skis, going for speed }
   animate(dt, c) {
@@ -906,7 +905,7 @@ export class CharacterRig {
     const bob = S.headBob.step(clamp(S.hipY.vel * 0.35, -0.25, 0.25), dt);
 
     // Torso: hunches more running and wading, leans back to brace a skid, winds up for a jump.
-    const hunch = 0.16 + 0.11 * Math.min(1, amp) + (run ? 0.16 : 0) + wade * 0.16 + crouch * 0.25 + Math.max((c.reach?.fold ?? 0) * 0.95, LEAN * (c.lean ?? 0)) + (c.pole ? c.pole.k * (0.55 * Math.sin(Math.PI * Math.min(1, c.pole.sweep * 0.85)) - 0.05) : 0) - slide * (0.44 - Math.sin(this.t * 9) * 0.12) + A.hunch;
+    const hunch = 0.16 + 0.11 * Math.min(1, amp) + (run ? 0.16 : 0) + wade * 0.16 + crouch * 0.25 + LEAN * (c.lean ?? 0) + (c.pole ? c.pole.k * (0.55 * Math.sin(Math.PI * Math.min(1, c.pole.sweep * 0.85)) - 0.05) : 0) - slide * (0.44 - Math.sin(this.t * 9) * 0.12) + A.hunch;
     // (Running, he straightens up to breathe and drive his arms: the lean comes from his hips.)
     this.torso.rotation.x = S.hunch.step(hunch - this.RW * (0.2 + 0.06 * kS), dt);
     this.torso.rotation.z = S.torsoZ.step(slide * Math.sin(this.t * 6.5) * 0.1 + (fr[1] - fr[-1]) * 0.02 * amp + sway * 0.1, dt) + A.shiver;
@@ -1040,18 +1039,6 @@ export class CharacterRig {
       leg.toe += (toe - leg.toe) * Math.min(1, dt * 18);
       leg.toes.rotation.x = leg.toe;
     }
-    // Grabbing his skis: that arm reaches from wherever it was to what it's taking hold of.
-    // (solveLeg's joints bend back, a knee; an elbow bends forward, so it's worked out mirrored.)
-    if (c.reach?.k > 0.001) {
-      const arm = this.arms[c.reach.side < 0 ? 0 : 1], k = c.reach.k;
-      this.torso.worldToLocal(t.copy(c.reach.at)).sub(arm.shoulder.position); t.z = -t.z;
-      const sol = solveLeg(t, 0.48, 0.5);
-      // (His elbow turned out, round the line from shoulder to hand, to clear his belly.)
-      t.z = -t.z; const line = t.normalize();
-      REACH_E.set(-sol.hipX, 0, sol.hipZ); REACH_Q.setFromEuler(REACH_E).premultiply(TILT_Q.setFromAxisAngle(line, -arm.side * 1.3));
-      arm.shoulder.quaternion.slerp(REACH_Q, k);
-      arm.elbow.rotation.x += (-sol.knee - arm.elbow.rotation.x) * k;
-    }
   }
 
   // After the normal ski pose, blend to the grab and carry the skis with
@@ -1059,7 +1046,7 @@ export class CharacterRig {
   poseGrab(dt, state, skis) {
     if (!state.air) { this.grabWeights?.clear(); this.lastPose = null; return; }
     const weights = this.grabWeights ??= new Map();
-    const target = GRAB_POSES[state.pipeGrab];
+    const target = GRAB_POSES[state.grab];
     if (target && !weights.has(target)) weights.set(target, 0);
     if (!weights.size) return;
     const step = 1 - Math.exp(-32 * dt);

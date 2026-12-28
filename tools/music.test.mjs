@@ -10,6 +10,7 @@ const node = (o = {}) => ({ connect(n) { return n; }, ...o });
 class Card {
   currentTime = 0; state = 'running'; started = [];
   createGain() { return node({ gain: param(1) }); }
+  createDelay() { return node({ delayTime: param() }); }
   createBiquadFilter() { return node({ frequency: param(), Q: param() }); }
   createBufferSource() { const n = node({ playbackRate: param(1), start: (t, off) => { n.at = t; n.off = off; this.started.push(n); }, stop: (t) => { n.stopAt = t; } }); return n; }
 }
@@ -39,7 +40,7 @@ test('pieces follow each other exactly, both layers together, and go round for a
     for (const t of at) assert.equal(s.filter((n) => n.at.toFixed(4) === t.toFixed(4)).length, T.parts.length);
     for (const u of m.asked) assert.ok(existsSync(new URL(`../${u.split('?')[0]}`, import.meta.url)), u);
     assert.equal(which[0], T.starts[0]); const [a, b] = T.loops[0], k = which.indexOf(b); assert.ok(k > 0 && which[k + 1] === a, `${name}: ${which}`);
-    assert.ok(songs().every((n) => n.off === 0), 'nothing cut off at the front'); assert.ok(m.bufs.size <= 11, `${m.bufs.size} unpacked at once`);
+    assert.ok(songs().every((n) => n.off === 0), 'nothing cut off at the front'); assert.ok(m.bufs.size <= 11 + (T.stabs ?? 0), `${m.bufs.size} unpacked at once`);
   }
 });
 test('the faster he goes the more drums there are; in the air it drops away, and behind a card it is hushed', () => {
@@ -59,11 +60,19 @@ test('a long flight lands with a crash, a hop without one', async () => {
   const { m, stings } = await band('grump'); await m.run(1, { rest: true }); await m.run(5, { v: 20 }); await m.run(0.4, { v: 20, air: true, airT: 0.4 }); await m.run(1, { v: 20 }); assert.deepEqual(stings(), []);
   await m.run(0.4, { v: 20, air: true, airT: 1.4 }); await m.run(1, { v: 20 }); assert.deepEqual(stings(), ['hit']);
 });
-test('Last Light lands and falls softly, with sounds of its own; everywhere else as ever', async () => {
+test('each lands with the sound it should: Last Light and the trick parks have their own', async () => {
   for (const name of Object.keys(TUNES)) {
-    const { m, card } = await band(name), own = name === 'night'; await m.run(1, { rest: true }); await m.run(5, { v: 20 }); await m.run(0.2, { v: 20, air: true, airT: 1.4 }); await m.run(1, { v: 20 }); await m.run(1, { down: true });
-    const got = card.started.map((n) => n.buffer.url).filter((u) => u.includes('sting')).map((u) => u.match(/sting\/(.+)-all/)[1]); assert.deepEqual(got, [own ? 'hit_night' : 'hit', `fall_${name}`]);
+    const { m, card } = await band(name), own = !!TUNES[name].own?.includes('hit'); await m.run(1, { rest: true }); await m.run(5, { v: 20 }); await m.run(0.2, { v: 20, air: true, airT: 1.4 }); await m.run(1, { v: 20 }); await m.run(1, { down: true });
+    const got = card.started.map((n) => n.buffer.url).filter((u) => u.includes('sting')).map((u) => u.match(/sting\/(.+)-all/)[1]); assert.deepEqual(got, [own ? `hit_${name}` : 'hit', `fall_${name}`]);
   }
+});
+test('where it is all jumps the air opens the music out, and each grab has its shout from the horns, higher and higher, in time', async () => {
+  const at = (x) => levels({ v: 20, airT: 0, lamp: null, fly: true, ...x }), up = at({ air: true, airT: 1.5 }), down = at({}); assert.equal(up.cut, 18000); assert.equal(up.drums, 1); assert.ok(up.low > 250 && up.echo > 0.3 && up.all > down.all && down.low === 20 && down.echo === 0);
+  const { m, card } = await band('funk'); await m.run(1, { rest: true }); await m.run(6, { v: 20 }); const p = m.playing.findLast((q) => !q.side), bars = [0, ...TUNES.funk.pieces[p.sec].bars, TUNES.funk.pieces[p.sec].d], n = card.started.length;
+  for (let i = 0; i < 8; i++) { m.stab(i); await m.run(0.3, { v: 20, air: true, airT: 1 }); } const got = card.started.slice(n).filter((q) => q.buffer.url.includes('stab'));
+  assert.deepEqual(got.map((q) => +q.buffer.url.match(/stab(\d)/)[1]), [0, 1, 2, 3, 4, 5, 5, 5]);
+  const first = got[0].at - got[0].off + PRE - p.t, i = bars.findLastIndex((b) => b <= first + 1e-6), k = ((first - bars[i]) / (bars[i + 1] - bars[i])) * 16; assert.ok(Math.abs(k - Math.round(k)) < 0.01, `${k} sixteenths in`);
+  const o = await band('hoot'); await o.m.run(1, { rest: true }); await o.m.run(3, { v: 20 }); const was = o.card.started.length; o.m.stab(0); assert.equal(o.card.started.length, was, 'nowhere else');
 });
 test('it ends properly over the line, then plays quietly; and starts afresh from the top', async () => {
   for (const [k, what] of [[3, 'win'], [0, 'meh']]) {

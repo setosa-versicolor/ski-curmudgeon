@@ -3,7 +3,7 @@ import importlib, json, numpy as np, librosa, warnings; warnings.filterwarnings(
 from band import *
 from concurrent.futures import ThreadPoolExecutor
 T=Tune('x',120); seen={}
-for t in 'grump hoot outlaw funk night'.split():
+for t in 'grump hoot hush horns'.split():
     g=importlib.import_module(t)
     for p in g.PARTS:
         if p.drum: continue

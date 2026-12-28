@@ -34,7 +34,7 @@ export class GrabChain {
     this.names = new Set();
     this.history = [];
     this.bonuses = new Map();
-    this.duration = this.held = 0;
+    this.duration = this.held = this.longest = 0;   // (longest: the longest any was held, s)
     this.active = null;
     this.slot = null;
   }
@@ -67,7 +67,7 @@ export class GrabChain {
     const reaching = this.held < 0.15;
     this.held += dt;
     if (this.held < 0.15) return;
-    this.duration += reaching ? this.held : dt;
+    this.duration += reaching ? this.held : dt; this.longest = Math.max(this.longest, this.held);
     if (!reaching) return;
     this.names.add(name);
     const row = this.row ?? 'Straight';
@@ -79,6 +79,12 @@ export class GrabChain {
         return h && (step === h.row || step === h.name);
       })) this.award(label, 250 * steps.length);
     }
+  }
+  // What to call it all.
+  get told() {
+    const line = [...this.names], n = line.length;
+    if (n > 3) line.splice(2, n - 2, `×${n} moves`);
+    return [...line, this.highlight].filter(Boolean);
   }
   get highlight() { return [...this.bonuses.keys()].at(-1); }
   get points() {
