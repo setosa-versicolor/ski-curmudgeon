@@ -6,7 +6,7 @@ PARTS = [p for p in grump.PARTS]
 grump_g = json.load(open(f'{CACHE}/grump-gain.json'))
 PARTS = PARTS + [Part('timp', 47, room=.2, hall=.2, hp=36, loose=.004), Part('fl2', 56, bank=17, expr=True, pan=-.1, room=.2, hall=.12, hp=170, comp=(-18,2.5), loose=.007), Part('glk', 9, pan=.3, room=.2, hall=.3, hp=500, loose=.004)]
 STEMS = dict(all=[p.name for p in PARTS])
-KEYS = dict(grump=0, hoot=5, outlaw=-5, funk=2, night=0)
+KEYS = dict(grump=0, hoot=5, outlaw=-5, funk=3, night=5)
 def win(tr):
     hi = 'A4:.5.^ r:.5 G#4:.5. A4:.5.> r:.5 F#4:.5. A4:.5. D5:.5.> | r:.5 E5:.5. F#5:.5. G5:.5. A5:2.4^v r:.1 | A5:.5.^ r:1 A5:.5. D6:1.2^f r:.8'
     a = 'F#4:.5.^ r:.5 F4:.5. F#4:.5.> r:.5 D4:.5. F#4:.5. A4:.5.> | r:.5 C#5:.5. D5:.5. D5:.5. F#5:2.4^v r:.1 | E5:.5.^ r:1 E5:.5. F#5:1.2^f r:.8'

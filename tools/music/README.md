@@ -1,23 +1,20 @@
-# The band
+# The music
 
-The game's music is written as text (one file per tune), played through sampled instruments, mixed, and
-saved as MP3s in `music/`. The game (src/music.js) puts them together as it goes.
+Five recordings, one for each kind of course, made with Google's Lyria 4 from the game's own tunes (the versions the game
+first had, played by sampled instruments, are in the git history before "The real recordings"). The game (src/music.js) plays
+each in pieces a few bars long that join up without a seam, with the drums in a layer of their own.
 
-- `band.py`: the players, the rooms and the mixing desk. `mel()` explains how a line is written down.
-- `grump.py` Chuck's tune, a sulky swing; `hoot.py` the Hoos' polka; `outlaw.py` the back country;
-  `funk.py` the trick parks; `night.py` Last Light. `sting.py`: endings, falls and the crash of a landing.
+To put in a new recording, make a folder with each one as `<tune>.wav` (44.1 kHz) and `bars.json`, the time of every bar line
+(this folder's has the ones in use; a beat tracker such as `beat_this` finds them), then from here:
 
-To change something (needs `fluidsynth`, `ffmpeg`, the `musescore-general-soundfont-lossless` and `fluid-soundfont-gm` packages, and
-Python with `numpy scipy soundfile pyloudnorm pedalboard mido librosa`), from this folder:
+    python3 split.py <folder> 4 hoot      # takes the drums out (demucs)
+    python3 cut.py <folder> ../..         # the pieces, the endings and src/score.js; then npm run stamp
 
-    mkdir -p cache out
-    python3 attack.py                                        # how quickly each instrument speaks (once)
-    python3 balance.py hoot                                  # sets every part to the loudness LEVEL gives it
-    python3 render.py hoot                                   # out/hoot-full.wav, to listen to
-    python3 render.py hoot '' '' -x ../../music/hoot         # the MP3s the game plays
-    python3 score.py ../..                                   # tells the game (src/score.js); then npm run stamp
+`MAP` in `cut.py` says where in each recording things happen: where a go can start, where it goes round again, the quiet bars
+for waiting about, the northern lights, the ending.
 
-`balance.py` also keeps what it worked out for `render.py`, and `sting.py` borrows the grump's players, so balance `grump` first.
-
-The tunes are the game's own. The instruments are from the MuseScore_General SoundFont (S. Christian Collins; MIT licence),
-made from FluidR3 (Frank Wen; MIT) and others.
+The falls ("wah, wah, wah"), the shrugs and the crash of a landing are from `sting.py`, played through sampled instruments by
+`band.py` (it borrows players from `grump.py` and `hoot.py`; `attack.py` and then `balance.py grump`, `balance.py sting` once before
+`render.py sting '' '' -x ../../music/sting`). It needs `fluidsynth`, `ffmpeg` and the packages `musescore-general-soundfont-lossless` and
+`fluid-soundfont-gm`. The instruments are from the MuseScore_General SoundFont (S. Christian Collins; MIT licence), made from
+FluidR3 (Frank Wen; MIT) and others.
