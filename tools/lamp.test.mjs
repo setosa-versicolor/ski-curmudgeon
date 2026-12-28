@@ -1,6 +1,7 @@
 // Last Light's lamp and torches (src/lamp.js), without a mountain.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { Lamp, offTheLine, BURN } from '../src/lamp.js';
 
 const setUp = () => {
@@ -36,3 +37,8 @@ test('skied into, a torch bends over and springs back up', () => {
   for (let i = 0; i < 400; i++) lamp.update(1 / 60, { x: 60, y: 30, z: 0, v: 0, vx: 0, vy: 0, air: false }, 25); assert.equal(t.lean, 0);
 });
 test('how far off the line of torches', () => { const T = [[0, 0], [10, 0], [20, 10]]; assert.equal(offTheLine(T, 5, 3), 3); assert.equal(offTheLine(T, -4, 0), 4); assert.ok(offTheLine(T, 15, 5) < 1e-9); });
+test('on Last Light the lamp is half gone by the next torch, and as good as out if he misses one', () => {
+  const N = JSON.parse(readFileSync(new URL('../courses/last-light.json', import.meta.url))).night, S = [...new Set([N.banner, ...N.torches.map((t) => t[0]).filter((s) => s > N.banner + 5 && s < N.lights)])];
+  const left = (m, v) => 1 - (m / v) * BURN; for (let i = 1; i < S.length; i++) { const k = left(S[i] - S[i - 1] - 8, 18); assert.ok(k > 0.35 && k < 0.7, `${S[i]}: ${k}`); if (i > 1) assert.ok(left(S[i] - S[i - 2] - 8, 18) < 0.12, `missing ${S[i - 1]}`); }
+  for (const [s, a] of N.torches) assert.ok(offTheLine(N.way, s, a) < 0.01, `${s} is off the way`);
+});

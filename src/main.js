@@ -140,6 +140,7 @@ player.wind = wind;
 scene.add(player.model, player.rig.clothGroup);
 
 const sound = new Sound();   // (starts on the first tap or key press)
+sound.hush = !!course.night;
 const music = sound.music = new Music(sound, course.music);
 const contact = new BodyContact(player.rig, L, trail);
 const rnd = Math.random;

@@ -70,7 +70,8 @@ export class Music {
   // Before he sets off: what he'll set off to. (Nothing's heard till the first tap, but it can be ready for it.)
   warm() { if (this.on) { this.get(this.T.quiet[0]); this.get(this.top); } }
   get top() { return this.T.starts[this.goes % this.T.starts.length]; }   // (not always from the beginning: most runs are over before the half of it)
-  get stings() { return [`win_${this.name}`, `meh_${this.name}`, `fall_${this.name}`, 'hit']; }
+  get stings() { return ['win', 'meh', 'fall', 'hit'].map((k) => this.sting(k)); }
+  sting(k) { return k === 'hit' && !this.T.own?.includes(k) ? k : `${k}_${this.name}`; }   // (all but Last Light land with the same crash)
   forget() { const keep = new Set([...this.playing.map((p) => p.sec), this.i, this.T.quiet[0], this.top, ...this.stings, this.cued, this.T.lights]); for (const [k, b] of this.bufs) if (b.ready && !keep.has(k)) this.bufs.delete(k); }
 
   // Sets a piece going, its first beat at time t.
@@ -134,10 +135,10 @@ export class Music {
     }
     if (this.mode === 'run' && !s.done) {
       if (s.down && !was.down && !s.held) {
-        if (now - this.fellAt > HUSH) { this.fellAt = now; this.wind(); this.mode = 'down'; this.upAt = now + (s.race ? 2.2 : 4.6); this.play(`fall_${this.name}`, now + 0.55, { side: true }); }
+        if (now - this.fellAt > HUSH) { this.fellAt = now; this.wind(); this.mode = 'down'; this.upAt = now + (s.race ? 2.2 : 4.6); this.play(this.sting('fall'), now + 0.55, { side: true }); }
       }
       if (s.lights && !was.lights) this.cue(this.T.lights);
-      if (was.air && !s.air && was.airT > 0.9 && !s.down) this.play('hit', now + 0.01, { side: true, gain: Math.min(1, 0.35 + was.airT * 0.25) });
+      if (was.air && !s.air && was.airT > 0.9 && !s.down) this.play(this.sting('hit'), now + 0.01, { side: true, gain: Math.min(1, 0.35 + was.airT * 0.25) });
     }
     if (this.mode === 'down' && !s.down && now > this.upAt) this.go(this.i, 'run', now + SOON);
     this.mix(s);
@@ -150,7 +151,7 @@ export class Music {
   // Over the line. k: 0 only down, up to 3 a win. (False: no music here, so somebody else had better.)
   finish(k) {
     if (!this.live || this.mode === 'off') return false;
-    const what = `${k ? 'win' : 'meh'}_${this.name}`, t = this.bar(4), rate = this.playing.findLast((q) => !q.over && !q.side)?.rate ?? 1; this.cued = null;
+    const what = this.sting(k ? 'win' : 'meh'), t = this.bar(4), rate = this.playing.findLast((q) => !q.over && !q.side)?.rate ?? 1; this.cued = null;
     if (!this.get(what)) { this.stop(0.1); return false; }
     this.stop(0.02, t - 0.01); this.play(what, t, { side: true, rate });   // (on the beat, so it's the same band finishing the tune)
     this.go(this.T.quiet[0], 'end', t + (k ? this.T.end / rate : 4.4)); return true;

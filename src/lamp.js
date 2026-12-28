@@ -4,17 +4,19 @@
 //
 // A course has it with `night`:
 //   torches  [s, metres left of the middle of the way down, big: how much bigger than the others, if it is]
+//   way      the same, for the line down that's kept clear of trees (the torches stand along it, far enough apart that the lamp's
+//            half gone by the next, and all but out if he misses one)
 //   lights   how far down the northern lights come out (s): just over the edge of a drop, so he's in the air; time slows a little for it
 //   banner   where the lamp starts to burn down (s)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 export const REACH = 5.5, BURN = 1 / 7.5, KNOCK = 0.55;   // (how near lights the lamp, m; how much of it burns away each second; how near knocks a torch over)
 const HEAR = 85, SLOW = 0.45, SLOWED = 1.5;            // (from how far off he hears a drop, m; how slow time goes at the leap, and for how long)
 
-// How far (s, a: across) lies from the line the torches make: nothing grows there (scenery.js).
-export function offTheLine(torches, s, a) {
+// How far (s, a: across) lies from the way: nothing grows there (scenery.js).
+export function offTheLine(way, s, a) {
   let best = Infinity;
-  for (let i = 1; i < torches.length; i++) {
-    const [s0, a0] = torches[i - 1], [s1, a1] = torches[i], u = clamp(((s - s0) * (s1 - s0) + (a - a0) * (a1 - a0)) / ((s1 - s0) ** 2 + (a1 - a0) ** 2 || 1), 0, 1);
+  for (let i = 1; i < way.length; i++) {
+    const [s0, a0] = way[i - 1], [s1, a1] = way[i], u = clamp(((s - s0) * (s1 - s0) + (a - a0) * (a1 - a0)) / ((s1 - s0) ** 2 + (a1 - a0) ** 2 || 1), 0, 1);
     best = Math.min(best, Math.hypot(s - s0 - u * (s1 - s0), a - a0 - u * (a1 - a0)));
   }
   return best;

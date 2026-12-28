@@ -185,8 +185,8 @@ export class Sound {
   scrape(k) { if (this.ready) this.burst({ dur: 0.18, f: 1900, to: 900, q: 0.8, gain: 0.08 + 0.14 * k }); }
   tumble() {
     if (!this.ready) return;
-    // Whoa… whoops: a slide whistle down, then the flop.
-    this.tone({ f: 900, to: 260, dur: 0.55, type: 'triangle', gain: 0.08 });
+    // Whoa… whoops: a slide whistle down (not on a quiet night), then the flop.
+    if (!this.hush) this.tone({ f: 900, to: 260, dur: 0.55, type: 'triangle', gain: 0.08 });
     this.tone({ t: 0.5, f: 80, to: 40, dur: 0.3, gain: 0.35 });
     this.burst({ t: 0.5, dur: 0.4, f: 900, q: 0.5, gain: 0.2, type: 'lowpass' });
   }

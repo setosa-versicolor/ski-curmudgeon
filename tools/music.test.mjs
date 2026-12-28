@@ -59,6 +59,12 @@ test('a long flight lands with a crash, a hop without one', async () => {
   const { m, stings } = await band('grump'); await m.run(1, { rest: true }); await m.run(5, { v: 20 }); await m.run(0.4, { v: 20, air: true, airT: 0.4 }); await m.run(1, { v: 20 }); assert.deepEqual(stings(), []);
   await m.run(0.4, { v: 20, air: true, airT: 1.4 }); await m.run(1, { v: 20 }); assert.deepEqual(stings(), ['hit']);
 });
+test('Last Light lands and falls softly, with sounds of its own; everywhere else as ever', async () => {
+  for (const name of Object.keys(TUNES)) {
+    const { m, card } = await band(name), own = name === 'night'; await m.run(1, { rest: true }); await m.run(5, { v: 20 }); await m.run(0.2, { v: 20, air: true, airT: 1.4 }); await m.run(1, { v: 20 }); await m.run(1, { down: true });
+    const got = card.started.map((n) => n.buffer.url).filter((u) => u.includes('sting')).map((u) => u.match(/sting\/(.+)-all/)[1]); assert.deepEqual(got, [own ? 'hit_night' : 'hit', `fall_${name}`]);
+  }
+});
 test('it ends properly over the line, then plays quietly; and starts afresh from the top', async () => {
   for (const [k, what] of [[3, 'win'], [0, 'meh']]) {
     const T = TUNES.outlaw, { m, card, songs, stings } = await band('outlaw'); await m.run(1, { rest: true }); await m.run(9, { v: 20 }); assert.equal(m.finish(k), true); const t = card.currentTime, n = songs().length;

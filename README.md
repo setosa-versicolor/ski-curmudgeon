@@ -108,8 +108,8 @@ one with a `race` (`field`: how many) has Hoos to beat. For an open face with an
 `pace`, and how much of a lead it allows him by how far down he is: `gap`). For a ridge with a drop either side, spines, a glacier,
 a tunnel, and snow that breaks off, see `courses/the-groaner.json`: `lips` hang from a ridge's `edge` or a wall's `rim`, `bridges` cross the
 `gaps`; `near` is how close to breaking each is (0.84: a hard landing nearby, or him on it for a second or two).
-For a run in the dark, see `courses/last-light.json`: `night` has the `torches` (how far down, how far left of the middle; no trees grow on the
-line between them) and where the northern `lights` come out, just over the edge of a drop.
+For a run in the dark, see `courses/last-light.json`: `night` has the `torches` (how far down, how far left of the middle), the `way` past them (no trees
+grow on it) and where the northern `lights` come out, just over the edge of a drop.
 For a track with things coming down on it, see `courses/tumbledown.json`: `falls` has the walls, trees and the canyon, and how soon before he's
 there each lands (`when`); `track.slicks` lays sheet ice, and `track.slippery` lets his skis swing round on it. `light` gives a course its own daylight.
 

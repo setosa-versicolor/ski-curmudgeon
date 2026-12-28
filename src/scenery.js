@@ -471,7 +471,7 @@ export function treePlan(L, rand, lite) {
     const V = L.ravine, own = rng(T.seed + ' glades');
     for (const { from, to, gap } of T.glades) for (let s0 = from, row = 0; s0 < to; s0 += gap, row++) for (let w0 = -V.half(s0) + (row % 2) * gap / 2; w0 < V.half(s0); w0 += gap) {
       const s = s0 + (own() - 0.5) * gap * 0.5, w = w0 + (own() - 0.5) * gap * 0.5, [x, y] = R.at(s, R.centre(s) + w), k = own() < 0.6 ? 0 : own() < 0.6 ? 1 : 2, sc = 0.55 + own() * 0.5;
-      if (L.course.night && offTheLine(L.course.night.torches, s, w) < 3 + KINDS[k].r * sc) continue;   // (the torches show a way through)
+      if (L.course.night && offTheLine(L.course.night.way, s, w) < 3 + KINDS[k].r * sc) continue;   // (there's a way through)
       if (own() < 0.12 || L.rockAt(x, y) > 0.1 || L.iceAt(x, y) > 0.1 || V.drops.some((d) => s > d.at - 16 && s < d.at + 34)) continue;
       if ((V.ledges ?? []).some((l) => s > l.at - l.run - 5 && s < l.at + 24 && Math.abs(w - l.across) < l.half + 2.4) || V.rocks.some(([a, b, r]) => Math.hypot(s - a, w - b) < r + 2)) continue;
       if (R.rails.some((r) => { const u = (x - r.x) * r.dx + (y - r.y) * r.dy; return u > -14 && u < r.len + 12 && Math.abs(-(x - r.x) * r.dy + (y - r.y) * r.dx) < 3; })) continue;
