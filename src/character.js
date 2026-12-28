@@ -4,6 +4,7 @@ import { canvasTexture } from './util3d.js';
 import { clodGeometry } from './snowcoat.js';
 import { Spring, Gait, PointTracker, solveLeg, ANKLE_H } from './locomotion.js';
 const lerp = (a, b, t) => a + (b - a) * t;
+const LEAN = 0.95;   // (rad: how far he bends over his skis, going for speed)
 
 const TILT_Q = new THREE.Quaternion();   // (scratch)
 const REACH_Q = new THREE.Quaternion(), REACH_E = new THREE.Euler();
@@ -815,7 +816,7 @@ export class CharacterRig {
   //      (m/s², along heading and to his left), crouch (0..1, winding up a jump),
   //      reach: { side, at (three.js), k, fold }: a hand taking hold of a ski, and how far he bends to it; balance (0..1, arms out along a
   //      rail) and tip (-1..1, how far he's going over); pole: { k, sweep: 0 hands up in front .. 1 right back }, pushing
-  //      himself along with his ski poles }
+  //      himself along with his ski poles; lean (0..1): chest down over his skis, going for speed }
   animate(dt, c) {
     this.t += dt;
     this.uniforms.uSnow.value = this.snow;
@@ -905,7 +906,7 @@ export class CharacterRig {
     const bob = S.headBob.step(clamp(S.hipY.vel * 0.35, -0.25, 0.25), dt);
 
     // Torso: hunches more running and wading, leans back to brace a skid, winds up for a jump.
-    const hunch = 0.16 + 0.11 * Math.min(1, amp) + (run ? 0.16 : 0) + wade * 0.16 + crouch * 0.25 + (c.reach?.fold ?? 0) * 0.95 + (c.pole ? c.pole.k * (0.55 * Math.sin(Math.PI * Math.min(1, c.pole.sweep * 0.85)) - 0.05) : 0) - slide * (0.44 - Math.sin(this.t * 9) * 0.12) + A.hunch;
+    const hunch = 0.16 + 0.11 * Math.min(1, amp) + (run ? 0.16 : 0) + wade * 0.16 + crouch * 0.25 + Math.max((c.reach?.fold ?? 0) * 0.95, LEAN * (c.lean ?? 0)) + (c.pole ? c.pole.k * (0.55 * Math.sin(Math.PI * Math.min(1, c.pole.sweep * 0.85)) - 0.05) : 0) - slide * (0.44 - Math.sin(this.t * 9) * 0.12) + A.hunch;
     // (Running, he straightens up to breathe and drive his arms: the lean comes from his hips.)
     this.torso.rotation.x = S.hunch.step(hunch - this.RW * (0.2 + 0.06 * kS), dt);
     this.torso.rotation.z = S.torsoZ.step(slide * Math.sin(this.t * 6.5) * 0.1 + (fr[1] - fr[-1]) * 0.02 * amp + sway * 0.1, dt) + A.shiver;
@@ -920,7 +921,7 @@ export class CharacterRig {
 
     // Head: keeps his gaze level, looks into turns before his body follows, glances about idle.
     const idle = c.moving ? 0 : 1;
-    this.head.rotation.x = S.headX.step(-(this.torso.rotation.x - 0.16) * 0.55 - leanX * 0.6 + (idle ? Math.sin(this.t * 0.7) * 0.04 : -0.06) + air * 0.12 + A.headX - bob, dt);
+    this.head.rotation.x = S.headX.step(-(this.torso.rotation.x - 0.16) * 0.55 - leanX * 0.6 + (idle ? Math.sin(this.t * 0.7) * 0.04 : -0.06) - 0.38 * (c.lean ?? 0) + air * 0.12 + A.headX - bob, dt);
     const idleWander = idle * Math.sin(this.t * 0.31) * 0.25 * (1 - A.gazeW);
     const headY = S.headY.step(clamp(c.look * 0.6, -0.75, 0.75) + idleWander + 0.4 * pelvisYaw + A.headY, dt);
     this.head.rotation.z = S.headZ.step(A.headZ - sway * 0.05, dt);
@@ -957,10 +958,10 @@ export class CharacterRig {
       el = el * (1 - slide) - 0.2 * slide;
       // Skiing: poles held out in front, elbows bent (lower, tucked); flung out for balance in the air.
       if (ski > 0.001) {
-        const k = ski * (1 - air * 0.75), tuck = c.tuck ?? 0;
-        x += (-0.5 - 0.25 * tuck + 0.1 * Math.sin(this.t * 1.3 + sd) - x) * k;
+        const tuck = c.lean ?? 0, k = ski * (1 - air * 0.75 * (1 - tuck));
+        x += (-0.5 - 0.6 * tuck + 0.1 * Math.sin(this.t * 1.3 + sd) - x) * k;
         z += (sd * (0.3 - 0.08 * tuck) - z) * k;
-        el += (-1.05 - 0.35 * tuck - el) * k;
+        el += (-1.05 - 0.6 * tuck - el) * k;
         // Along a rail: arms out wide, the one on the high side reaching up.
         const b = c.balance ?? 0;
         if (b > 0.001) { x += (-0.25 - x) * b; z += (sd * (1.15 - 0.55 * sd * (c.tip ?? 0)) - z) * b; el += (-0.45 - el) * b; }

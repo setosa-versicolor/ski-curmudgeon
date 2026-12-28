@@ -3,7 +3,7 @@
 Chuck, a green curmudgeon on red skis, against the mountain. A plain web page: no build step, no
 game engine beyond [three.js](https://threejs.org), which comes from a CDN.
 
-**Playing:** steer with A/D (or the left half of a touch screen), W to tuck, S to snowplough, Space
+**Playing:** steer with A/D (or the left half of a touch screen), W to lean in and tuck, S to snowplough, Space
 to jump: a tap is a quick hop (over a log, onto a rail), and held it's a high one, all of it within a quarter of a second. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis (no need to wait till he's up); R goes back
 to the top. N turns day to night, and C (or the skier button) picks the course.
 
