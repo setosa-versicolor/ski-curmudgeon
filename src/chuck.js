@@ -91,6 +91,8 @@ export class Player {
   zoom(factor) { this.dist = Math.max(4, Math.min(60, this.dist * factor)); }
   // The jump button: on the ground, a jump; in the air, a dive into a belly slide; while sliding, get up.
   jump() { if (this.ride?.jump) { this.ride.jump(); return; } this.pressJump = true; }
+  // Still down? (On skis, that's a higher jump: skis.js. holdJump: the button on the screen.)
+  get jumpHeld() { return this.keys.has('Space') || !!this.holdJump; }
   // What the jump button would do now (its label).
   get jumpAction() { return this.dive ? 'up' : !this.onGround && !this.tumble && !this.ride ? 'slide' : 'jump'; }
   startDive() {

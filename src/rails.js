@@ -7,7 +7,7 @@
 // twice as wobbly. Off the end, or with a hop, he's in the air, and may spin or flip.
 import { clamp, wrap, smoothstep } from './util3d.js';
 
-const G = 20, SCRAPE = 0.4, SCRAPE_ACROSS = 1.6, POP = 4.6;
+const G = 20, SCRAPE = 0.4, SCRAPE_ACROSS = 1.6;
 // How near its edge (m) his feet have to come down to be on one.
 const CATCH = 0.44;
 // Balance: how fast a lean grows (a rail or log; a box), how strongly steering rights him, how much steering
@@ -79,7 +79,7 @@ export class Grind {
     s.x = r.x + r.hx * u - r.hy * w; s.y = r.y + r.hy * u + r.hx * w; s.z = r.z(u);
     s.vx = r.hx * v; s.vy = r.hy * v; s.vz = v * r.slope(u); s.skid = 0; s.lat = 0; s.w = 0; s.bank = 0;
   }
-  hop(s) { this.leave(s, POP, 0, 'hop'); }
+  hop(s, up) { this.leave(s, up, 0, 'hop'); }
 
   leave(s, up, side, why) {
     const g = s.rail, { r } = g, slipped = why === 'slipped';

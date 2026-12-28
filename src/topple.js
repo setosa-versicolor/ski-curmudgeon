@@ -141,7 +141,7 @@ export class Falls {
       const n = Math.min(4, 1 + Math.floor((Math.hypot(r.vx, r.vy) * dt) / 0.3)), reach = q.r + 0.32;
       for (let i = 0; i < n; i++) {
         const t = (-dt * i) / n, ex = dx + r.vx * t, ey = dy + r.vy * t, a = ex * q.nx + ey * q.ny, b = ex * px + ey * py; if (Math.abs(b) > reach || a < -reach || a > long + 0.2) continue;
-        const mid = q.z + (S > 0.05 ? (Math.max(0, a) * C) / S : 0), z = r.z - (r.vz ?? 0) * -t; if (q.a > 0.3 && (z > mid + q.r * 0.75 || z + tall(r) < mid - q.r)) continue;
+        const mid = q.z + (S > 0.05 ? (Math.max(0, a) * C) / S : 0), z = r.z - (r.vz ?? 0) * -t; if (q.a > 0.3 && (z > mid + q.r * 0.5 || z + tall(r) < mid - q.r)) continue;
         const v = r.vx * px + r.vy * py, side = Math.sign(b || -v || 1), fast = q.state === 'fall' && q.w * a > 4; if (q.a > 0.3 && !fast && Math.abs(v) < 5) break;   // (slowly, he clambers over it)
         if (v * side < 0 || fast) this.on.hit?.(r, q.a > 0.3 ? 'trunk' : 'tree', q, fast ? 99 : Math.abs(v));
         // (It was rotten: whoever runs into it goes through it, and it's no trouble to the next.)

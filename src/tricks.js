@@ -23,7 +23,7 @@ export class Tricks {
     const line = [...chain.names];
     if (line.length > 3) line.splice(2, line.length - 2, `×${chain.names.size} moves`);
     name = [name, ...line, chain.highlight].filter(Boolean).join(' + ');
-    if (!name && a.t < 0.7) return;
+    if (!name && (a.t < 0.7 || a.hop)) return;   // (hop: only a tap of the button)
     const half = spins / 180;
     this.add(name ? name[0].toUpperCase() + name.slice(1) : 'Big air', chain.points + a.t * 100 + 50 * half * (half + 1) + 400 * flips * (flips + 1) / 2 + grabs.reduce((n, g) => n + 80 + 200 * g.t, 0));   // (a grab: the longer held, the more)
   }

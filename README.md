@@ -4,7 +4,7 @@ Chuck, a green curmudgeon on red skis, against the mountain. A plain web page: n
 game engine beyond [three.js](https://threejs.org), which comes from a CDN.
 
 **Playing:** steer with A/D (or the left half of a touch screen), W to tuck, S to snowplough, Space
-to hop. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis (no need to wait till he's up); R goes back
+to jump: a tap is a quick hop (over a log, onto a rail), and held it's a high one, all of it within a quarter of a second. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis (no need to wait till he's up); R goes back
 to the top. N turns day to night, and C (or the skier button) picks the course.
 
 **Poling:** on the snow, tap Shift or J (or the Pole button, which is Grab in the air) to push with both poles.
@@ -124,7 +124,7 @@ were taken from Hooville's own houses.
 Open the course picker with C or the skier button, or visit `/?course=neon-gully`.
 Steer with A/D or the left stick. Ride straight anywhere on the flat, or steer into a
 12 m wall. Release to coast or steer across on landing. Tuck for more height.
-Tap Jump or press Space on the climb for an extra kick. Brake to slow down.
+Tap Jump (or Space) on the climb for an extra kick. Brake to slow down.
 
 After takeoff, release and press A/D to spin or W/S to flip. Combine both for a cork.
 On touchscreens use the stick and slide your other thumb between the four moves.

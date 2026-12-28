@@ -8,7 +8,7 @@ import { Grind, balance } from './rails.js';
 // The skis are a body on two long edges: the slope pulls
 // them along, the edges grip sideways only as hard as friction allows, so a turn taken too hard
 // skids, spraying snow (and turning across the hill is how you slow down). Hold back to snowplough;
-// forward to tuck (less drag, wider turns); Jump pops a little hop. Off a crest or the jump's lip
+// forward to tuck (less drag, wider turns); tap Jump for a quick hop, hold it for a high one. Off a crest or the jump's lip
 // you fly: steer to spin, forward and back to flip. Land with your skis along the way you're going,
 // right way up, and not too hard, and you ski away. In the air, hold Grab to reach for your skis (which
 // grab: whatever you're doing as you reach, see GRABS), and let go before you land. Come down on a rail
@@ -22,6 +22,11 @@ const G = 20, AIR_G = 16, MU = 0.05, POWDER_MU = 0.05, PLOUGH = 0.5, DRAG = 0.01
 // flip rates in the air (rad/s), the hardest landing he can ski away from (m/s into the slope),
 // and the pop.
 const EDGE = 1.25, R_CARVE = 7, TURN_MAX = 2.6, PIVOT = 1.6, SPIN = 5.5, FLIP = 4.6, CRASH_INTO = 14, CRASH_PACKED = 16.5, POP = 4.6;
+// A jump: he's off the snow at once, at QUICK (m/s, up from the snow as it falls away) or so much of the whole jump if that's less
+// (FLAT, or RISING off a ramp); and if the button's still down, between these two moments (s) it grows into a high one.
+const QUICK = 6.5, FLAT = 0.8, RISING = 0.6, GROW = [0.1, 0.25];
+// (Pressed this much (s) too late, just off a lip, or too soon, just before he's down: it still counts.)
+const NEARLY = 0.12;
 // In a berm the turn is his to make: the wall only gives his edges something to push against, and nudges
 // him round a little (WALL_TURN: how much of the turn it makes by itself). Steer too little, or too late,
 // and he rides up it and off over the top. (WALL_STEER: how fast he turns there, rad/s.)
@@ -166,10 +171,13 @@ export class Skis {
     }
     const flipIn = s.air ? (fwd && !s.held ? 1 : 0) - (back && !s.heldBack ? 1 : 0) : 0;
     if (this.popReq) {
-      this.popReq = false;
-      if (s.rail) { if (this.park) this.grind.hop(s); else { this.offRail('hop'); s.vz += POP; } }
-      else if (!s.air) { s.vz = POP + Math.max(0, s.vz); s.z += 0.05; this.takeOff(); }
+      const whole = this.popReq === 'high', late = s.air && !run.pipe && !s.hopped && s.airT < NEARLY, wait = s.air && !late && !whole && !run.pipe && (this.popT = (this.popT ?? 0) + dt) < NEARLY;
+      if (!wait) { this.popReq = false; this.popT = 0; }   // (race.js's Hoos: no button to hold)
+      if (whole && !s.rail) { if (!s.air) { s.vz = POP + Math.max(0, s.vz); s.z += 0.05; this.takeOff(); } }
+      else if (s.rail) { const up = POP * RISING; if (this.park) this.grind.hop(s, up); else { this.offRail('hop'); s.vz += up; } this.spring(up, POP); }
+      else if (!s.air || late) { const from = s.vz, high = POP + Math.max(0, -from), up = Math.min(QUICK, high * (from > 1 ? RISING : FLAT)); s.vz += up; s.z += 0.05; this.takeOff(); this.spring(up, high); }
     }
+    if (s.spring) this.growing(dt);
     const pad = k.has('ShiftLeft') || k.has('ShiftRight') || k.has('KeyJ') || !!player.grabHeld, spent = this.poling(dt, pad);
     if (!run.pipe) this.grabbing(dt, pad && !spent, steer, flipIn);
     const n = this.steps ?? 4, h = dt / n;   // (race.js's Hoos make do with fewer)
@@ -182,10 +190,23 @@ export class Skis {
     this.pose(dt);
   }
 
+  // Just jumped, at up (m/s): the button may yet make it as high as a jump at `high`.
+  spring(up, high) { const s = this.s; s.spring = { t: 0, up, high, from: s.vz - up, z: s.z }; s.quick = s.hopped = true; }
+  growing(dt) {
+    const s = this.s, p = s.spring, { from, high } = p; p.t += dt;
+    if (s.rail || !this.ctx.player.jumpHeld) { s.spring = null; return; }
+    const k = smoothstep(GROW[0], GROW[1], p.t); if (k > 0.3) s.quick = false;
+    // (The snow came up to meet him first, on a ramp: all of it now.)
+    if (!s.air) { s.vz = POP + Math.max(0, s.vz); s.z += 0.05; s.spring = null; this.takeOff(); s.hopped = true; return; }
+    // (To where the whole jump would have taken him, from as high as he's got by now.)
+    const whole = Math.sqrt(Math.max(0, high * high - 2 * AIR_G * (s.z - p.z - from * p.t)));
+    if (k > 0) s.vz = from + lerp(p.up - AIR_G * p.t, whole, k); if (k >= 1) s.spring = null;
+  }
+
   // Off the ground (or a rail) and into the air.
   takeOff() {
     const s = this.s;
-    s.yaw = 0; s.spun = null; s.slip = 0;
+    s.yaw = 0; s.spun = null; s.slip = 0; s.quick = s.hopped = false;
     s.air = true; s.takeoff = { x: s.x, y: s.y, z: s.z, sp: Math.hypot(s.vx, s.vy) };
     s.airT = 0; s.spinAcc = 0; s.flipAcc = 0; s.grabs = []; s.vg = undefined; s.bent = 0;
   }
@@ -517,7 +538,7 @@ export class Skis {
   // Down on a park's rail: the end of a jump too.
   touchRail() {
     const s = this.s, t = s.takeoff;
-    this.lastAir = { t: s.airT, dist: t ? Math.hypot(s.x - t.x, s.y - t.y) : 0, spin: s.spinAcc, flips: s.flipAcc, into: 0, rail: true, at: Date.now() };
+    this.lastAir = { t: s.airT, dist: t ? Math.hypot(s.x - t.x, s.y - t.y) : 0, spin: s.spinAcc, flips: s.flipAcc, into: 0, hop: s.quick, rail: true, at: Date.now() };
     this.noteAir(); this.lastAir.line = s.line; s.line = [];
     this.ctx.player.rig.land(2);
     this.onLand?.(this.lastAir);
@@ -537,11 +558,11 @@ export class Skis {
     const sp = Math.hypot(s.vx, s.vy), dir = Math.atan2(s.vy, s.vx), d = Math.abs(wrap(s.h - dir)), across = Math.min(d, Math.PI - d);
     const flipOff = Math.abs(wrap(s.flip));
     const t = s.takeoff, flown = t ? Math.hypot(s.x - t.x, s.y - t.y) : 0;
-    this.lastAir = { t: s.airT, dist: flown, spin: s.spinAcc, flips: s.flipAcc, into, at: Date.now() };
+    this.lastAir = { t: s.airT, dist: flown, spin: s.spinAcc, flips: s.flipAcc, into, hop: s.quick, at: Date.now() };
     s.z = g;
     const packed = !!this.ctx.L.layers, hardest = packed ? CRASH_PACKED : CRASH_INTO + 2.5 * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - 0.4) / 0.5, 0, 1) + (this.ctx.L.ravine ? SOFTER * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - CUSHION) / 0.5, 0, 1) : 0) + (this.ctx.L.flowAt ? 7 * clamp(this.ctx.L.flowAt(s.x, s.y).up / 0.8, 0, 1) : 0);   // (deep powder's softer)
     const holding = (s.grab?.k ?? 0) > 0.6;   // (hands still on his skis)
-    if (into < -hardest || (sp > 4 && across > 0.62 + tolerance && !((packed || this.ctx.L.ravine) && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2))) || flipOff > 0.8 + tolerance || holding) {
+    if (into < -hardest || (sp > 4 && across > 0.62 + tolerance && !(s.quick && s.airT < 1) && !((packed || this.ctx.L.ravine) && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2))) || flipOff > 0.8 + tolerance || holding) {
       this.lastAir.crash = into < -hardest ? 'hard' : flipOff > 0.8 + tolerance ? 'flip' : holding ? 'grab' : 'across';
       this.crash(into < -hardest ? 'hard' : 'land', s.vz);
       return;

@@ -279,7 +279,7 @@ export class Race {
       to = o.w + side * 2; break;
     }
     // Something coming down across the way, or lying there? The way round it; or over it, at the last moment.
-    const see = this.falls && !shove ? this.falls.ahead(at, w, 9 + v * 1.7, r.blind) : null; if (see) { to = see.to; r.dash = !!see.dash; if (see.jump && see.now < 1.2 + v * 0.3 && !s.air) r.skis.popReq = true; } else r.dash = false;
+    const see = this.falls && !shove ? this.falls.ahead(at, w, 9 + v * 1.7, r.blind) : null; if (see) { to = see.to; r.dash = !!see.dash; if (see.jump && see.now < 1.2 + v * 0.3 && !s.air) r.skis.popReq = 'high'; } else r.dash = false;
     to = clamp(to, -out - (sharp > 0.4 ? 2.5 : 0), out + (sharp > 0.4 ? 2.5 : 0));
     r.to += (to - r.to) * Math.min(1, dt * (shove ? 7 : 3));
     const [px, py] = R.at(at + look, r.to), want = Math.atan2(py - s.y, px - s.x), off = wrap(want - Math.atan2(s.vy, s.vx || 1e-3)), offH = wrap(want - s.h);

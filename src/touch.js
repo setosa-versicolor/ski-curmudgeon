@@ -92,9 +92,11 @@ export function setupTouch(player, canvas, actions) {
   for (const btn of document.querySelectorAll('[data-act]')) {
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault(); e.stopPropagation();
+      if (btn.dataset.act === 'jump') { player.holdJump = true; btn.setPointerCapture(e.pointerId); }   // (held: a higher jump)
       actions[btn.dataset.act]?.();
       btn.classList.add('pressed');
       setTimeout(() => btn.classList.remove('pressed'), 150);
     });
+    if (btn.dataset.act === 'jump') for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) btn.addEventListener(ev, () => { player.holdJump = false; });
   }
 }

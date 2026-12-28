@@ -218,7 +218,7 @@ export class SkiRun {
   // rails), named, with any records.
   landed(a) {
     if (this.done && this.tricks) return;
-    if (!this.done && a.t >= 0.8) this.story.flew(a.t, a.dist);
+    if (!this.done && a.t >= 0.8 && !a.hop) this.story.flew(a.t, a.dist);
     if (this.tricks) {
       const spins = Math.round(Math.abs(a.spin) / Math.PI) * 180, flips = Math.round(Math.abs(a.flips) / (Math.PI * 2));
       const trick = [spins >= 180 ? `${spins}` : '', flips ? `${flips > 1 ? (flips === 2 ? 'double ' : 'triple ') : ''}${a.flips > 0 ? 'front' : 'back'}flip` : ''].filter(Boolean).join(' ');
@@ -249,7 +249,7 @@ export class SkiRun {
     }
     if (a.t >= 0.45) { best('air', +a.t.toFixed(2), 'most air'); best('jump', +a.dist.toFixed(1), 'longest jump'); }
     const trick = names.join(' + ');
-    if (!trick && a.t <= 0.9) return;
+    if (!trick && (a.t <= 0.9 || a.hop)) return;
     this.ctx.toast({ kind: 'trick', title: trick ? trick[0].toUpperCase() + trick.slice(1) : 'Big air', rows: slid ? [] : [['s', a.t.toFixed(1)], ['m', a.dist.toFixed(0)]], tag: a.into < -10 ? 'Stomped it!' : null, news: [...news] });
   }
 
