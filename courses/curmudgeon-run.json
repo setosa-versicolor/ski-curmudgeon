@@ -1,6 +1,7 @@
 {
   "id": "curmudgeon-run",
   "name": "Curmudgeon Run",
+  "music": "grump",
   "mountain": {
     "peak": [0, 1600], "height": 400, "radius": 900, "steepness": 1.6,
     "shelf": { "at": [0, 1606], "z": 394, "inner": 9, "outer": 20 }

@@ -1,4 +1,4 @@
-// Sound: everything made on the spot with Web Audio (no sound files): crunchy footsteps, thumps,
+// Sound: everything but the music (music.js) made on the spot with Web Audio (no sound files): crunchy footsteps, thumps,
 // whistles, the wind, and the skis on the snow. Browsers (iPhones especially) only let sound start
 // from a tap or key press: unlock() runs on the first one. The Sound switch in Settings turns it
 // all off and on (remembered).
@@ -44,6 +44,8 @@ export class Sound {
     try { localStorage.setItem(KEY, v ? '1' : '0'); } catch {}
     if (this.ctx) this.master.gain.setTargetAtTime(v ? 0.8 : 0, this.ctx.currentTime, 0.05);
   }
+  // Out of sight (another tab, the phone put away): everything stops till he's back.
+  sleep(v) { if (this.ctx) (v ? this.ctx.suspend?.() : this.ctx.resume?.())?.catch?.(() => {}); }
   get ready() { return this.ctx && this.on && this.ctx.state === 'running'; }
 
   // ---------- building blocks ----------
@@ -101,6 +103,7 @@ export class Sound {
   finish(k) {
     if (!this.ready) return;
     for (const t of [0, 0.09]) { this.burst({ t, dur: 0.3, f: 900, to: 200, q: 0.5, gain: 0.4, type: 'lowpass', attack: 0.002 }); this.tone({ t, f: 160, to: 48, dur: 0.25, gain: 0.3, attack: 0.002 }); }
+    if (this.music?.finish(k)) return;   // (the band has an ending of its own)
     const brass = (t, f, dur, gain = 0.09) => { for (const [m, g] of [[1, 1], [2, 0.5], [3, 0.28]]) this.tone({ t, f: f * m * 0.985, to: f * m, dur, type: m === 1 ? 'sawtooth' : 'triangle', gain: gain * g, attack: 0.02 }); };
     const T = [[0.16, 392, 0.16], [0.32, 392, 0.12], [0.44, 523.25, 0.2], [0.64, 659.25, 0.22]], end = k >= 3 ? 1046.5 : k >= 1 ? 783.99 : 659.25; for (const [t, f, d] of T) brass(t, f, d);
     for (const f of k ? [end / 2, (end / 2) * 1.26, end] : [end / 2, end]) brass(0.88, f, 1.3, 0.075);
@@ -108,8 +111,8 @@ export class Sound {
   }
   // The results: his line being drawn (k: how fast he was), a mark going on it, and a medal landing.
   trace(k) { if (this.ready) this.tone({ f: 300 + 620 * k, dur: 0.05, type: 'triangle', gain: 0.035, attack: 0.002 }); }
-  mark(kind) { if (!this.ready) return; if (kind === 'wipe') { this.tone({ f: 200, to: 80, dur: 0.18, gain: 0.25, attack: 0.002 }); this.burst({ dur: 0.12, f: 700, q: 0.7, gain: 0.12 }); } else { this.bell(0, kind === 'top' ? 1318.5 : 1046.5, 0.1, 0.5); this.burst({ dur: 0.04, f: 2200, q: 1, gain: 0.07, attack: 0.001 }); } }
-  medal(n) { if (!this.ready) return; this.tone({ f: 120, to: 50, dur: 0.22, gain: 0.45, attack: 0.002 }); this.burst({ dur: 0.1, f: 2600, q: 0.8, gain: 0.16, attack: 0.001 }); [523.25, 659.25, 783.99, 1046.5, 1318.5].slice(0, n + 2).forEach((f, i) => this.bell(0.08 + i * 0.09, f * 2, 0.09, 1.3)); }
+  mark(kind) { if (!this.ready) return; if (kind === 'wipe') { this.tone({ f: 200, to: 80, dur: 0.18, gain: 0.25, attack: 0.002 }); this.burst({ dur: 0.12, f: 700, q: 0.7, gain: 0.12 }); } else { this.bell(0, this.music?.live ? this.music.key * (kind === 'top' ? 3 : 2) : kind === 'top' ? 1318.5 : 1046.5, 0.1, 0.5); this.burst({ dur: 0.04, f: 2200, q: 1, gain: 0.07, attack: 0.001 }); } }
+  medal(n) { if (!this.ready) return; this.tone({ f: 120, to: 50, dur: 0.22, gain: 0.45, attack: 0.002 }); this.burst({ dur: 0.1, f: 2600, q: 0.8, gain: 0.16, attack: 0.001 }); (this.music?.live ? [1, 1.5, 2, 3, 4].map((m) => m * this.music.key) : [523.25, 659.25, 783.99, 1046.5, 1318.5]).slice(0, n + 2).forEach((f, i) => this.bell(0.08 + i * 0.09, f * 2, 0.09, 1.3)); }
   // Somebody yodelling, in three goes (k: which), each breaking up into falsetto. pitch: whose voice.
   yodel(k, pitch) {
     if (!this.ready) return;
@@ -140,7 +143,7 @@ export class Sound {
   // A torch flaring up as he goes by; and the northern lights coming out, a great soft chord opening up.
   flare(k) { if (this.ready) { this.burst({ dur: 0.45, f: 300, to: 1500, q: 0.6, gain: 0.24 * k, attack: 0.05 }); this.burst({ t: 0.08, dur: 0.6, f: 2400, to: 700, q: 0.5, gain: 0.06 * k, attack: 0.03 }); this.tone({ f: 392, to: 523, dur: 0.22, type: 'triangle', gain: 0.05 * k, attack: 0.02 }); } }
   aurora() {
-    if (!this.ready) return;
+    if (!this.ready || this.music?.live) return;   // (the band does this one itself: music.js)
     [[0, 130.8], [0.15, 196], [0.35, 261.6], [0.6, 329.6], [0.9, 392], [1.25, 587.3], [1.6, 784]].forEach(([t, f], i) => { for (const d of [0.997, 1.004]) this.tone({ t, f: f * d, dur: 6.5 - t, type: i < 3 ? 'triangle' : 'sine', gain: 0.055, attack: 1.1 }); });
     for (let i = 0; i < 9; i++) this.bell(1 + i * 0.27 + Math.random() * 0.1, [1046.5, 1174.7, 1318.5, 1568, 2093][Math.floor(Math.random() * 5)], 0.022, 1.6);
   }

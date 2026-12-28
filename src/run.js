@@ -78,7 +78,7 @@ export class SkiRun {
       if (this.wipe && !this.wipe.told) this.tellWipe(true);
       player.cutTumble(); this.ctx.toast.clear?.();
       this.wild?.reset(); this.lamp?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
-      this.story.reset(); this.end = null; this.shown = false; this.homeT = 0; this.skis.cheer = 0; this.leapt = null; player.lookBack = 0; player.proud = false;
+      this.goes = (this.goes ?? 0) + 1; this.story.reset(); this.end = null; this.shown = false; this.homeT = 0; this.skis.cheer = 0; this.leapt = null; player.lookBack = 0; player.proud = false;
       const [x, y] = R.at(R.top);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
       this.skis.equip(x, y, R.headingAt(R.top));

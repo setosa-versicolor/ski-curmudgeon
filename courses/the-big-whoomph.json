@@ -1,6 +1,7 @@
 {
   "id": "the-big-whoomph",
   "name": "The Big Whoomph",
+  "music": "hoot",
   "mountain": { "peak": [0, 1700], "height": 860, "radius": 1180, "steepness": 1.2 },
   "line": [[0, 1690], [0, 490]],
   "race": { "field": 7 },

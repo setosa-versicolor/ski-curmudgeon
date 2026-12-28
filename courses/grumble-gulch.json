@@ -1,6 +1,7 @@
 {
   "id": "grumble-gulch",
   "name": "Grumble Gulch",
+  "music": "outlaw",
   "mountain": {
     "peak": [0, 1600], "height": 640, "radius": 1080, "steepness": 1.25,
     "shelf": { "at": [0, 1606], "z": 633, "inner": 9, "outer": 20 }

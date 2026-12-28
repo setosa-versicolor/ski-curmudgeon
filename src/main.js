@@ -25,6 +25,7 @@ import { SNOW_UNIFORMS } from './snow/look.js';
 import { getJson } from './net.js';
 import { isTouchDevice, blockPageZoom, setupTouch } from './touch.js';
 import { Sound } from './audio.js';
+import { Music } from './music.js';
 import { makeToast, makePlate } from './hud.js';
 import { poster, dark, medal } from './posters.js';
 import { medalFor, MEDALS } from './story.js';
@@ -139,6 +140,7 @@ player.wind = wind;
 scene.add(player.model, player.rig.clothGroup);
 
 const sound = new Sound();   // (starts on the first tap or key press)
+const music = sound.music = new Music(sound, course.music);
 const contact = new BodyContact(player.rig, L, trail);
 const rnd = Math.random;
 player.onJump = () => sound.jump();
@@ -381,6 +383,10 @@ tapScroll($('coursesDone'), closeCard);
 tapScroll($('pickGo'), ski);
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
 $('setSound').setAttribute('aria-checked', sound.on);
+tapScroll($('setMusic'), () => { sound.unlock(); music.setOn(!music.on); $('setMusic').setAttribute('aria-checked', music.on); });
+$('setMusic').setAttribute('aria-checked', music.on);
+// (Nobody's looking: nobody's listening either.)
+document.addEventListener('visibilitychange', () => sound.sleep(document.hidden));
 tapScroll($('setCool'), () => setCool(!coolMode));
 tapScroll($('setHelp'), openIntro);
 tapScroll($('setDone'), closeCard);
@@ -504,6 +510,7 @@ function step() {
   ballsLook?.update(camera);
   fallsLook?.update(paused ? 0 : dt, camera, player.model.position);
   if (wildLook) { wildLook.update(paused ? 0 : dt, camera, player.model.position); wildLook.map.update(paused ? 0 : dt, player.pos.x, player.pos.y); iceLook?.update(); }
+  hearing();
   sound.over(paused || !run.lamp ? 0 : run.lamp.hear);
   sound.roar(paused ? null : run.race?.slide ?? run.wild?.roar);
   updatePage();
@@ -522,6 +529,12 @@ function step() {
   post.render();
   // Things first drawn just now: let go of their JavaScript copies too (gpumem.js).
   if ((sweepT += dt) > 4) { sweepT = 0; freedMB += freeUploaded(scene, renderer) / 1048576; }
+}
+// How he's doing, as the band needs to know it (music.js).
+function hearing() {
+  const on = run.skis.on, s = run.skis.s, R = L.run, race = run.race, A = race?.slide;
+  music.update({ rest: paused, done: !!run.end, n: run.goes, held: !!race?.held, down: !on, v: on ? Math.hypot(s.vx, s.vy) : 0, air: on && s.air, airT: on && s.air ? s.airT : 0, slip: on && s.slip > 0.4,
+    race: !!race, late: !!race && race.chuck.s > R.top + (R.finish - R.top) * 0.72, danger: A?.on && !run.end ? Math.max(0, 1 - Math.max(0, A.near) / 70) : 0, lamp: run.lamp ? (run.lamp.lights ? 1 : run.lamp.level) : null, lights: !!run.lamp?.lights });
 }
 function updatePage() {
   // The jump button says what it would do: in the air (off his skis) it's a dive into a belly slide.
@@ -593,6 +606,7 @@ window.__flightState = () => {
     mem: { geo: i.memory?.geometries, tex: i.memory?.textures, calls: i.render?.calls, tris: i.render?.triangles, freedMB: Math.round(freedMB) } };
 };
 window.__flight?.phase('playing');
+music.warm();
 canvas.addEventListener('webglcontextlost', () => window.__flight?.note('WebGL context lost'));
 $('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading').classList.add('off'); }, 700);
 

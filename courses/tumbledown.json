@@ -1,6 +1,7 @@
 {
   "id": "tumbledown",
   "name": "Tumbledown",
+  "music": "hoot",
   "mountain": { "peak": [0, 1740], "height": 900, "radius": 1180, "steepness": 1.14 },
   "line": {
     "from": [0, 1720], "heading": -90,

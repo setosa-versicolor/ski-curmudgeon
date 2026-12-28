@@ -19,6 +19,10 @@ to one: line it up yourself. On it, steering turns him, right round if you like,
 too; steer back to right him (the bar at the top) before he falls off. Losing it while he's sideways usually means a
 crash. Space hops off. In Candy Cane Park, slides, turns, tricks and grabs score points.
 
+**Music:** one grumpy tune, dressed five ways: swing, polka, a western, funk, and a waltz for Last Light. The band plays along
+with him: more of it the faster he goes, hushed in the air, back with a crash when he lands, and rude when he falls over. (On or off in
+Settings. How it's made: `tools/music`.)
+
 **Racing:** in The Hootenanny seven Hoos start alongside him. Steer into one to shove them: once unsteadies them,
 twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. Once down, they gather below the finish to cheer, like skittles. After a crash
 he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis on). Cutting through the woods costs him his place.

@@ -1,6 +1,7 @@
 {
   "id": "the-hootenanny",
   "name": "The Hootenanny",
+  "music": "hoot",
   "mountain": { "peak": [0, 1700], "height": 800, "radius": 1150, "steepness": 1.1 },
   "line": {
     "from": [0, 1680], "heading": -90,

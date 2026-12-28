@@ -1,6 +1,7 @@
 {
   "id": "neon-gully",
   "name": "Neon Gully",
+  "music": "funk",
   "mountain": { "peak": [0, 1600], "height": 400, "radius": 1000, "steepness": 1 },
   "line": [[0, 1540], [0, 560]],
   "park": { "half": 20 },
