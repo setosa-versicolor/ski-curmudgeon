@@ -1,6 +1,7 @@
 // Skiing a course: down it as often as you like, crashing as spectacularly as you can. Starts at
 // the top on skis. After a wipeout: clip back in where you are, or back to the top. Records (the
 // longest flight, the biggest spin, the longest tumble…) are kept on this device.
+import { GateRun, GATE_POINTS } from './challenge.js';
 import { Skis } from './skis.js';
 import { Tricks, num } from './tricks.js';
 import { GrabChain } from './freestyle.js';
@@ -81,6 +82,7 @@ export class SkiRun {
       player.cutTumble(); this.ctx.toast.clear?.();
       this.wild?.reset(); this.lamp?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.ownChain = null; this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
       this.goes = (this.goes ?? 0) + 1; this.story.reset(); this.end = null; this.shown = false; this.homeT = 0; this.skis.cheer = 0; this.leapt = null; player.lookBack = 0; player.proud = false;
+      if (L.course.challenge) this.challenge = new GateRun(L.course);
       const [x, y] = R.at(R.top);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
       this.skis.equip(x, y, R.headingAt(R.top));
@@ -122,13 +124,26 @@ export class SkiRun {
     // The clock: from the banner to the finish, falls and all. (On a track, going round through the
     // woods to come out much farther down doesn't count.)
     // (In a race, from the off.)
-    if (this.race) { if (!this.done) this.time = this.race.t > 0 ? this.race.t : null; }
+    if (this.challenge) {
+      const c = this.challenge, before = c.cleared;
+      c.step(s, w, dt, this.skis.on);
+      this.time = c.time;
+      if (c.cleared > before) {
+        this.tricks.total += (c.cleared - before) * GATE_POINTS;
+        toast({ kind: 'trick', title: `Gate ${c.cleared} of ${c.gates.length}`, points: `+${GATE_POINTS}` });
+        this.ctx.sound?.mark('gate');
+      }
+      if (!this.done && c.finished) {
+        this.cut = !!c.failure;
+        this.home();
+      }
+    } else if (this.race) { if (!this.done) this.time = this.race.t > 0 ? this.race.t : null; }
     else if (this.time === null) { if (this.skis.on && s > (L.course.banner?.at ?? R.top + 5)) this.time = 0; } else if (!this.done) this.time += dt;
     if (R.track && this.onTrack(s, w)) { if (s > this.kept + 70) this.cut = true; this.kept = Math.max(this.kept, s); }
     if (this.tricks && !this.done) this.tricks.update(dt, this.skis.on && (this.skis.s.air || !!this.skis.s.rail));
     if (this.skis.on) {
       this.fastest = Math.max(this.fastest, Math.hypot(this.skis.s.vx, this.skis.s.vy));
-      if (!this.done && s > R.finish && !(this.tricks && this.skis.s.air)) this.home();
+      if (!this.challenge && !this.done && s > R.finish && !(this.tricks && this.skis.s.air)) this.home();
     }
     // Too far off, or at the foot of the mountain: back up he goes.
     // (In a ravine, over its rim and out of it is off the run too.)
@@ -165,7 +180,7 @@ export class SkiRun {
     const { L, toast, sound, goals } = this.ctx, race = this.race, id = L.course.id, kmh = Math.round(this.fastest * 3.6), cut = this.cut, rec = { ...this.rec };
     this.done = true; this.homeT = this.quiet = 0;
     const q = race?.result(), score = this.tricks ? (this.tricks.bank(), this.tricks.total) : null, time = this.tricks || cut ? null : race ? race.chuck.finished : this.time, place = q && !cut ? q.place : null, first = !(this.tricks ? rec[`score.${id}`] : rec[`time.${id}`]);
-    const news = [!cut && place && this.record(`place.${id}`, place, 'best place', true), time && this.record(`time.${id}`, +time.toFixed(2), 'fastest time', true), score && this.record(`score.${id}`, score, 'best score'), this.record('speed', kmh, 'top speed'), this.lamp && this.record(`torches.${this.lamp.torches.length}`, this.lamp.count, 'most torches'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
+    const news = [!cut && place && this.record(`place.${id}`, place, 'best place', true), time && this.record(`time.${id}`, +time.toFixed(2), 'fastest time', true), !cut && score && this.record(`score.${id}`, score, 'best score'), this.record('speed', kmh, 'top speed'), this.lamp && this.record(`torches.${this.lamp.torches.length}`, this.lamp.count, 'most torches'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
     const medal = cut ? 0 : medalFor(goals, { place, time, score }), next = cut || race ? null : nextMedal(goals, medal), was = rec[`time.${id}`], best = !first && !cut && (this.tricks ? score > rec[`score.${id}`] : time < was);
     const show = this.tricks ? (v) => num(v) : (v) => clock(v, 2), fell = this.crashes;
     if (this.lamp?.lights) this.story.mark('lights', 1, 'Northern lights', '', { i: this.leapt ?? 0 });
@@ -178,7 +193,13 @@ export class SkiRun {
         next && `${next.name}: ${show(next.at).replace(/\.00$/, '')}`],
       rows: this.sums(),
     };
-    toast({ kind: 'home', title: cut ? 'Shortcut!' : place === 1 ? 'YOU WIN!' : place ? `${ordinal(place)}!` : 'FINISH!', big: this.end.value != null ? show(this.end.value) + (this.tricks ? ' points' : '') : null });
+    if (this.challenge) {
+      const c = this.challenge;
+      this.end.title = c.failure || 'All gates clear!';
+      this.end.say = cut ? 'Back to the top for another shot.' : 'Four gates. One clean line.';
+      this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Clear every gate within ${c.limit} s.`] : this.end.notes)];
+    }
+    toast({ kind: 'home', title: this.challenge?.failure || (cut ? 'Shortcut!' : place === 1 ? 'YOU WIN!' : place ? `${ordinal(place)}!` : 'FINISH!'), big: this.end.value != null ? show(this.end.value) + (this.tricks ? ' points' : '') : null });
     sound?.finish(cut ? 0 : place === 1 ? 3 : medal); this.skis.cheer = !cut && (medal || best || !fell) ? 1 : 0; this.ctx.onHome?.(this.end);
   }
   // Since then: he glides to a stop by himself, if he's let; and when he's done, how it went.
@@ -277,6 +298,14 @@ export class SkiRun {
   meter() {
     const s = this.skis.s, { L, player } = this.ctx;
     // (How near it is, on the bar.)
+    if (this.challenge) {
+      const c = this.challenge, left = Math.max(0, c.limit - c.time), gate = c.gates[c.cleared];
+      const delta = gate ? gate.across - c.w : 0;
+      const cue = !gate ? 'Finish' : Math.abs(delta) <= gate.gate * 0.65 ? 'Ahead' : delta > 0 ? 'Left' : 'Right';
+      const speed = this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!';
+      const rail = this.skis.on && s.rail;
+      return { label: `${speed} · ${left.toFixed(1)} s · ${c.cleared}/${c.gates.length} gates · ${c.failure || cue} · ${this.tricks.label} pts`, value: left / c.limit, tip: rail ? -rail.bal : undefined, warn: left < 6 || (rail && Math.abs(rail.bal) > 0.6), alarm: left < 6 };
+    }
     if (this.race?.slide && !this.race.held && !this.done) { const n = this.race, d = Math.max(0, Math.round(n.slide.near)); return { label: `${ordinal(n.place)} of ${n.all.length} · AVALANCHE ${d} m · ${this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!'}`, value: 1 - d / 75, warn: d < 28, alarm: true }; }
     if (this.race?.chuck.out) return { label: `${ordinal(this.race.place)} of ${this.race.all.length} · ${this.race.chuck.out === 'gap' ? 'DOWN THE CREVASSE' : 'SWALLOWED'}`, value: 1, warn: true, alarm: true };
     if (this.race && !this.skis.on && this.time !== null) return { label: `${ordinal(this.race.place)} of ${this.race.all.length} · ${clock(this.time, 0)} · DOWN!`, value: 0, warn: false };

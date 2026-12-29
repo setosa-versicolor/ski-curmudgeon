@@ -65,5 +65,12 @@
     "name": "Tumbledown",
     "kind": "Obstacle race",
     "about": "A race where the course fights back: snow walls that topple across the track, dead trees that crack and fall, and bends of sheer ice that spin you round."
+  },
+  {
+    "id": "apex-line",
+    "name": "Apex Line",
+    "kind": "Slopestyle",
+    "about": "Clear all four gates and cross the finish in 40 seconds. Add tricks for a higher score.",
+    "medals": { "score": [5000, 1800, 400] }
   }
 ]

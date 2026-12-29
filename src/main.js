@@ -31,6 +31,7 @@ import { poster, dark, medal } from './posters.js';
 import { medalFor, MEDALS } from './story.js';
 import { RunMap } from './runmap.js';
 import { Results } from './results.js';
+import { startFlyover } from './flyover.js';
 import { Confetti } from './confetti.js';
 
 blockPageZoom();
@@ -115,8 +116,9 @@ function setNight(on) {
 const shadowPos = new THREE.Vector3(1e9, 0, 0);
 let shadowAt = -1e9;
 if (lite) sun.shadow.autoUpdate = false;
+let flyover = null;
 function moveSun() {
-  const d = MODES[night ? 'night' : 'day'].dir, p = player.model.position, now = performance.now();
+  const d = MODES[night ? 'night' : 'day'].dir, p = flyover?.flying ? flyover.target : player.model.position, now = performance.now();
   sun.position.set(p.x + d[0] * 400, p.y + d[1] * 400, p.z + d[2] * 400);
   sun.target.position.copy(p);
   if (lite && (now - shadowAt > 31 || shadowPos.distanceToSquared(p) > 0.07)) { sun.shadow.needsUpdate = true; shadowAt = now; shadowPos.copy(p); }
@@ -340,7 +342,10 @@ tapScroll($('rAgain'), () => results.on.again());
 tapScroll($('rPick'), () => results.on.courses());
 function goTo(id) {
   try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
-  const q = new URLSearchParams(location.search); q.set('course', id); location.search = q;
+  const q = new URLSearchParams(location.search); q.set('course', id);
+  if (id === 'apex-line') q.delete('play');
+  q.delete('preview');
+  location.search = q;
 }
 const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (paused) return; if (run.end) run.results(); else run.toTop(); }, night: () => { if (!lampLook) setNight(!night); } };
 addEventListener('keydown', (e) => {
@@ -491,7 +496,7 @@ function frame() {
   // isn't judged meanwhile: these gaps aren't slowness.)
   // Quite hidden, there's nothing to draw at all, once it's gone quiet.
   if (covered && performance.now() - covered > 700) { res.hold = Math.max(res.hold, 1); return; }
-  if (paused) { res.hold = Math.max(res.hold, 1); if ((skipFrame = !skipFrame)) return; }
+  if (paused && !flyover) { res.hold = Math.max(res.hold, 1); if ((skipFrame = !skipFrame)) return; }
   if (coolMode) { const now = performance.now(); if (now - coolAt < 1000 / 30 - 5) return; coolAt = now; }
   // One bad frame shouldn't stop the game: report it on screen and keep going.
   try { step(); gpuFails = 0; } catch (e) {
@@ -503,6 +508,7 @@ function frame() {
 let jumpLabel = '', treesT = 0, nearTrees = [], sweepT = 0, freedMB = 0;
 function step() {
   adaptResolution();
+  flyover?.update();
   const real = Math.min(timer.getDelta(), 0.05), dt = real * run.pace;   // (time slows a little over the finish line, and for the northern lights)
   wind.update(dt);
   sound.update(dt, { wind: wind.gust });
@@ -617,10 +623,14 @@ $('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading'
 
 let seenIntro = false; try { seenIntro = localStorage.getItem(INTRO) === INTRO_V; } catch { /* private mode */ }
 if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from the top.');
+else if (course.id === 'apex-line' && !params.has('play')) {
+  paused = true;
+  flyover = startFlyover(L, camera, touch, () => { flyover = null; paused = false; }, params.get('preview'));
+}
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (see Settings).');
 playing = true;
-window.__game = { post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, slideLook, wildLook, iceLook, ballsLook, lampLook };
+window.__game = { get flyover() { return flyover; }, post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, slideLook, wildLook, iceLook, ballsLook, lampLook };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

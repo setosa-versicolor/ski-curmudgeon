@@ -8,6 +8,7 @@ import { V, rng, tint, clean, geo, canvasTexture, chunkGeometry } from './util3d
 import { applySnowLook } from './snow/look.js';
 import { chunkInstanced } from './chunks.js';
 import { park } from './park.js';
+import { buildApex } from './apex.js';
 import { offTheLine } from './lamp.js';
 
 export function buildScenery(L, { lite }) {
@@ -19,6 +20,7 @@ export function buildScenery(L, { lite }) {
   if (L.ravine?.seracs) scene.add(seracs(L, rng(`${L.course.id} seracs`)));
   if (L.run.track) scene.add(berms(L));
   if (L.run.park && L.run.rails.length) scene.add(park(L));
+  if (L.course.id === 'apex-line') buildApex(L, scene);
   if (L.run.pipe) scene.add(pipeMarkers(L));
   if (L.course.banner) scene.add(banner(L, L.course.banner));
   scene.add(banner(L, { at: L.run.finish, text: 'FINISH' }));
@@ -245,7 +247,7 @@ function kickers(L, snow) {
     };
     for (const side of [-1, 1]) {
       for (const u of [-24, -18, -12, -6]) if (-u <= (k.runIn ?? 24)) pole(k.at + u, side * (k.half + 1.2), false);   // the run-in, funnelling to the ramp
-      pole(k.at, side * (k.half + 0.7), true);                                             // the lip
+      if (L.course.id !== 'apex-line') pole(k.at, side * (k.half + 0.7), true);                                             // the lip
     }
   }
   return out;

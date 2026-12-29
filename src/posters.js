@@ -10,6 +10,13 @@ const peak = (x, top, left, right, y, rock, lit, snow, shade) => { const h = y -
 const stars = (list) => list.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`).join('');
 
 const ART = {
+  'apex-line': () => shape('M0-30H200V250H0Z', '#70d7ee') + '<circle cx="143" cy="102" r="32" fill="#ffef98"/>'
+    + peak(36, 88, 63, 83, 187, '#264579', '#4a79ad', '#fff', '#acd8ef') + peak(174, 112, 64, 60, 182, '#264579', '#4a79ad', '#fff', '#acd8ef')
+    + shape('M0 145Q96 181 200 140V250H0Z', '#eefaff') + fir(182, 173, 45, '#133665', '#285588') + fir(14, 172, 29, '#133665', '#285588')
+    + shape('M0 236Q68 227 104 188L125 194L140 250H0Z', '#a2d8f2') + shape('M0 236Q68 227 104 188L125 194Q77 241 0 250Z', '#fff')
+    + line('M37 237Q80 223 108 193', '#58bcea', 3) + line('M83 197V153M135 211V167', '#16345e', 3)
+    + shape('M82 152L53 145L60 158L53 165L82 172ZM136 166L165 159L158 172L165 179L136 186Z', '#ff503b')
+    + line('M90 181Q101 152 117 143', '#fff', 3, 'stroke-dasharray="1 7"') + him(149, 148, 54, 29),
   // The wide open face, first thing in the morning, and the one big jump.
   'curmudgeon-run': () => shape('M0-30H200V250H0Z', '#f6b73c') + '<circle cx="152" cy="92" r="27" fill="#fff3cf"/>'
     + peak(52, 84, 80, 70, 190, '#a8485f', '#d2685f', '#fff6e3', '#e9b9a7') + peak(176, 112, 60, 60, 190, '#a8485f', '#d2685f', '#fff6e3', '#e9b9a7')
