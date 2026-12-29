@@ -112,6 +112,11 @@ export class Skis {
     const { player } = this.ctx;
     const z = this.surface(x, y, player.pos.z + 2) ?? player.pos.z;
     this.s = { x, y, z, h, vx: 0, vy: 0, vz: 0, air: false, steer: 0, tuck: 0, lean: 0, plough: 0, pitch: 0, roll: 0, flip: 0, spinAcc: 0, flipAcc: 0, airT: 0, skid: 0, lat: 0, w: 0, takeoff: null, grab: null, rail: null, square: false, balancing: false, line: [] };
+    this.expert = !!this.ctx.L.run.park?.expert;
+    if (this.expert && this.ctx.L.run.frame(x, y).s <= this.ctx.L.run.top + 0.1) {
+      this.s.vx = 12 * Math.cos(h); this.s.vy = 12 * Math.sin(h);
+      this.s.vz = 12 * ((this.surface(x + Math.cos(h), y + Math.sin(h), z) ?? z) - z);
+    }
     this.on = true; this.trk = null; this.popReq = false; this.ctx.L.pack?.forget();
     for (const m of [...this.skis, ...this.poles]) m.visible = true;
     player.ride = { step: (dt) => this.step(dt), thrown: (why) => this.thrown(why), jump: () => { this.popReq = true; } };
@@ -139,10 +144,10 @@ export class Skis {
     s.plough += ((back && !s.air ? 1 : 0) - s.plough) * Math.min(1, dt * 6);
     s.plop = Math.max(0, (s.plop ?? 0) - dt); if (!s.air) s.sunk = (s.sunk ?? 0) * Math.exp(-dt * 1.9);
     s.fwd = fwd; s.back = back; s.noRail = Math.max(0, (s.noRail ?? 0) - dt);
-    // (On a track, or in a park, he's often tucked, or still turning, as he comes to a jump: that's no
-    // front flip, or spin, until it's let go and pressed again.)
+    // (On a track, or in a park, he is often tucked, or still turning, as he comes to a jump: that's no
+    // front flip until released. Expert parks allow steering through the lip to start a spin.)
     const track = !!(this.ctx.L.run.track || this.ctx.L.run.park), way = Math.abs(steer) > 0.3 ? Math.sign(steer) : 0;
-    if (s.rail) s.turning = 0; else if (!s.air) { s.held = track && fwd; s.turning = track ? Math.sign(s.steer) : 0; }
+    if (s.rail) s.turning = 0; else if (!s.air) { s.held = track && fwd; s.turning = track && !this.expert ? Math.sign(s.steer) : 0; }
     else { if (!fwd) s.held = false; if (s.turning && !way) { s.turning = 0; s.steer = 0; } }
     const run = this.ctx.L.run;
     if (run.pipe) {
@@ -322,7 +327,7 @@ export class Skis {
       // Along the skis: the slope, the air (less tucked), and friction (more in powder, much more
       // ploughing), which only ever slows them, down to a stop.
       const fric = (lerp(MU, ICE_MU, ice) + (powder ? POWDER_MU : 0) + LOOSE_MU * loose + s.plough * PLOUGH * lerp(1, 0.4, ice)) * Math.min(N, 2 * G);
-      let a = -G * along / q - lerp(DRAG, DRAG_TUCK, s.tuck) * lerp(1, TRACK_DRAG, track) * v * Math.abs(v) - bog * v * Math.abs(v);
+      let a = -G * along / q - lerp(DRAG, DRAG_TUCK, s.tuck) * (this.expert ? 0.39 : lerp(1, TRACK_DRAG, track)) * v * Math.abs(v) - bog * v * Math.abs(v);
       if (push && Math.abs(v) < 3) a += 3.5;   // (a shove with the poles to get going)
       if (s.shove) a += s.shove;
       if (Math.abs(v) < 0.3 && !push && !s.shove && Math.abs(a) <= fric) v = 0;
@@ -352,12 +357,12 @@ export class Skis {
       // was only keeping his balance with, as the rail ran out, isn't the start of a spin.)
       if (Math.abs(s.steer) < 0.2) s.balancing = false;
       if (Math.abs(s.steer) > 0.35 && (!s.balancing || s.airT > 0.3)) s.square = false;
-      const steady = this.ctx.L.layers || this.ctx.L.ravine, easy = steady ? smoothstep(0.05, 0.4, s.airT) : 1;   // (on a packed course, or down a ravine, a spin winds up, so a nudge at the lip isn't one)
-      const rate = run.pipe ? (s.grab ? 1.55 : 1.32) : 1;
+      const steady = this.ctx.L.layers || this.ctx.L.ravine, easy = this.expert ? smoothstep(0, 0.12, s.airT) : steady ? smoothstep(0.05, 0.4, s.airT) : 1;   // (on a packed course, or down a ravine, a spin winds up, so a nudge at the lip isn't one)
+      const rate = this.expert ? 1.38 : run.pipe ? (s.grab ? 1.55 : 1.32) : 1;
       const spin = s.square || s.turning ? 0 : s.steer * SPIN * rate * easy * (s.grab && !run.pipe ? 1.15 : 1) * dt; s.h -= spin; s.spinAcc += spin;
       if (s.square && sp > 1) s.h += this.offLine(Math.atan2(s.vy, s.vx)) * Math.min(1, dt * 14);
       // (There too, left alone, his skis come round to the way he's flying, or square backwards.)
-      if (!run.pipe && steady && Math.abs(s.steer) < 0.25 && sp > 4) { const off = wrap(s.h - Math.atan2(s.vy, s.vx)), to = (Math.abs(off) > Math.PI / 2 ? wrap(off - Math.PI) : off) * Math.min(1, dt * 3.5); s.h -= to; s.spinAcc += to; }
+      if (!this.expert && !run.pipe && steady && Math.abs(s.steer) < 0.25 && sp > 4) { const off = wrap(s.h - Math.atan2(s.vy, s.vx)), to = (Math.abs(off) > Math.PI / 2 ? wrap(off - Math.PI) : off) * Math.min(1, dt * 3.5); s.h -= to; s.spinAcc += to; }
       // Square up to the line of flight, leaving deliberate spins intact.
       if (run.pipe) s.h += wrap(Math.atan2(s.vy, s.vx) - s.spinAcc - s.h) * dt * 6;
       const fl = flipIn * FLIP * rate * dt; s.flip += fl; s.flipAcc += fl;
@@ -535,9 +540,11 @@ export class Skis {
     const t = s.takeoff, flown = t ? Math.hypot(s.x - t.x, s.y - t.y) : 0;
     this.lastAir = { t: s.airT, dist: flown, spin: s.spinAcc, flips: s.flipAcc, into, hop: s.quick, at: Date.now() };
     s.z = g;
-    const packed = !!this.ctx.L.layers, hardest = packed ? CRASH_PACKED : CRASH_INTO + 2.5 * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - 0.4) / 0.5, 0, 1) + (this.ctx.L.ravine ? SOFTER * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - CUSHION) / 0.5, 0, 1) : 0) + (this.ctx.L.flowAt ? 7 * clamp(this.ctx.L.flowAt(s.x, s.y).up / 0.8, 0, 1) : 0);   // (deep powder's softer)
-    if (into < -hardest || (sp > 4 && across > 0.62 + tolerance && !(s.quick && s.airT < 1) && !((packed || this.ctx.L.ravine) && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2))) || flipOff > 0.8 + tolerance) {
-      this.lastAir.crash = into < -hardest ? 'hard' : flipOff > 0.8 + tolerance ? 'flip' : 'across';
+    const packed = !!this.ctx.L.layers, hardest = this.expert ? 23 : packed ? CRASH_PACKED : CRASH_INTO + 2.5 * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - 0.4) / 0.5, 0, 1) + (this.ctx.L.ravine ? SOFTER * clamp((this.ctx.L.snowDepthAt(s.x, s.y) - CUSHION) / 0.5, 0, 1) : 0) + (this.ctx.L.flowAt ? 7 * clamp(this.ctx.L.flowAt(s.x, s.y).up / 0.8, 0, 1) : 0);   // (deep powder's softer)
+    const flipLimit = this.expert ? 0.56 : 0.8 + tolerance;
+    const crooked = this.expert ? across > 0.4 : across > 0.62 + tolerance && !(s.quick && s.airT < 1) && !((packed || this.ctx.L.ravine) && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2));
+    if (into < -hardest || (sp > 4 && crooked) || flipOff > flipLimit) {
+      this.lastAir.crash = into < -hardest ? 'hard' : flipOff > flipLimit ? 'flip' : 'across';
       this.crash(into < -hardest ? 'hard' : 'land', s.vz);
       return;
     }

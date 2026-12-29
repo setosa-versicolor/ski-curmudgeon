@@ -16,7 +16,7 @@ export function startFlyover(L, camera, touch, onStart, preview) {
       #flyover i{position:absolute;bottom:0;width:100%;height:4px;transform-origin:left;background:#75dcff}
     </style>
     <section><div><b>Slopestyle</b><span></span><strong>Apex Line</strong>
-    ${R.kickers.length} gates &nbsp; / &nbsp; ${L.course.challenge.limit} sec</div>
+    ${R.kickers.length} gates · Land inside blue · ${L.course.challenge.limit} sec</div>
     <button>Skip preview</button></section><i></i>`;
   document.body.append(panel);
   const button = panel.querySelector('button'), bar = panel.querySelector('i'), label = panel.querySelector('span');
@@ -29,7 +29,7 @@ export function startFlyover(L, camera, touch, onStart, preview) {
     camera.position.copy(summit);
     camera.quaternion.copy(facing);
     panel.querySelector('b').textContent = 'At the summit';
-    label.textContent = touch ? 'Steer with stick' : 'Steer ← →';
+    label.textContent = touch ? 'Stick turns & spins' : 'Turn & spin ← →';
     button.textContent = 'Drop in' + hint;
     bar.hidden = true;
   }
@@ -56,7 +56,7 @@ export function startFlyover(L, camera, touch, onStart, preview) {
     const s = R.top - 22 + (R.finish - R.top - 10) * (t - 0.27 * Math.sin(phase) / (2 * Math.PI));
     const [x, y] = R.at(s, 10 * Math.cos(phase));
     const [u, v] = R.at(s + 34);
-    camera.position.set(x, L.landHeight(x, y) + 11 + 14 * (1 - t) ** 8, -y);
+    camera.position.set(x, L.landHeight(x, y) + 14 + 14 * (1 - t) ** 8, -y);
     target.set(u, L.landHeight(u, v) + 14, -v);
     camera.lookAt(target);
     camera.rotateZ(0.034 * Math.sin(phase));

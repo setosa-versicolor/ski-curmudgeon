@@ -70,7 +70,7 @@
     "id": "apex-line",
     "name": "Apex Line",
     "kind": "Slopestyle",
-    "about": "Clear all four gates and cross the finish in 40 seconds. Add tricks for a higher score.",
+    "about": "Carve through four gates and land in each blue box. Finish in 26 seconds. Hold left or right in the air to spin.",
     "medals": { "score": [5000, 1800, 400] }
   }
 ]

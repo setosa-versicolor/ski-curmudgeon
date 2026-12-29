@@ -22,7 +22,8 @@
     ]
   ],
   "park": {
-    "half": 12
+    "half": 12,
+    "expert": true
   },
   "start": 40,
   "finish": 589,
@@ -48,68 +49,68 @@
   "kickers": [
     {
       "at": 132,
-      "across": 0,
-      "ramp": 11,
+      "across": 4.5,
+      "ramp": 18,
       "half": 5.5,
       "edge": 0.8,
-      "lipSlope": -0.06,
+      "lipSlope": 0.12,
       "deck": 8,
       "run": 23,
       "groom": 40,
       "runIn": 6,
-      "short": 18,
-      "long": 39,
-      "gate": 4.5
+      "short": 48,
+      "long": 67,
+      "gate": 3
     },
     {
       "at": 260,
-      "across": -5,
-      "ramp": 13,
+      "across": -5.5,
+      "ramp": 19,
       "half": 5.5,
       "edge": 0.8,
-      "lipSlope": 0,
+      "lipSlope": 0.13,
       "deck": 10,
       "run": 23,
       "groom": 40,
       "runIn": 6,
-      "short": 22,
-      "long": 42,
-      "gate": 4
+      "short": 44,
+      "long": 63,
+      "gate": 2.8
     },
     {
       "at": 394,
-      "across": 5,
-      "ramp": 14,
+      "across": 5.5,
+      "ramp": 20,
       "half": 5.5,
       "edge": 0.8,
-      "lipSlope": -0.03,
+      "lipSlope": 0.13999999999999999,
       "deck": 10,
       "run": 23,
       "groom": 40,
       "runIn": 6,
-      "short": 20,
-      "long": 37,
-      "gate": 3.6
+      "short": 45,
+      "long": 64,
+      "gate": 2.6
     },
     {
       "at": 515,
-      "across": -2,
-      "ramp": 16,
+      "across": -5,
+      "ramp": 21,
       "half": 5.5,
       "edge": 0.8,
-      "lipSlope": 0.065,
+      "lipSlope": 0.15,
       "deck": 13,
       "run": 23,
       "groom": 40,
       "runIn": 6,
-      "short": 25,
-      "long": 41,
-      "gate": 3.2
+      "short": 39,
+      "long": 58,
+      "gate": 2.5
     }
   ],
   "rails": [
     {
-      "at": 188,
+      "at": 202,
       "across": -8,
       "len": 22,
       "up": [
@@ -120,7 +121,7 @@
       "box": true
     },
     {
-      "at": 188,
+      "at": 202,
       "across": 8,
       "len": 22,
       "up": [
@@ -131,7 +132,7 @@
       "box": false
     },
     {
-      "at": 324,
+      "at": 338,
       "across": -8,
       "len": 22,
       "up": [
@@ -142,7 +143,7 @@
       "box": true
     },
     {
-      "at": 324,
+      "at": 338,
       "across": 8,
       "len": 22,
       "up": [
@@ -182,6 +183,6 @@
     "text": "APEX LINE"
   },
   "challenge": {
-    "limit": 40
+    "limit": 26
   }
 }

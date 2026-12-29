@@ -38,12 +38,13 @@ export class Grind {
 
   // In the air, coming down on one? (z0: how high he was a moment ago.)
   catches(s, z0) {
+    const strict = this.skis.expert;
     if ((s.noRail ?? 0) > 0 || Math.abs(wrap(s.flip)) > 0.8) return false;
     for (const r of this.rails) {
       const { u, w } = on(r, s.x, s.y);
-      if (u < -0.2 || u > r.len - 0.6 || Math.abs(w) > CATCH + r.half) continue;
+      if (u < -0.2 || u > r.len - 0.6 || Math.abs(w) > (strict ? 0.06 : CATCH) + r.half) continue;
       const top = r.z(u), v = s.vx * r.hx + s.vy * r.hy, side = -s.vx * r.hy + s.vy * r.hx;
-      if (s.z > top + 0.06 || z0 < top - 0.3 || s.vz - v * r.slope(u) > 0.8 || Math.abs(v) < 2 || Math.abs(side) > Math.abs(v) * 0.7) continue;
+      if (s.z > top + (strict ? 0 : 0.06) || z0 < top - (strict ? 0 : 0.3) || s.vz - v * r.slope(u) > (strict ? 0 : 0.8) || Math.abs(v) < 2 || Math.abs(side) > Math.abs(v) * (strict ? 0.15 : 0.7)) continue;
       this.mount(s, r, u, w, v, side);
       return true;
     }
