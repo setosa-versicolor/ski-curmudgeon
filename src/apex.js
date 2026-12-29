@@ -72,6 +72,7 @@ export function stadium(L, scene, camera, run) {
       for(let i=-1;i<=1;i++) bar(point(tower,edge+i,9),point(tower,edge+i,10),.9,.45,white);
     }
   }
+  document.body.classList.add('apex');
   const panel = document.createElement('button');
   panel.style.cssText = 'position:fixed;top:calc(78px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);background:#0a193dee;color:white;border:0;border-left:5px solid #ff315b;padding:10px 14px;font:bold 13px system-ui;letter-spacing:1px;white-space:nowrap;z-index:5';
   document.body.append(panel);
