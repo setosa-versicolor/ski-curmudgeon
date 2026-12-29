@@ -22,8 +22,10 @@ export function buildScenery(L, { lite }) {
   if (L.run.park && L.run.rails.length) scene.add(park(L));
   if (L.course.id === 'apex-line') buildApex(L, scene);
   if (L.run.pipe) scene.add(pipeMarkers(L));
-  if (L.course.banner) scene.add(banner(L, L.course.banner));
-  scene.add(banner(L, { at: L.run.finish, text: 'FINISH' }));
+  if (L.course.id !== 'apex-line') {
+    if (L.course.banner) scene.add(banner(L, L.course.banner));
+    scene.add(banner(L, { at: L.run.finish, text: 'FINISH' }));
+  }
   return { group: scene, trees: near, sky: sky() };
 }
 
@@ -457,8 +459,8 @@ export function treePlan(L, rand, lite) {
   if (T.woods) {
     const { gap, deep } = T.woods, own = rng(T.seed + ' woods');
     for (let s0 = T.band[0]; s0 < T.band[1]; s0 += gap) for (const side of [-1, 1]) for (let out = 0; out < deep; out += gap) {
-      const k = R.pipe ? 3 : own() < 0.45 ? 0 : own() < 0.7 ? 1 : 2;
-      const sc = 0.65 + own() * 0.75, edge = R.pipe ? R.pipe.lip + 5 : R.edgeAt(s0, side) + 3.7 + KINDS[k].canopy * sc;
+      const k = R.pipe || L.course.id === 'apex-line' ? 3 : own() < 0.45 ? 0 : own() < 0.7 ? 1 : 2;
+      const sc = 0.65 + own() * 0.75, edge = L.course.id === 'apex-line' ? 34 : R.pipe ? R.pipe.lip + 5 : R.edgeAt(s0, side) + 3.7 + KINDS[k].canopy * sc;
       const [x, y] = R.at(s0 + own() * gap, side * (edge + out + own() * gap)), { s, w } = R.frame(x, y);
       if (own() < (R.pipe ? 0.045 : 0.12) + 0.45 * (out / deep)) continue;   // (thinning out behind)
       // (Round the inside of a turn, or beside the next one, that may be nearer the track than it set out to be.)

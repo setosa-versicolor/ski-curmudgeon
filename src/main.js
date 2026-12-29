@@ -81,16 +81,17 @@ const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight();
 sun.castShadow = true;
 sun.shadow.mapSize.set(lite ? 1024 : 2048, lite ? 1024 : 2048);
 Object.assign(sun.shadow.camera, { left: -140, right: 140, top: 140, bottom: -140, near: 10, far: 900 });
-if (L.run.pipe) {
+const alpine = course.id === 'apex-line';
+if (L.run.pipe || alpine) {
   // Concentrate texels in the corridor to resolve branches and Chuck's skis.
   Object.assign(sun.shadow.camera, { left: -52, right: 52, top: 52, bottom: -52 });
   sun.shadow.normalBias = 0.045;
 }
-sun.shadow.bias = L.run.pipe ? -0.00015 : -0.0008;
+sun.shadow.bias = L.run.pipe || alpine ? -0.00015 : -0.0008;
 scene.add(hemi, sun, sun.target);
 scene.background = new THREE.Color(); scene.fog = new THREE.FogExp2('#ffffff', 0);
 const MODES = {
-  day: L.run.pipe ? { sky: '#94c8ee', fog: 0.0017, hemi: ['#adcaff', '#accaee', 1.18], sun: ['#fff4e1', 3.1], dir: [0.82, 0.66, -0.29], exposure: 1.03 } : { sky: '#bcdcf5', fog: 0.00045, hemi: ['#d8ecff', '#f2ecff', 1.4], sun: ['#fff1dc', 2.4], dir: [0.45, 0.8, 0.35], exposure: 1.05 },
+  day: alpine ? { sky: '#80bce7', fog: 0.00029, hemi: ['#accfff', '#b6d4fa', 1.28], sun: ['#fff5e4', 3.15], dir: [0.82, 0.74, -0.48], exposure: 1.02 } : L.run.pipe ? { sky: '#94c8ee', fog: 0.0017, hemi: ['#adcaff', '#accaee', 1.18], sun: ['#fff4e1', 3.1], dir: [0.82, 0.66, -0.29], exposure: 1.03 } : { sky: '#bcdcf5', fog: 0.00045, hemi: ['#d8ecff', '#f2ecff', 1.4], sun: ['#fff1dc', 2.4], dir: [0.45, 0.8, 0.35], exposure: 1.05 },
   // Night: dark and blue, so the town's warm windows stand out.
   night: { sky: '#0a1330', fog: 0.0006, hemi: ['#3d5488', '#161c31', 0.5], sun: ['#9db4ff', 0.5], dir: [-0.3, 0.9, 0.4], exposure: 1.2 },
 };
@@ -254,6 +255,7 @@ const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.
 // (Touch and keyboard are kept apart, so releasing one finger can't cancel a key.)
 const grabPad = $('grabPad'), callout = $('grabCall'), fingers = new Map(), PAD_AIR = 0.75;   // (the pad's not worth bringing up for less than this in the air, s)
 let shownRow, padUp = false, lookT = 0, grabbed = 0;
+if (alpine) document.body.classList.add('apex');
 if (L.run.pipe) { player.dist = 8; document.body.classList.add('pipe'); }
 for (let slot = 0; slot < 4; slot++) {
   const b = document.createElement('button');

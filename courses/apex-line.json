@@ -50,8 +50,8 @@
       "at": 132,
       "across": 0,
       "ramp": 11,
-      "half": 4.5,
-      "edge": 1.5,
+      "half": 5.5,
+      "edge": 0.8,
       "lipSlope": -0.06,
       "deck": 8,
       "run": 23,
@@ -65,8 +65,8 @@
       "at": 260,
       "across": -5,
       "ramp": 13,
-      "half": 4.5,
-      "edge": 1.5,
+      "half": 5.5,
+      "edge": 0.8,
       "lipSlope": 0,
       "deck": 10,
       "run": 23,
@@ -80,8 +80,8 @@
       "at": 394,
       "across": 5,
       "ramp": 14,
-      "half": 4.5,
-      "edge": 1.5,
+      "half": 5.5,
+      "edge": 0.8,
       "lipSlope": -0.03,
       "deck": 10,
       "run": 23,
@@ -95,8 +95,8 @@
       "at": 515,
       "across": -2,
       "ramp": 16,
-      "half": 4.5,
-      "edge": 1.5,
+      "half": 5.5,
+      "edge": 0.8,
       "lipSlope": 0.065,
       "deck": 13,
       "run": 23,
@@ -155,7 +155,7 @@
   ],
   "trees": {
     "count": 5500,
-    "clear": 18,
+    "clear": 45,
     "band": [
       0,
       760
@@ -173,8 +173,8 @@
       ]
     ],
     "woods": {
-      "gap": 9,
-      "deep": 36
+      "gap": 12,
+      "deep": 24
     }
   },
   "banner": {

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { venue } from './venue.js';
 import { V, canvasTexture } from './util3d.js';
 
-const lime = '#c6ff31', navy = '#101634';
+const lime = '#75dcff', navy = '#101634';
 
 // The vanes extend outwards so their inner edges delimit the entire scoring gate.
 function vane(number, side) {
@@ -37,6 +38,7 @@ function vane(number, side) {
 }
 
 export function buildApex(L, scene) {
+  venue(L, scene);
   const R = L.run, dye = [];
   const pole = new THREE.CylinderGeometry(0.05, 0.075, 5.6, 8).translate(0, 2.5, 0);
   const paint = new THREE.MeshBasicMaterial({ color: lime });
@@ -56,7 +58,10 @@ export function buildApex(L, scene) {
         a = c; b = d;
       }
     };
+    // Blue dye at the lip and along the outside edges of the deck.
+    stripe(-k.half, k.half, w => [snow(-0.22, w), snow(0.05, w)]);
     for (const side of [-1, 1]) {
+      stripe(-k.ramp, k.deck, u => [snow(u, side * (k.half - 0.25)), snow(u, side * k.half)]);
       const w = side * k.gate;
       const gate = new THREE.Group();
       gate.position.copy(snow(0, w));

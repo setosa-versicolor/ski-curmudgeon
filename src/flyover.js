@@ -9,13 +9,13 @@ export function startFlyover(L, camera, touch, onStart, preview) {
       #flyover{position:fixed;inset:0;z-index:30;color:white;background:linear-gradient(0deg,#10163499,transparent 35%);font:800 12px/1.25 Arial,sans-serif;letter-spacing:.12em;text-transform:uppercase}
       #flyover section{position:absolute;left:calc(5% + var(--sl));bottom:calc(7% + var(--sb));right:calc(5% + var(--sr));display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap}
       #flyover strong{display:block;font:italic 1000 clamp(32px,6.5vw,90px)/1 Arial,sans-serif;letter-spacing:-.065em;margin:8px 0}
-      #flyover b,#flyover button{background:#c6ff31;color:#101634;padding:6px 10px}
+      #flyover b,#flyover button{background:#75dcff;color:#101634;padding:6px 10px}
       #flyover span{background:#101634;padding:6px 10px}
       #flyover button{border:0;font:inherit;text-transform:uppercase;letter-spacing:inherit;padding:15px 22px;cursor:pointer;transform:skew(-8deg)}
       #flyover button:hover{background:white}
-      #flyover i{position:absolute;bottom:0;width:100%;height:4px;transform-origin:left;background:#c6ff31}
+      #flyover i{position:absolute;bottom:0;width:100%;height:4px;transform-origin:left;background:#75dcff}
     </style>
-    <section><div><b>Course preview</b><span></span><strong>Apex Line</strong>
+    <section><div><b>Slopestyle</b><span></span><strong>Apex Line</strong>
     ${R.kickers.length} gates &nbsp; / &nbsp; ${L.course.challenge.limit} sec</div>
     <button>Skip preview</button></section><i></i>`;
   document.body.append(panel);
@@ -54,10 +54,10 @@ export function startFlyover(L, camera, touch, onStart, preview) {
     progress = t;
     const phase = t * Math.PI * 2;
     const s = R.top - 22 + (R.finish - R.top - 10) * (t - 0.27 * Math.sin(phase) / (2 * Math.PI));
-    const [x, y] = R.at(s, 12 * Math.cos(phase));
+    const [x, y] = R.at(s, 10 * Math.cos(phase));
     const [u, v] = R.at(s + 34);
-    camera.position.set(x, L.landHeight(x, y) + 17 + 19 * (1 - t) ** 3, -y);
-    target.set(u, L.landHeight(u, v) + 4, -v);
+    camera.position.set(x, L.landHeight(x, y) + 11 + 14 * (1 - t) ** 8, -y);
+    target.set(u, L.landHeight(u, v) + 14, -v);
     camera.lookAt(target);
     camera.rotateZ(0.034 * Math.sin(phase));
     const i = R.kickers.findIndex(k => k.at > s + 5);

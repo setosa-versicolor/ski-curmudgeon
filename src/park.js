@@ -7,6 +7,7 @@ import { V, canvasTexture } from './util3d.js';
 const STEP = 0.5;   // (m, between the points each is drawn through)
 
 export function park(L) {
+  const competition = L.course.id === 'apex-line';
   const out = new THREE.Group(), tubes = [], tops = [], sides = [], legs = [], canes = [], lines = [];
   const stripes = canvasTexture(64, 64, (c, w, h) => {
     c.fillStyle = '#fff'; c.fillRect(0, 0, w, h); c.fillStyle = '#d8232a';
@@ -42,6 +43,7 @@ export function park(L) {
     // Blue dye round the ramp up to it, and the canes: over head height, hooks outward, so they mark it from up the run.
     const snow = (u, w) => { const p = at(u, w); p.y = L.terrainHeight(p.x, -p.z) + L.snowDepthAt(p.x, -p.z) + 0.04; return p; };
     for (const s of [-1, 1]) for (let u = -r.ramp + 0.5; u < -0.9; u += 0.5) lines.push([snow(u, s * 1.05), snow(u, s * 0.9), snow(u + 0.5, s * 1.05), snow(u + 0.5, s * 0.9)]);
+    if (competition) continue;
     for (const s of [-1, 1]) {
       const [x, y] = [r.x - r.hx * 1 - r.hy * s * 1.75, r.y - r.hy * 1 + r.hx * s * 1.75], z = L.terrainHeight(x, y), o = [-r.hy * s, r.hx * s];   // (o: outward)
       const pt = (a, h) => V(x + o[0] * a, y + o[1] * a, z + h), hook = Array.from({ length: 7 }, (_, i) => { const q = Math.PI - (i / 6) * Math.PI * 1.08; return pt(0.36 + 0.36 * Math.cos(q), 2.1 + 0.36 * Math.sin(q)); });
@@ -51,9 +53,9 @@ export function park(L) {
   }
   const add = (list, mat) => { if (!list.length) return; const m = new THREE.Mesh(mergeGeometries(list), mat); m.castShadow = m.receiveShadow = true; out.add(m); };
   const S = (o) => new THREE.MeshStandardMaterial(o);
-  add([...tubes, ...canes], S({ map: stripes, roughness: 0.25, metalness: 0.1 }));
-  add(tops, S({ color: '#1f8a5b', roughness: 0.3, side: THREE.DoubleSide }));
-  add(sides, S({ color: '#b8262a', roughness: 0.6, side: THREE.DoubleSide }));
+  add([...tubes, ...canes], S({ ...(competition ? { color: '#0074bd' } : { map: stripes }), roughness: 0.25, metalness: 0.1 }));
+  add(tops, S({ color: competition ? '#cadae7' : '#1f8a5b', roughness: 0.3, side: THREE.DoubleSide }));
+  add(sides, S({ color: competition ? '#0067b0' : '#b8262a', roughness: 0.6, side: THREE.DoubleSide }));
   add(legs, S({ color: '#5d6570', roughness: 0.5, metalness: 0.5 }));
   if (lines.length) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(lines.flatMap(([a, b, c, d]) => [a, b, c, b, d, c].flatMap((p) => [p.x, p.y, p.z])), 3)); g.computeVertexNormals();
