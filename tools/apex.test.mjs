@@ -7,19 +7,24 @@ import { medalFor } from '../src/story.js';
 const read = name => JSON.parse(readFileSync(new URL(`../courses/${name}.json`, import.meta.url)));
 const course = read('apex-line'), goals = read('index').find(c => c.id === course.id).medals;
 
-test('all four gates and a finish on the deadline earn bronze without tricks', () => {
+test('five called tricks and a finish on the deadline earn at least bronze', () => {
   const c = new GateRun(course);
   c.step(course.banner.at, 0, 12, true);
   assert.equal(c.time, 0);
   for (const g of c.gates) {
     c.step(g.at, g.across, 3, true, true);
-    c.step(g.at + g.short, g.across, 2, true, false);
+    const state = { spinAcc: 0, flipAcc: 0, grab: g.grab };
+    c.step(g.at + 2, g.across, 0.1, true, true, state);
+    state.spinAcc = g.spin * Math.PI / 180;
+    state.flipAcc = (g.flip ?? 0) * Math.PI / 180;
+    c.step(g.at + 35, g.across, 1, true, true, state);
+    c.step(g.at + g.short, g.across, 0.9, true, false, state);
   }
   assert.equal(c.finished, false);
   c.step(course.finish, 0, c.limit - c.time, true);
   assert.equal(c.finished, true);
   assert.equal(c.failure, '');
-  assert.equal(c.cleared, 4);
+  assert.equal(c.cleared, 5);
   assert.equal(medalFor(goals, {score: c.cleared * GATE_POINTS}), 1);
 });
 
@@ -30,7 +35,7 @@ test('check the gate edge at the lip, and count it only once', () => {
   c.step(g.at - 1, g.across, 1, true);
   c.step(g.at + 1, g.across, 1, true);
   assert.equal(c.cleared, 0);
-  c.step(g.at + g.long, g.across, 2, true, false);
+  c.step(g.at + g.long, g.across, 2, true, false, {spinAcc: Math.PI * 2, flipAcc: 0});
   assert.equal(c.cleared, 1);
   assert.equal(c.failure, '');
 });
@@ -61,7 +66,9 @@ import { Grind } from '../src/rails.js';
 const L = buildMountain(course), R = L.run;
 const clamp = (x, limit) => Math.max(-limit, Math.min(limit, x));
 
-// Drive only the stick. Use the real snow, takeoff, spin and touchdown physics.
+import { GrabChain, moves } from '../src/freestyle.js';
+
+// Drive only the stick and grab buttons. Use the real snow, takeoff, spin and touchdown physics.
 function ride(fps, rotation, steer = true) {
   const c = new GateRun(course), jumps = [];
   const [x, y] = R.at(R.top, 0), h = R.headingAt(R.top);
@@ -73,16 +80,22 @@ function ride(fps, rotation, steer = true) {
   });
   k.grind = new Grind(k);
   k.equip(x, y, h);
-  const a = k.s;
-  for (let i = 0; i < fps * 30 && k.on && !c.finished; i++) {
+  const a = k.s, chain = new GrabChain();
+  for (let i = 0; i < fps * 35 && k.on && !c.finished; i++) {
     const target = c.gates[c.cleared]?.across ?? 0;
     const heading = Math.atan2(Math.sin(a.h - h), Math.cos(a.h - h));
     const error = clamp((target - c.w) / 13, 0.48) - heading + a.steer * 0.15;
     const air = a.air;
-    if (steer) player.stick.x = air ? Number(a.spinAcc < rotation - 0.73) : clamp(-error * 3, 1);
+    const g = c.gates[c.cleared];
+    const goal = rotation ?? (g?.spin ?? 0) * Math.PI / 180;
+    const slot = air && g?.grab && a.airT > 0.25 && a.airT < 0.8 ? moves.Straight.indexOf(g.grab) : null;
+    a.grab = chain.press(1 / fps, slot, a);
+    const turn = a.airT > 0.32 && Math.abs(a.spinAcc) < Math.abs(goal) - 0.76;
+    if (steer) player.stick.x = air ? (turn ? Math.sign(goal) : 0) : clamp(-error * 3, 1);
+    player.stick.y = air && g?.flip && a.airT > 0.32 && a.flipAcc > -6.19 ? -1 : 0;
     k.step(1 / fps);
     const { s, w } = R.frame(a.x, a.y);
-    c.step(s, w, 1 / fps, k.on, a.air);
+    c.step(s, w, 1 / fps, k.on, a.air, a);
     if (air && !a.air) jumps.push(k.lastAir);
   }
   return { c, jumps };
@@ -93,12 +106,12 @@ test('straight lining fails and an unfinished quarter turn crashes', () => {
   assert.equal(ride(60, Math.PI / 2).c.failure, 'Crashed on jump 1');
 });
 
-for (const fps of [30, 60]) test(`four clean 360s within the clock at ${fps} fps`, () => {
-  const { c, jumps } = ride(fps, Math.PI * 2);
+for (const fps of [30, 60]) test(`five called tricks within the clock at ${fps} fps`, () => {
+  const { c, jumps } = ride(fps);
   assert.equal(c.failure, '');
-  assert.ok(c.finished && c.cleared === 4);
-  assert.equal(jumps.length, 4);
-  for (const j of jumps) assert.ok(j.t > 2 && Math.abs(j.spin - Math.PI * 2) < 0.3);
+  assert.ok(c.finished && c.cleared === 5);
+  assert.equal(jumps.length, 5);
+  for (const j of jumps) assert.ok(j.t > 2);
 });
 
 test('Apex rail needs a centered approach along the steel', () => {
@@ -121,5 +134,29 @@ test('short, long and off-center landings earn no gate credit', () => {
     c.step(g.at + distance, g.across + offset, 2, true, false);
     assert.ok(c.failure);
     assert.equal(c.cleared, 0);
+  }
+});
+
+test('a clean straight air, wrong direction and an extra rotation fail', () => {
+  for (const spin of [0, -2 * Math.PI, 4 * Math.PI]) {
+    const c = new GateRun(course), g = c.gates[0];
+    c.step(g.at, g.across, 4, true, true);
+    c.step(g.at + g.short, g.across, 2, true, false, {spinAcc: spin, flipAcc: 0});
+    assert.match(c.failure, /Needed/);
+    assert.equal(c.cleared, 0);
+  }
+});
+
+test('the specified grab must overlap the turn in one continuous hold', () => {
+  const g = course.kickers[1];
+  for (const [grab, duration, arc] of [['Tail', 0.3, 90], ['Nose', 0.1, 90], ['Nose', 0.3, 0], ['Nose', 0.3, -90]]) {
+    const c = new GateRun({...course, kickers: [g]});
+    const state = {spinAcc: 0, flipAcc: 0, grab};
+    c.step(g.at, g.across, 0.01, true, true, state);
+    state.spinAcc = -arc * Math.PI / 180;
+    c.step(g.at + 5, g.across, duration, true, true, state);
+    state.spinAcc = -2 * Math.PI;
+    c.step(g.at + g.short, g.across, 2, true, false, state);
+    assert.match(c.failure, /Hold Nose/);
   }
 });

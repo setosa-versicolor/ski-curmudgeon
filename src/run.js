@@ -1,7 +1,7 @@
 // Skiing a course: down it as often as you like, crashing as spectacularly as you can. Starts at
 // the top on skis. After a wipeout: clip back in where you are, or back to the top. Records (the
 // longest flight, the biggest spin, the longest tumble…) are kept on this device.
-import { GateRun, GATE_POINTS } from './challenge.js';
+import { GateRun, GATE_POINTS, trickName } from './challenge.js';
 import { Skis } from './skis.js';
 import { Tricks, num } from './tricks.js';
 import { GrabChain } from './freestyle.js';
@@ -126,7 +126,7 @@ export class SkiRun {
     // (In a race, from the off.)
     if (this.challenge) {
       const c = this.challenge, before = c.cleared;
-      c.step(s, w, dt, this.skis.on, this.skis.s?.air);
+      c.step(s, w, dt, this.skis.on, this.skis.s?.air, this.skis.s);
       this.time = c.time;
       if (c.cleared > before) {
         this.tricks.total += (c.cleared - before) * GATE_POINTS;
@@ -196,8 +196,8 @@ export class SkiRun {
     if (this.challenge) {
       const c = this.challenge;
       this.end.title = c.failure || 'All gates clear!';
-      this.end.say = cut ? 'Back to the top for another shot.' : 'Four gates. One clean line.';
-      this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Land in every blue zone within ${c.limit} s.`] : this.end.notes)];
+      this.end.say = cut ? 'Back to the top for another shot.' : 'All five tricks landed!';
+      this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Match each trick and land in blue within ${c.limit} s.`] : this.end.notes)];
     }
     toast({ kind: 'home', title: this.challenge?.failure || (cut ? 'Shortcut!' : place === 1 ? 'YOU WIN!' : place ? `${ordinal(place)}!` : 'FINISH!'), big: this.end.value != null ? show(this.end.value) + (this.tricks ? ' points' : '') : null });
     sound?.finish(cut ? 0 : place === 1 ? 3 : medal); this.skis.cheer = !cut && (medal || best || !fell) ? 1 : 0; this.ctx.onHome?.(this.end);
@@ -301,10 +301,13 @@ export class SkiRun {
     if (this.challenge) {
       const c = this.challenge, left = Math.max(0, c.limit - c.time), gate = c.gates[c.cleared];
       const delta = gate ? gate.across - c.w : 0;
-      const cue = c.pending ? `Land blue · ${Math.round(Math.abs(s.spinAcc) * 180 / Math.PI)}°` : !gate ? 'Finish' : Math.abs(delta) <= gate.gate * 0.65 ? 'Ahead' : delta > 0 ? 'Left' : 'Right';
+      const line = !gate ? 'Finish' : Math.abs(delta) <= gate.gate * 0.65 ? 'Ahead' : delta > 0 ? 'Left' : 'Right';
+      const angle = gate?.flip ? s.flipAcc : s.spinAcc;
+      const cue = c.pending ? `${Math.round(Math.abs(angle) * 180 / Math.PI)}°${c.grabbed ? ' ✓ grab' : ''}` : line;
+      const task = gate ? ` · G${c.cleared + 1}  ${trickName(gate)}` : '';
       const speed = this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!';
       const rail = this.skis.on && s.rail;
-      return { label: `${speed} · ${left.toFixed(1)} s · ${c.cleared}/${c.gates.length} gates · ${c.failure || cue} · ${this.tricks.label} pts`, value: left / c.limit, tip: rail ? -rail.bal : undefined, warn: left < 6 || (rail && Math.abs(rail.bal) > 0.6), alarm: left < 6 };
+      return { label: `${speed} · ${left.toFixed(1)} s · ${c.failure || cue}${c.failure ? '' : task} · ${this.tricks.label} pts`, value: left / c.limit, tip: rail ? -rail.bal : undefined, warn: left < 6 || (rail && Math.abs(rail.bal) > 0.6), alarm: left < 6 };
     }
     if (this.race?.slide && !this.race.held && !this.done) { const n = this.race, d = Math.max(0, Math.round(n.slide.near)); return { label: `${ordinal(n.place)} of ${n.all.length} · AVALANCHE ${d} m · ${this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!'}`, value: 1 - d / 75, warn: d < 28, alarm: true }; }
     if (this.race?.chuck.out) return { label: `${ordinal(this.race.place)} of ${this.race.all.length} · ${this.race.chuck.out === 'gap' ? 'DOWN THE CREVASSE' : 'SWALLOWED'}`, value: 1, warn: true, alarm: true };

@@ -290,11 +290,13 @@ function updateGrab(dt) {
   // (Each new one he gets hold of: a sound, higher every time.)
   const n = flying ? chain.history.length : 0; if (n > grabbed) sound.grab(n - 1); grabbed = n;
   const labels = moves[row].map((name, i) => flying && i === slot ? s.grab : name);
+  const challenge = run.challenge;
+  const requested = challenge?.gates[challenge.cleared]?.grab;
   const hint = row + '  ·  ' + labels.map((name, i) => (i + 1) + ' ' + name).join('   ');
-  if (hint !== shownRow) {
-    shownRow = hint;
+  if (hint + requested !== shownRow) {
+    shownRow = hint + requested;
     $('grabHint').textContent = hint;
-    labels.forEach((name, i) => { grabPad.children[i].textContent = name; });
+    labels.forEach((name, i) => { grabPad.children[i].textContent = name; grabPad.children[i].classList.toggle('requested', !!requested && name === requested); });
   }
   setText('grabCall', flying && s.grab ? s.grab + (run.tricks?.held ? '  +' + num(run.tricks.held) : '') : '');
   setText('grabBonus', flying ? [chain.highlight, chain.names.size > 1 ? chain.names.size + ' moves' : ''].filter(Boolean).join(' · ') : '');

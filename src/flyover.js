@@ -1,3 +1,4 @@
+import { trickName } from './challenge.js';
 // Sweep along the underlying grade so the camera never bobs over takeoffs.
 export function startFlyover(L, camera, touch, onStart, preview) {
   const R = L.run, summit = camera.position.clone(), facing = camera.quaternion.clone();
@@ -16,7 +17,7 @@ export function startFlyover(L, camera, touch, onStart, preview) {
       #flyover i{position:absolute;bottom:0;width:100%;height:4px;transform-origin:left;background:#75dcff}
     </style>
     <section><div><b>Slopestyle</b><span></span><strong>Apex Line</strong>
-    ${R.kickers.length} gates · Land inside blue · ${L.course.challenge.limit} sec</div>
+    ${R.kickers.length} tricks · Hold grabs while turning · Land in blue · ${L.course.challenge.limit} sec</div>
     <button>Skip preview</button></section><i></i>`;
   document.body.append(panel);
   const button = panel.querySelector('button'), bar = panel.querySelector('i'), label = panel.querySelector('span');
@@ -61,7 +62,7 @@ export function startFlyover(L, camera, touch, onStart, preview) {
     camera.lookAt(target);
     camera.rotateZ(0.034 * Math.sin(phase));
     const i = R.kickers.findIndex(k => k.at > s + 5);
-    label.textContent = i < 0 ? 'Finish' : 'Gate 0' + (i + 1);
+    label.textContent = i < 0 ? 'Finish' : `G${i + 1} · ${trickName(R.kickers[i])}`;
     bar.style.transform = `scaleX(${t})`;
   }
   function seek(t) {

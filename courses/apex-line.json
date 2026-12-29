@@ -18,7 +18,7 @@
     ],
     [
       0,
-      850
+      720
     ]
   ],
   "park": {
@@ -26,9 +26,9 @@
     "expert": true
   },
   "start": 40,
-  "finish": 589,
+  "finish": 713,
   "bounds": {
-    "bottom": 790,
+    "bottom": 680,
     "side": 70
   },
   "powder": {
@@ -38,8 +38,8 @@
       40
     ],
     "to": [
-      660,
-      740
+      780,
+      860
     ],
     "side": [
       60,
@@ -60,7 +60,8 @@
       "runIn": 6,
       "short": 48,
       "long": 67,
-      "gate": 3
+      "gate": 2.55,
+      "spin": 360
     },
     {
       "at": 260,
@@ -75,7 +76,9 @@
       "runIn": 6,
       "short": 44,
       "long": 63,
-      "gate": 2.8
+      "gate": 2.4,
+      "spin": -360,
+      "grab": "Nose"
     },
     {
       "at": 394,
@@ -90,7 +93,10 @@
       "runIn": 6,
       "short": 45,
       "long": 64,
-      "gate": 2.6
+      "gate": 2.3,
+      "spin": 0,
+      "flip": -360,
+      "grab": "Tail"
     },
     {
       "at": 515,
@@ -105,7 +111,26 @@
       "runIn": 6,
       "short": 39,
       "long": 58,
-      "gate": 2.5
+      "gate": 2.2,
+      "spin": 720,
+      "grab": "Safety"
+    },
+    {
+      "at": 639,
+      "across": 5,
+      "ramp": 21,
+      "half": 5.5,
+      "edge": 0.8,
+      "lipSlope": 0.15,
+      "deck": 13,
+      "run": 23,
+      "groom": 40,
+      "runIn": 6,
+      "short": 40,
+      "long": 61,
+      "gate": 2.1,
+      "spin": -540,
+      "grab": "Double Japan"
     }
   ],
   "rails": [
@@ -159,7 +184,7 @@
     "clear": 45,
     "band": [
       0,
-      760
+      860
     ],
     "side": 70,
     "seed": "apex",
@@ -183,6 +208,6 @@
     "text": "APEX LINE"
   },
   "challenge": {
-    "limit": 26
+    "limit": 32
   }
 }

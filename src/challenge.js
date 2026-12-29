@@ -1,5 +1,11 @@
 // Course coordinates are metres downhill (s) and to the skier's left (w).
 export const GATE_POINTS = 100;
+const degrees = radians => radians * 180 / Math.PI;
+export function trickName(g) {
+  const turn = g.flip ? '↓ Backflip' : (g.spin < 0 ? '← ' : '→ ') + Math.abs(g.spin) + '°';
+  return turn + (g.grab ? ' + ' + g.grab : '');
+}
+
 export class GateRun {
   constructor(course) {
     this.gates = course.kickers.filter(k => k.gate > 0);
@@ -14,8 +20,24 @@ export class GateRun {
     this.finished = false;
   }
 
+  resetHold() {
+    this.hold = 0;
+    this.startAngle = null;
+  }
+
+  // A tap or a pose after the rotation ends cannot satisfy a combo.
+  trackGrab(g, state, dt) {
+    if (!g.grab || this.grabbed) return;
+    if (state.grab !== g.grab) return this.resetHold();
+    const target = g.flip || g.spin;
+    const angle = degrees(g.flip ? state.flipAcc : state.spinAcc) * Math.sign(target);
+    this.startAngle ??= angle;
+    this.hold += dt;
+    this.grabbed = this.hold >= 0.2 && angle - this.startAngle >= 60;
+  }
+
   // Interpolate crossings so the gate edge and deadline work even at low frame rates.
-  step(s, w, dt, skiing, air) {
+  step(s, w, dt, skiing, air, state) {
     if (this.finished) return;
     const fraction = at => (at - this.s) / (s - this.s);
     const finish = s >= this.finish && skiing;
@@ -28,16 +50,21 @@ export class GateRun {
     if (g && !this.pending && s >= g.at) {
       const atLip = this.w + (w - this.w) * fraction(g.at);
       if (!skiing || Math.abs(atLip - g.across) > g.gate) this.failure = `Missed gate ${number}`;
-      else { this.pending = true; this.launched = false; }
+      else { this.pending = true; this.launched = this.grabbed = false; this.resetHold(); }
     }
     if (this.pending) {
       const distance = s - g.at;
       this.launched ||= air;
+      if (air && state) this.trackGrab(g, state, dt);
       if (!skiing) this.failure = `Crashed on jump ${number}`;
       else if (distance > g.long) this.failure = `Jump ${number} too long`;
       else if (!air && distance > 1) {
         if (!this.launched || distance < g.short) this.failure = `Jump ${number} too short`;
         else if (Math.abs(w - g.across) > g.gate) this.failure = `Outside landing ${number}`;
+        else if (!state || Math.abs(degrees(state.spinAcc) - g.spin) > 22 ||
+                 Math.abs(degrees(state.flipAcc) - (g.flip ?? 0)) > 28)
+          this.failure = `Needed ${trickName(g)}`;
+        else if (g.grab && !this.grabbed) this.failure = `Hold ${g.grab} while rotating`;
         else { this.cleared++; this.pending = false; }
       }
     }
