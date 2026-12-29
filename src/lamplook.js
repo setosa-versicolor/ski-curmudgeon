@@ -11,6 +11,7 @@ import {
 import { V, tint } from './util3d.js';
 import { SNOW_UNIFORMS, SNOW_LIGHT } from './snow/look.js';
 import { ICE_LIGHT } from './snow/ice.js';
+import { DARK as LASTS } from './lamp.js';
 
 const CONE = 0.8, SOFT = 1, lerp = THREE.MathUtils.lerp, ease = (k) => k * k * (3 - 2 * k), rgb = (r, g, b) => new THREE.Vector3(r, g, b);
 // (Linear: the light there is in the dark, and under the northern lights; the sky.)
@@ -107,10 +108,12 @@ export class LampLook {
   }
   setTorches(all = false) {
     const T = this.lamp.torches, A = this.at.array, W = this.what.array, n = T.length; let moved = all;
+    // (His lamp out, the next torch down the hill swells with every beat of his heart: that way!)
+    const L = this.lamp, next = L.out && !L.lost ? T.find((t) => t.s > L.s) : null;
     T.forEach((t, i) => {
       const lean = t.lean, was = t.was; t.was = lean;
       if (all || lean !== was) { moved = true; this.axis.set(Math.sin(t.way), 0, Math.cos(t.way)); this.q.setFromAxisAngle(this.axis, -lean); this.m.compose(this.p.set(t.x, t.z, -t.y), this.q, this.one.setScalar(t.big)); this.poles.setMatrixAt(i, this.m); t.top = this.p.set(0, 2.36, 0).applyMatrix4(this.m).clone(); }
-      const f = ease(t.flare), big = t.big * (1 + 1.1 * f);
+      const f = Math.max(ease(t.flare), next && t.s === next.s ? 0.25 + 0.6 * L.thump : 0), big = t.big * (1 + 1.1 * f);
       A.set([t.top.x, t.top.y + 0.42 * big, t.top.z, 1.05 * big], i * 4); W.set([0, i, 1], i * 3);
       A.set([t.top.x, t.top.y + 0.25 * big, t.top.z, 5.5 * t.big * (1 + 0.7 * f)], (n + i) * 4); W.set([1, i, 1 + 1.3 * f], (n + i) * 3);
     });
@@ -168,10 +171,12 @@ export class LampLook {
     const D = this.dir ??= want.clone(); D.lerp(want, 1 - Math.exp(-dt * 9)).normalize();
     const A = player.rig.head.localToWorld(this.uAt.value.set(0, 0.5, 0)); A.addScaledVector(D, 0.95); A.y = Math.max(A.y + 0.15, L.terrainHeight(A.x, -A.z) + 1);
     // (Nearly out, it gutters.)
-    const low = 1 - Math.min(1, lamp.level / 0.35), gut = low * (0.25 + 0.25 * Math.sin(this.t * 23) * Math.sin(this.t * 37 + 1) + 0.15 * Math.sin(this.t * 61)), bright = lamp.bright * (1 - gut) * lerp(1, 0.35, k);
+    const low = 1 - Math.min(1, lamp.level / 0.35), gut = low * (0.25 + 0.25 * Math.sin(this.t * 23) * Math.sin(this.t * 37 + 1) + 0.15 * Math.sin(this.t * 61)); let bright = lamp.bright * (1 - gut) * lerp(1, 0.35, k);
+    // (Out: a last splutter or two.)
+    if (lamp.out) { const gone = LASTS - lamp.dark; bright = gone < 0.5 && Math.sin(gone * 60) > 0.2 ? 0.14 * (1 - gone / 0.5) : 0; }
     this.uBright.value = bright; this.uDir.value.copy(D);
     const S = this.spot; S.position.copy(A); S.target.position.copy(A).addScaledVector(D, 10); S.intensity = 85 * bright; S.distance = lerp(26, 95, lamp.bright); S.shadow.needsUpdate = k < 1 && !(this.lite && (this.odd = !this.odd));
-    this.glass.material.color.setRGB(1, 0.92, 0.74).multiplyScalar(0.6 + 5 * bright);
+    this.glass.material.color.setRGB(1, 0.92, 0.74).multiplyScalar((lamp.out ? 0.02 : 0.6) + 5 * bright);
     // The torch he's nearest, for its light on him and the trees (none halfway between two, where it changes over).
     if (this.fire) {
       let a = null, d1 = 1e9, d2 = 1e9; for (const t of lamp.torches) { const d = Math.hypot(t.x - p.x, t.y - p.y); if (d < d1) { d2 = d1; d1 = d; a = t; } else if (d < d2) d2 = d; }

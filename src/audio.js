@@ -142,6 +142,9 @@ export class Sound {
   }
   // A torch flaring up as he goes by; and the northern lights coming out, a great soft chord opening up.
   flare(k) { if (this.ready) { this.burst({ dur: 0.45, f: 300, to: 1500, q: 0.6, gain: 0.24 * k, attack: 0.05 }); this.burst({ t: 0.08, dur: 0.6, f: 2400, to: 700, q: 0.5, gain: 0.06 * k, attack: 0.03 }); this.tone({ f: 392, to: 523, dur: 0.22, type: 'triangle', gain: 0.05 * k, attack: 0.02 }); } }
+  // The lamp going out: a fizz and a click. And his heart, how hard (0 to 1). (High enough for a phone to play it.)
+  snuff() { if (this.ready) { this.burst({ dur: 0.7, f: 3800, to: 500, q: 0.7, gain: 0.16, attack: 0.01 }); this.burst({ t: 0.05, dur: 0.04, f: 2600, q: 2, gain: 0.14, attack: 0.001 }); this.tone({ f: 330, to: 98, dur: 0.6, type: 'triangle', gain: 0.09, attack: 0.02 }); } }
+  heart(k) { if (this.ready) for (const [t, f, g] of [[0, 92, 1], [0.17, 74, 0.7]]) { this.tone({ t, f, to: f * 0.55, dur: 0.17, gain: 0.5 * k * g, attack: 0.006 }); this.tone({ t, f: f * 2, to: f, dur: 0.1, type: 'triangle', gain: 0.17 * k * g, attack: 0.004 }); } }
   aurora() {
     if (!this.ready || this.music?.live) return;   // (the band does this one itself: music.js)
     [[0, 130.8], [0.15, 196], [0.35, 261.6], [0.6, 329.6], [0.9, 392], [1.25, 587.3], [1.6, 784]].forEach(([t, f], i) => { for (const d of [0.997, 1.004]) this.tone({ t, f: f * d, dur: 6.5 - t, type: i < 3 ? 'triangle' : 'sine', gain: 0.055, attack: 1.1 }); });

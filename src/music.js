@@ -24,7 +24,7 @@ export function levels(s) {
   const up = s.air && s.airT > 0.35 ? step(0.35, 0.8, s.airT) : 0, dark = s.lamp == null ? 0 : 1 - step(0.05, 0.45, s.lamp);
   const go = Math.max(step(7, 17, s.v), s.race ? 0.6 : 0, s.danger ?? 0);
   // (Never quite none of them: what's left has holes where they were.)
-  return { rest: 1, drums: (0.3 + 0.7 * go) * (1 - 0.7 * up), cut: OPEN * 0.36 ** (1 - go) * (520 / OPEN) ** up * 0.06 ** dark, all: (0.7 + 0.3 * go) * (1 - 0.15 * up) * (1 - 0.35 * dark) * (s.slip ? 0.7 : 1) };
+  return { rest: 1, drums: (0.3 + 0.7 * go) * (1 - 0.7 * up), cut: OPEN * 0.36 ** (1 - go) * (520 / OPEN) ** up * 0.06 ** dark, all: (0.7 + 0.3 * go) * (1 - 0.15 * up) * (1 - 0.35 * dark) * (s.out ? 0.45 : 1) * (s.slip ? 0.7 : 1) };
 }
 
 export class Music {

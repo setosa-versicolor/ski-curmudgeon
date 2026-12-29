@@ -40,7 +40,7 @@ bends are sheet ice, but for a strip of snow that grips, inside or out: take tha
 right round. The walls down the last straight all go, one after another, close behind him: don't stop.
 
 **Last Light:** pitch dark, but for the lamp on his head and a line of torches. The lamp burns down, and its light draws in; ski
-close by a torch to light it afresh. Read the ice by its glint, and listen: the wind howls over a drop. Where the torches come to
+close by a torch to light it afresh. Let it go out, and he has four seconds to get to one before it's back to the top. Read the ice by its glint, and listen: the wind howls over a drop. Where the torches come to
 an end, jump. (It's always night there, so there's no button for it.)
 
 ## Running it

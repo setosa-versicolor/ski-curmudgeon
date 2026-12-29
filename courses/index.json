@@ -57,7 +57,7 @@
     "id": "last-light",
     "name": "Last Light",
     "kind": "Night run",
-    "about": "Pitch dark, but for your lamp and a line of torches. Ski close to each one to keep your light alive, listen for the drops, and wait for the sky.",
+    "about": "Pitch dark, but for your lamp and a line of torches. Ski close to each one: let your light go out, and you’ve four seconds to find another. Listen for the drops, and wait for the sky.",
     "medals": { "time": [60, 70, 90] }
   },
   {

@@ -539,7 +539,7 @@ function step() {
 function hearing() {
   const on = run.skis.on, s = run.skis.s, R = L.run, race = run.race, A = race?.slide;
   music.update({ rest: paused, done: !!run.end, n: run.goes, held: !!race?.held, down: !on, v: on ? Math.hypot(s.vx, s.vy) : 0, air: on && s.air, airT: on && s.air ? s.airT : 0, slip: on && s.slip > 0.4,
-    race: !!race, late: !!race && race.chuck.s > R.top + (R.finish - R.top) * 0.72, danger: A?.on && !run.end ? Math.max(0, 1 - Math.max(0, A.near) / 70) : 0, lamp: run.lamp ? (run.lamp.lights ? 1 : run.lamp.level) : null, lights: !!run.lamp?.lights });
+    race: !!race, late: !!race && race.chuck.s > R.top + (R.finish - R.top) * 0.72, danger: A?.on && !run.end ? Math.max(0, 1 - Math.max(0, A.near) / 70) : 0, lamp: run.lamp ? (run.lamp.lights ? 1 : run.lamp.level) : null, lights: !!run.lamp?.lights, out: !!run.lamp?.out });
 }
 function updatePage() {
   // The jump button says what it would do: in the air (off his skis) it's a dive into a belly slide.
