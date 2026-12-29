@@ -1,0 +1,191 @@
+{
+  "id": "apex-line",
+  "name": "Apex Line",
+  "music": "funk",
+  "mountain": {
+    "peak": [
+      0,
+      1600
+    ],
+    "height": 420,
+    "radius": 900,
+    "steepness": 1.1
+  },
+  "line": [
+    [
+      0,
+      1570
+    ],
+    [
+      0,
+      850
+    ]
+  ],
+  "park": {
+    "half": 12
+  },
+  "start": 40,
+  "finish": 589,
+  "bounds": {
+    "bottom": 790,
+    "side": 70
+  },
+  "powder": {
+    "depth": 0.7,
+    "from": [
+      10,
+      40
+    ],
+    "to": [
+      660,
+      740
+    ],
+    "side": [
+      60,
+      90
+    ]
+  },
+  "kickers": [
+    {
+      "at": 132,
+      "across": 0,
+      "ramp": 11,
+      "half": 4.5,
+      "edge": 1.5,
+      "lipSlope": -0.06,
+      "deck": 8,
+      "run": 23,
+      "groom": 40,
+      "runIn": 6,
+      "short": 18,
+      "long": 39,
+      "gate": 4.5,
+      "grab": false
+    },
+    {
+      "at": 260,
+      "across": -5,
+      "ramp": 13,
+      "half": 4.5,
+      "edge": 1.5,
+      "lipSlope": 0,
+      "deck": 10,
+      "run": 23,
+      "groom": 40,
+      "runIn": 6,
+      "short": 22,
+      "long": 42,
+      "gate": 4,
+      "grab": true
+    },
+    {
+      "at": 394,
+      "across": 5,
+      "ramp": 14,
+      "half": 4.5,
+      "edge": 1.5,
+      "lipSlope": -0.03,
+      "deck": 10,
+      "run": 23,
+      "groom": 40,
+      "runIn": 6,
+      "short": 20,
+      "long": 37,
+      "gate": 3.6,
+      "grab": false
+    },
+    {
+      "at": 515,
+      "across": -2,
+      "ramp": 16,
+      "half": 4.5,
+      "edge": 1.5,
+      "lipSlope": 0.065,
+      "deck": 13,
+      "run": 23,
+      "groom": 40,
+      "runIn": 6,
+      "short": 25,
+      "long": 41,
+      "gate": 3.2,
+      "grab": false
+    }
+  ],
+  "rails": [
+    {
+      "at": 188,
+      "across": -8,
+      "len": 22,
+      "up": [
+        0.45,
+        0.85,
+        0.45
+      ],
+      "box": true
+    },
+    {
+      "at": 188,
+      "across": 8,
+      "len": 22,
+      "up": [
+        0.45,
+        0.85,
+        0.45
+      ],
+      "box": false
+    },
+    {
+      "at": 324,
+      "across": -8,
+      "len": 22,
+      "up": [
+        0.45,
+        0.85,
+        0.45
+      ],
+      "box": true
+    },
+    {
+      "at": 324,
+      "across": 8,
+      "len": 22,
+      "up": [
+        0.45,
+        0.85,
+        0.45
+      ],
+      "box": false
+    }
+  ],
+  "trees": {
+    "count": 5500,
+    "clear": 18,
+    "band": [
+      0,
+      760
+    ],
+    "side": 70,
+    "seed": "apex",
+    "view": [
+      [
+        0,
+        850
+      ],
+      [
+        0,
+        0
+      ]
+    ],
+    "woods": {
+      "gap": 9,
+      "deep": 36
+    }
+  },
+  "banner": {
+    "at": 54,
+    "text": "APEX LINE"
+  },
+  "challenge": {
+    "limit": 32
+  }
+}

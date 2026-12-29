@@ -1,3 +1,4 @@
+import { Gates } from './apex.js';
 // Skiing a course: down it as often as you like, crashing as spectacularly as you can. Starts at
 // the top on skis. After a wipeout: clip back in where you are, or back to the top. Records (the
 // longest flight, the biggest spin, the longest tumble…) are kept on this device.
@@ -33,6 +34,7 @@ export class SkiRun {
   // ctx: { L, scene, player, puffs, trail, sound, toast, fade, touch, makeHoo, lite, goals (what its medals take),
   //        onHome(end), onResults(end): he's over the line; and it's time to show how he did }
   constructor(ctx) {
+    if (ctx.L.course.challenge) this.gates = new Gates(ctx.L.course);
     this.ctx = ctx;
     this.skis = new Skis(ctx);
     this.rec = records(); this.story = new Story();
@@ -80,6 +82,7 @@ export class SkiRun {
       if (this.wipe && !this.wipe.told) this.tellWipe(true);
       player.cutTumble(); this.ctx.toast.clear?.();
       this.wild?.reset(); this.lamp?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.ownChain = null; this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
+      this.gates?.reset(); this.retry = 0;
       this.goes = (this.goes ?? 0) + 1; this.story.reset(); this.end = null; this.shown = false; this.homeT = 0; this.skis.cheer = 0; this.leapt = null; player.lookBack = 0; player.proud = false;
       const [x, y] = R.at(R.top);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
@@ -124,6 +127,15 @@ export class SkiRun {
     // (In a race, from the off.)
     if (this.race) { if (!this.done) this.time = this.race.t > 0 ? this.race.t : null; }
     else if (this.time === null) { if (this.skis.on && s > (L.course.banner?.at ?? R.top + 5)) this.time = 0; } else if (!this.done) this.time += dt;
+    if (this.gates && !this.done) {
+      if (this.retry) {
+        this.retry -= real;
+        if (this.retry <= 0) this.toTop(true);
+        return;
+      }
+      this.reason = this.gates.check(s, w, this.skis.s.air, this.skis.s.grab && this.chain.held >= 0.15, this.time, this.skis.on);
+      if (this.reason) { this.retry = 1.15; return; }
+    }
     if (R.track && this.onTrack(s, w)) { if (s > this.kept + 70) this.cut = true; this.kept = Math.max(this.kept, s); }
     if (this.tricks && !this.done) this.tricks.update(dt, this.skis.on && (this.skis.s.air || !!this.skis.s.rail));
     if (this.skis.on) {

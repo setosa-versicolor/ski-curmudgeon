@@ -1,3 +1,4 @@
+import { stadium } from './apex.js';
 // Ski Curmudgeon: the page's one entry point. Builds the mountain and everything on it, then runs
 // the game: Chuck, his skis, the snow and the weather, day and night, the buttons and settings.
 import { moves, sector } from './freestyle.js';
@@ -244,6 +245,7 @@ let hooGear = null, makeHoo = null;
 if (L.course.race) { const { Hoo, HooGear } = await import('./hoo.js'); hooGear = new HooGear(scene, L.course.race.field); makeHoo = (spec, i) => new Hoo(i, scene, hooGear); }
 const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, goals: goalsOf(course.id), onHome: (end) => home(end), onResults: (end) => { show('results'); results.show(end); }, onRail: (on, r) => sound.rail(on, r?.box) });
 // (In the dark, by his lamp: before any material's made, so each knows what light there is.)
+const preview = run.gates && stadium(L, scene, camera, run);
 const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.lamp, { scene, player, hemi, sun, sky: scenery.sky, lite }) : null;
 
 
@@ -508,7 +510,8 @@ function step() {
   sound.update(dt, { wind: wind.gust });
   // (A gale makes him shiver; the bright day makes him squint a little.)
   player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
-  if (!paused) { updateGrab(dt); player.update(dt); run.update(dt, real); hooGear?.sync(); }
+  const touring = preview?.(real, paused);
+  if (!paused && !touring) { updateGrab(dt); player.update(dt); run.update(dt, real); hooGear?.sync(); }
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   slideLook?.update(paused ? 0 : dt, camera, night);

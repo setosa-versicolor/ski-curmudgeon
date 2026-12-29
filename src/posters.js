@@ -10,6 +10,7 @@ const peak = (x, top, left, right, y, rock, lit, snow, shade) => { const h = y -
 const stars = (list) => list.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/>`).join('');
 
 const ART = {
+  'apex-line': () => shape('M0-30H200V250H0Z','#72dcff') + shape('M0 175L130 75L200 140V250H0Z','#183460') + shape('M0 160L90 127V202L200 153V250H0Z','#fff') + line('M0 160L90 127M105 196L200 153','#ff315b',6) + him(118,97,46,-30),
   // The wide open face, first thing in the morning, and the one big jump.
   'curmudgeon-run': () => shape('M0-30H200V250H0Z', '#f6b73c') + '<circle cx="152" cy="92" r="27" fill="#fff3cf"/>'
     + peak(52, 84, 80, 70, 190, '#a8485f', '#d2685f', '#fff6e3', '#e9b9a7') + peak(176, 112, 60, 60, 190, '#a8485f', '#d2685f', '#fff6e3', '#e9b9a7')
