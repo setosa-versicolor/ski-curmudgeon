@@ -29,6 +29,10 @@ each grab, and the bass comes back as he lands. (On or off in Settings. How it w
 twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. Once down, they gather below the finish to cheer, like skittles. After a crash
 he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis on). Cutting through the woods costs him his place.
 
+**Racing friends:** pick The Hootenanny, then Race friends, and send them the link. Up to seven, each on their own screen; anyone there can start it, and
+everyone's off together. You're Chuck to yourself, and a Hoo to everybody else. For now friends ski through each other, and there are no other Hoos. The race
+doesn't stop for a menu. (Times and places against friends aren't kept as records.)
+
 **The Big Whoomph:** a race against the Hoos and an avalanche. One of them yodels, the mountain lets go, and it's
 every skier for himself down an open face, any line you like. The avalanche never drops far behind, and surges past on both sides to
 hem him in: a fall costs most of his lead, a slow one the race. Hoos you knock down may not get up in time. At the
@@ -53,6 +57,10 @@ On GitHub Pages: Settings → Pages → Deploy from a branch → `main`, `/ (roo
 stamps every file's address with a version, so a returning player never gets a mix of old and new.
 `npm run check` says whether it's up to date.
 
+**The relay**, for racing friends, isn't on GitHub Pages, and pushing doesn't change it. After changing anything in `relay/`, put it up from that folder with
+`npx wrangler deploy`. It only answers the game's own page and `localhost` (`HOMES` in `worker.js`), and its address is `RELAY` in `src/friends.js`: change both for a
+copy of your own. To try a change first, `npx wrangler dev` there, and open the game with `&relay=local`. If it's ever down, only racing friends stops working.
+
 ## How it's laid out
 
 | | |
@@ -70,6 +78,8 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/run.js` | A run: start, finish, bounds, wipeouts, records. |
 | `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
 | `src/race.js` | A race: the Hoos' own steering, everyone bumping into everyone, who's in front. Who they are and how good is `FIELD`. |
+| `src/lobby.js`, `src/guests.js`, `src/friends.js` | Racing friends: the card where they gather, and the names over their heads; friends in a race in place of the Hoos; and the line to them, with how each is shown where he is by now, not where he was when he said so. |
+| `relay/` | What joins them up: a small server on Cloudflare (a Worker, with a Durable Object for each room), as GitHub Pages can only hand out files. `rules.js` has who gets in and what counts as a race. |
 | `src/avalanche.js`, `src/avalanchelook.js` | The avalanche in a race: where its front is and how fast it comes, and the lumps of snow it drives along; and the cloud and mist it's drawn as. |
 | `src/snow/clumps.js` | Lumps of snow as real things: they fall, roll, spin, knock into each other, grow and break up. The avalanche's lumps and the billows of its cloud, and the blocks on The Groaner. Each of those only nudges them to keep up. |
 | `src/snow/balls.js`, `src/snow/ballslook.js` | Deep snow clumping: lumps come off his skis, off a hard landing, and off steep banks as he goes by, roll down as real things, pick up snow as they go, leave a groove, and burst on whatever they hit hard. |

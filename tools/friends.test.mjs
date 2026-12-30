@@ -1,0 +1,75 @@
+// Racing friends: who gets into a room (relay/rules.js), what's sent (src/friends.js), and a race seen from another screen
+// (src/guests.js), on The Hootenanny itself with the Hoos' own skiing to stand in for the friends'.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { MOST, LEAD, LONGEST, tidy, seat, newRace, over, view } from '../relay/rules.js';
+import { Follow, pack, unpack, newRoom, isRoom } from '../src/friends.js';
+import { buildMountain } from '../src/mountain.js';
+import { Race } from '../src/race.js';
+import { Guests } from '../src/guests.js';
+
+const who = (...slots) => slots.map((slot) => ({ key: `k${slot}`, slot, name: `N${slot}` }));
+
+test('a name is short, and there’s nothing in it that can’t be seen', () => {
+  assert.equal(tidy('  Sam \n  the\u202E Great\u0000 and Terrible '), 'Sam the Great an'); assert.equal(tidy(null), ''); assert.equal([...tidy('⛷️'.repeat(30))].length <= 16, true);
+});
+test('seven get in, each in a place of their own; the eighth doesn’t', () => {
+  const here = []; for (let i = 0; i < MOST; i++) { const slot = seat(here, null, `k${i}`, null, 0); assert.equal(slot, i); here.push({ key: `k${i}`, slot, name: '' }); }
+  assert.equal(seat(here, null, 'late', null, 0), null); assert.equal(seat(here.slice(1), null, 'late', null, 0), 0);
+});
+test('somebody whose line drops mid-race has their place kept, till it’s over', () => {
+  const race = newRace(who(0, 1, 2), 1, 1000), here = who(0, 2);
+  assert.equal(seat(here, race, 'new', null, 2000), 3); assert.equal(seat(here, race, 'k1', null, 2000), 1);
+  for (const r of race.racers) r.time = 50; assert.equal(seat(here, race, 'new', null, 60000), 1);
+});
+test('a race is over when everyone’s down, given up or gone; or it’s been far too long', () => {
+  const race = newRace(who(0, 1, 2), 1, LEAD), here = who(0, 1, 2); assert.ok(over(null, here, 0)); assert.ok(!over(race, here, 5000));
+  race.racers[0].time = 48; race.racers[1].out = true; assert.ok(!over(race, here, 60000)); assert.ok(over(race, who(0, 1), 60000)); assert.ok(over(race, here, LEAD + LONGEST + 1));
+});
+test('nobody’s told anybody’s key', () => { assert.ok(!JSON.stringify(view(who(0, 1), newRace(who(0, 1), 1, 0), 0)).includes('"k')); });
+test('a room’s code is one the relay will take', () => { for (let i = 0; i < 50; i++) assert.ok(isRoom(newRoom())); assert.ok(!isRoom('new') && !isRoom(null)); });
+test('where he is goes into bytes and comes out again; nonsense doesn’t', () => {
+  const p = { t: 12.5, x: -301.25, y: 88.5, z: 412.75, vx: 20, vy: -8, vz: -3, h: 2.5, flip: -7, pitch: 0.2, roll: -0.4, steer: -1, tuck: 0.5, lat: 3, plough: 0, skid: 0.33, airT: 1.2, pole: 0.31, on: true, air: true }, q = unpack(pack(p));
+  for (const k of ['t', 'x', 'y', 'z', 'vx', 'h', 'flip', 'airT', 'pole', 'skid']) assert.ok(Math.abs(p[k] - q[k]) < 0.021, k); assert.ok(q.on && q.air && Math.abs(q.lat - 1.27) < 0.01);
+  assert.equal(unpack(pack({ ...p, pole: null })).pole, null); assert.equal(unpack(new ArrayBuffer(9)), null); assert.equal(unpack(pack({ ...p, x: NaN })), null); assert.equal(unpack(pack({ ...p, y: 1e9 })), null);
+  assert.ok(pack(p).byteLength <= 128);
+});
+
+// ---------- the race ----------
+const L = buildMountain(JSON.parse(readFileSync(new URL('../courses/the-hootenanny.json', import.meta.url))));
+const nobody = () => ({ keys: new Set(), stick: { x: 0, y: 0 }, pos: { x: 0, y: 0, z: 0 }, hv: { x: 0, y: 0 }, vel: { x: 0, y: 0, z: 0 }, tumble: null });
+const ctx = () => ({ L, player: nobody(), puffs: { burst() {}, spawn() {} }, trail: null, sound: null, toast() {} });
+const chuck = () => ({ on: false, held: false, s: {} });
+const seen = (r) => (r.state === 'ski' ? { ...r.skis.s, on: true, pole: null } : { on: false, x: r.x, y: r.y, z: r.z, h: 0 });
+
+test('friends are seen where they are, a tenth of a second and more away, and with some of it lost; falls and all', () => {
+  const real = new Race(ctx(), chuck()); real.line();
+  const race = new Race(ctx(), chuck()), guests = new Guests(race, () => now), post = []; let now = 0;
+  const list = [0, 1, 2, 3].map((slot) => ({ slot, name: slot === 2 ? 'Sam' : '', time: null, out: false, here: true })); guests.begin({ n: 1, at: 3000, racers: list }, 3); race.line();
+  assert.equal(race.racers.length, 3); assert.equal(race.racers[2].name, 'Sam'); assert.equal(race.racers[0].name, 'Postie Pip'); assert.ok(race.held);
+  // (To line their clocks up: both go off at 3 s.)
+  real.t = -3; const off = [], jolts = []; let falls = 0, up = 0, sent = 0; const last = new Map();
+  for (let f = 0; f < 60 * 75; f++) {
+    const dt = 1 / 60; now += dt * 1000; const t = (now - 3000) / 1000; real.update(dt); race.chuck.s = 2000; real.chuck.s = 500;   // (nobody to wait for, or chase)
+    if (f === 60 * 20) real.racers[1].skis.crash('edge');
+    if (f % 4 === 0) for (const r of real.racers.slice(0, 3)) { sent++; if (Math.random() > 0.05) post.push({ at: now + 90 + Math.random() * 60, b: pack({ ...seen(r), t }), i: r.i }); }
+    for (let i = post.length - 1; i >= 0; i--) if (post[i].at <= now) { const p = unpack(post[i].b); p.slot = post[i].i; guests.heard(p); post.splice(i, 1); }
+    race.update(dt);
+    race.racers.forEach((r, i) => {
+      const o = real.racers[i]; if (r.state !== 'ski') { falls++; last.delete(r); return; }
+      if (t > 1 && o.state === 'ski') { up++; off.push(Math.hypot(r.x - o.x, r.y - o.y, r.z - o.z)); }
+      const was = last.get(r); if (was && t > 1 && o.state === 'ski') jolts.push(Math.hypot(r.x - was.x, r.y - was.y) - Math.hypot(o.x - was.ox, o.y - was.oy)); last.set(r, { x: r.x, y: r.y, ox: o.x, oy: o.y });
+    });
+  }
+  const at = (a, q) => [...a].sort((x, y) => x - y)[Math.floor(a.length * q)], j = jolts.map(Math.abs);
+  console.log(`# out by: middling ${at(off, 0.5).toFixed(2)} m, 95 in 100 ${at(off, 0.95).toFixed(2)} m, 99 in 100 ${at(off, 0.99).toFixed(2)} m; a frame's jolt, 99 in 100: ${at(j, 0.99).toFixed(3)} m`);
+  assert.ok(at(off, 0.5) < 0.35 && at(off, 0.95) < 1.2, 'where they are'); assert.ok(at(j, 0.99) < 0.25, 'smoothly'); assert.ok(falls > 30, 'the fall was seen'); assert.ok(race.racers.every((r) => r.s > L.run.finish - 5), 'all the way down');
+});
+test('who won is by the times, whoever’s are heard of first; and the Hoos have their race back after', () => {
+  let now = 0; const race = new Race(ctx(), chuck()), guests = new Guests(race, () => now), list = [0, 1, 2].map((slot) => ({ slot, name: 'ABC'[slot], time: null, out: false, here: true })), at = 1000;
+  guests.begin({ n: 1, at, racers: list }, 0); race.line(); now = 60000; race.t = 59; race.chuck.finished = 50.2; guests.rank(); assert.equal(race.result().place, 1);
+  list[1].time = 50.1; assert.deepEqual(guests.told({ racers: list }), ['B is down!']); assert.equal(race.result().place, 2); assert.equal(race.result().winner.name, 'B');
+  list[2].here = false; assert.deepEqual(guests.told({ racers: list }), ['C has gone.']); assert.deepEqual(guests.told({ racers: list }), []); assert.equal(race.racers[1].out, 'gone');
+  guests.off(); race.line(); assert.equal(race.racers.length, 7); assert.equal(race.racers[1].name, 'Officer Bristle'); assert.ok(race.racers.every((r) => r.state === 'ski' && !r.finished));
+});

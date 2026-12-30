@@ -1,0 +1,92 @@
+// Racing friends: the card where they gather. One of them starts it, and sends the others a link; whoever opens it is in.
+// When anyone says so they're all off together, and afterwards it's back here. (The line between them: friends.js. The race: guests.js.)
+import { Friends, SAYS, newRoom, isRoom, pack, unpack } from './friends.js';
+import { Guests } from './guests.js';
+import { FIELD } from './race.js';
+import { clock } from './run.js';
+import { Vector3 } from 'three';
+
+export const COURSE = 'the-hootenanny';
+const NAME = 'skicurmudgeon.name', $ = (id) => document.getElementById(id);
+const SKIS = ['#2f6bd0', '#1f2f5c', '#7a4a9e', '#e07a2e', '#e98aa8', '#f2c14e', '#7a5a3a'];   // (each Hoo's: hoo.js)
+const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+export class Lobby {
+  // show(id): that card, or none. tap(el, fn): a button. relay: another one than the real one, for trying things out.
+  // tidy(): everyone's skis put where they are. (The game does it as it goes; behind this card it isn't going.)
+  constructor({ run, player, camera, show, results, toast, tap, tidy, touch, relay }) {
+    Object.assign(this, { run, player, camera, show, results, toast, tidy, touch, relay }); this.line = null; this.racing = false; this.n = 0; this.how = 'off'; this.saidAt = 0; this.tags = new Map(); this.v = new Vector3();
+    const name = $('lName'); try { name.value = localStorage.getItem(NAME) ?? ''; } catch { /* private mode */ }
+    // (What's typed here isn't for the skis.)
+    for (const ev of ['keydown', 'keyup']) name.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'keydown' && (e.key === 'Enter' || e.key === 'Escape')) name.blur(); });
+    name.addEventListener('change', () => { try { localStorage.setItem(NAME, name.value); } catch { /* private mode */ } this.line?.call(name.value); });
+    tap($('lSend'), () => this.send()); tap($('lStart'), () => { if (!$('lStart').disabled) this.line?.start(); }); tap($('lLeave'), () => this.leave());
+    setInterval(() => { if (this.line && !this.racing) this.fill(); }, 1000);
+  }
+  get on() { return !!this.line; }
+  get link() { const u = new URL(location.pathname, location.origin); u.searchParams.set('course', COURSE); u.searchParams.set('room', this.line.code); return u.href; }
+
+  // In: to one he's been asked to, or a new one.
+  open(code = null) {
+    if (!this.line) {
+      const fresh = !isRoom(code); this.n = 0; this.how = 'off'; this.guests = null;
+      this.line = new Friends(fresh ? newRoom() : code, $('lName').value, { who: (room) => this.who(room), at: (bytes) => { const p = unpack(bytes); if (p) this.guests?.heard(p); }, line: (how) => { this.how = how; this.fill(); } }, this.relay);
+      this.guests = new Guests(this.run.race, () => this.line?.now ?? 0); this.address(this.line.code); this.run.toTop(true);
+    }
+    this.gather();
+  }
+  // Back to the others. (In the middle of a race: he's had enough of it.)
+  gather() { if (this.racing) { this.line.out(this.n); this.stop(); } this.run.toTop(true); this.tidy(); this.fill(); this.show('lobby'); this.results.hide(); }
+  leave() {
+    this.stop(); this.line?.leave(); this.line = null; this.guests?.off(); this.guests = null; this.address(null); this.run.toTop(true); this.show(null);
+  }
+  stop() { this.racing = false; if (this.line) this.line.steady = false; for (const e of this.tags.values()) e.remove(); this.tags.clear(); }
+  // (On the address too: loaded again, he's back with them.)
+  address(code) { const u = new URL(location.href); if (code) { u.searchParams.set('course', COURSE); u.searchParams.set('room', code); } else u.searchParams.delete('room'); history.replaceState(null, '', u); }
+
+  async send() {
+    const url = this.link, b = $('lSend');
+    if (this.touch && navigator.share) { try { await navigator.share({ title: 'Ski Curmudgeon', text: 'Race me down The Hootenanny!', url }); } catch { /* thought better of it */ } return; }
+    try { await navigator.clipboard.writeText(url); b.textContent = 'Copied! Now send it'; } catch { getSelection().selectAllChildren($('lLink')); b.textContent = 'Copy it from here'; }
+    clearTimeout(this.said); this.said = setTimeout(() => { b.textContent = this.sendWord; }, 2500);
+  }
+  get sendWord() { return this.touch && navigator.share ? 'Send the link' : 'Copy the link'; }
+
+  // Something's changed: who's there, or how the race is going.
+  who(room) {
+    const R = room.race, me = R?.racers.find((r) => r.slot === this.line.slot);
+    if (R && me && R.n !== this.n && !R.over && me.time == null && !me.out && this.line.now < R.at + 2000) {
+      this.n = R.n; this.racing = this.line.steady = true; this.guests.begin(R, me.slot); $('lName').blur(); this.show(null); this.results.hide(); this.run.toTop(true);
+    }
+    if (R && R.n === this.n) { for (const line of this.guests.told(R)) if (this.racing && !this.run.end) this.toast(line); this.run.settle(); this.results.again(this.run.end); }
+    this.fill();
+  }
+  // Over the line; or he cut through the woods, and it doesn't count.
+  home(end) { if (!this.racing) return; if (end.cut) this.line.out(this.n); else this.line.home(this.n, this.run.race.chuck.finished); }
+  // And that's him done, as far as the others can see.
+  done() { if (!this.racing) return; this.line.say(pack(this.guests.where(this.player, true))); this.stop(); }
+
+  // The card, as things are.
+  fill() {
+    const { line } = this; if (!line) return; const room = this.how === 'on' ? line.room : null, R = room?.race, busy = !!R && !R.over, all = room?.players ?? [], slot = line.slot;
+    $('lSay').textContent = this.how === 'full' ? 'That race is full: there are only seven Hoos to be.' : !room ? 'Finding the others…' : busy ? 'They’re on their way down. You’re in the next one.' : all.length < 2 ? 'Send a friend the link. When they open it, they’ll turn up here.' : 'Everybody here? Then whoever’s quickest starts it.';
+    $('lLink').textContent = this.link.replace(/^https?:\/\//, ''); if (!$('lSend').textContent) $('lSend').textContent = this.sendWord;
+    const rows = all.map((p) => {
+      const r = R?.racers.find((q) => q.slot === p.slot), did = !r ? '' : r.time != null ? clock(r.time, 2) : r.out ? 'gave up' : busy ? 'racing' : '', me = p.slot === slot;
+      const li = make('li', me ? 'me' : ''), dot = make('i'), who = make('b', '', me ? 'You' : p.name || FIELD[p.slot].name); dot.style.background = SKIS[p.slot];
+      if (me || p.name) who.append(make('small', '', me ? `to them, you’re ${FIELD[p.slot].name}` : FIELD[p.slot].name)); li.append(dot, who, make('span', '', did)); return li;
+    });
+    $('lWho').replaceChildren(...rows); const go = $('lStart'); go.disabled = !room || busy || all.length < 2; go.textContent = busy ? 'Racing…' : R?.over && all.length > 1 ? 'Race again' : 'Start the race';
+  }
+
+  // Every frame of a race: say where he is, now and then; and names over the others' heads.
+  step() {
+    if (!this.racing) return; const now = performance.now();
+    if (now - this.saidAt > 1000 / SAYS - 6) { this.saidAt = now; this.line.say(pack(this.guests.where(this.player))); }
+    for (const r of this.run.race.racers) {
+      let e = this.tags.get(r); if (!e) { e = make('div', 'who', r.name); document.body.append(e); this.tags.set(r, e); }
+      const v = this.v.set(r.x, r.z + 2.5, -r.y).project(this.camera), far = Math.hypot(r.x - this.player.pos.x, r.y - this.player.pos.y), seen = !r.out && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && far < 140;
+      e.style.visibility = seen ? '' : 'hidden'; if (seen) { e.style.opacity = far > 100 ? 0.6 : 1; e.style.transform = `translate(${((v.x + 1) * innerWidth / 2).toFixed(1)}px,${((1 - v.y) * innerHeight / 2).toFixed(1)}px) translate(-50%,-100%)`; }
+    }
+  }
+}

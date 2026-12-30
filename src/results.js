@@ -32,13 +32,16 @@ export class Results {
     $('rMedal').innerHTML = end.medal ? medal(end.medal) : ''; $('rMedal').setAttribute('aria-label', end.medal ? `${MEDALS[end.medal]} medal` : '');
     $('rRows').replaceChildren(...end.rows.filter((q) => q && q[1]).map(([what, much]) => { const d = make('div'); d.append(make('dd', '', much), make('dt', '', what)); return d; }));
     $('rBoard').replaceChildren(...(end.board ?? []).map(([what, much, me]) => { const d = make('li', me ? 'me' : ''); d.append(make('b', '', what), make('span', '', much)); return d; }));
-    $('rNews').textContent = end.news.length ? `New record${end.news.length > 1 ? 's' : ''}: ${end.news.join(', ')}` : ''; $('rAgain').textContent = end.race ? 'Race again' : 'Ski it again';
+    $('rNews').textContent = end.news.length ? `New record${end.news.length > 1 ? 's' : ''}: ${end.news.join(', ')}` : ''; $('rAgain').textContent = end.race ? 'Race again' : 'Ski it again'; $('rAgain').classList.toggle('primary', !!end.pals); $('rPick').classList.toggle('primary', !end.pals);
   }
+  // (More's been heard of how it went: friends still on their way down.)
+  again(end) { if (this.open && end) this.fill(end); }
   big(k) { const { value, show } = this.end; if (value != null) $('rBig').textContent = show(value * k); }
 
   show(end) {
     // (If there's more to say than there was at the line, the map has less room.)
-    this.fill(end); this.el.classList.add('ready'); if (this.box.clientWidth !== this.w || this.box.clientHeight !== this.h) this.size(); this.open = true; this.stay = false; this.t = 0; this.drawn = 0; this.said = 0; this.ended = false; this.map.work();
+    this.fill(end); this.el.classList.add('ready'); if (this.box.clientWidth !== this.w || this.box.clientHeight !== this.h) this.size(); this.open = true; this.stay = !!end.pals;   // (with friends waiting, it's not on to anywhere else)
+    this.t = 0; this.drawn = 0; this.said = 0; this.ended = false; this.map.work();
     const P = this.map.pts, n = this.n = P.length - 1; this.map.trace(); this.fastest = Math.max(12, this.map.top ?? 0, ...P.map((p) => p.v));
     // (When he gets to each point: not as fast as he did, but slower where he was slower, a little.)
     this.when = [0]; for (let i = 1; i <= n; i++) this.when.push(this.when[i - 1] + (P[i].cut ? 0 : 1 / (0.55 + P[i].v / this.fastest))); const all = this.when[n] || 1; this.when = this.when.map((q) => q / all);

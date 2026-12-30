@@ -84,6 +84,7 @@ export class Race {
       r.rag = new HooRag(hoo?.m ?? BODY, hoo?.scale ?? 1.35);
       return r;
     });
+    this.bots = this.racers; this.guests = null;   // (guests: friends, in place of the Hoos: guests.js)
     this.all = [this.chuck, ...this.racers];
     this.slide = ctx.L.course.avalanche ? new Avalanche(ctx.L, ctx.L.course.avalanche) : null;
     this.falls = ctx.L.course.falls ? this.tumbling(new Falls(ctx.L, rng(`${ctx.L.course.id} falls`), ctx.lite ? { many: 84, coarse: true } : {})) : null;
@@ -92,6 +93,7 @@ export class Race {
 
   // Everyone back to the gate. Chuck's in the middle of it (run.js has put him there).
   line() {
+    if (this.guests) { this.guests.line(); return; }
     const R = this.L.run, n = this.racers.length, order = [...this.racers].sort(() => Math.random() - 0.5);
     order.forEach((r, i) => {
       const w = (Math.floor(i / 2) + 1) * SPACE * (i % 2 ? 1 : -1), [x, y] = R.at(R.top, w), h = R.headingAt(R.top);
@@ -110,7 +112,7 @@ export class Race {
   update(dt) {
     const { ctx } = this, R = this.L.run;
     // Three, two, one…
-    this.t += dt;
+    this.t = this.guests ? this.guests.time() : this.t + dt;
     if (this.t < 0) { const k = Math.min(3, Math.floor((this.t + this.late + COUNT * 3) / COUNT) + 1); if (k > this.lit && this.t + this.late > -COUNT * 3) { this.lit = k; if (this.slide) this.yodel(k); else ctx.sound?.light(false); ctx.onLight?.(4 - k); } }
     else if (this.held) { this.hold(false); if (this.slide) { for (const r of this.racers) if (r.hoo) r.hoo.yodel = 0; } else ctx.sound?.light(true); ctx.onLight?.(0); }
     // Where everyone is.
@@ -121,12 +123,13 @@ export class Race {
     me.up = me.skis.on && !tumbling; { const f = R.frame(me.x, me.y); me.s = f.s; me.w = f.w; }
     if (me.up || tumbling) me.kept = Math.max(me.kept, Math.min(me.s, me.kept + 60 * dt + 1));
     if (this.slide) this.sweep(dt);
-    for (const r of this.racers) this.racer(r, dt);
+    for (const r of this.racers) if (this.guests) this.guests.step(r, dt); else this.racer(r, dt);
     if (this.falls && this.t > 0) this.falls.update(dt, this.all, me);
-    if (!this.held) this.collide();
+    if (!this.held && !this.guests) this.collide();
     this.mark();
     // Who's over the line, and who's in front.
-    for (const r of this.all) if (!r.finished && !r.out && r.s > R.finish && this.t > 0) { r.finished = this.t; r.rank = ++this.done; }
+    // (Friends say so themselves: only their own screen knows to the hundredth.)
+    for (const r of this.guests ? [me] : this.all) if (!r.finished && !r.out && r.s > R.finish && this.t > 0) { r.finished = this.t; r.rank = ++this.done; this.guests?.rank(); }
     this.place = me.finished ? me.rank : 1 + this.racers.filter((r) => r.finished || (!r.out && (me.out || r.s > me.s))).length;
   }
 
@@ -418,7 +421,7 @@ export class Race {
   bowled() { return this.racers.filter((r) => r.state === 'down' && this.t - r.bowledAt < 3).length; }
 
   // How it ended, for him.
-  result() { const me = this.chuck, first = this.racers.filter((r) => r.finished).sort((a, b) => a.finished - b.finished)[0]; return { lost: this.racers.filter((r) => r.out).length, place: me.rank, of: this.all.length, downed: me.downed, winner: first ?? null, by: first ? me.finished - first.finished : 0 }; }
+  result() { const me = this.chuck, first = this.racers.filter((r) => r.finished).sort((a, b) => a.finished - b.finished)[0]; return { lost: this.guests ? 0 : this.racers.filter((r) => r.out).length, place: me.rank, of: this.all.length, downed: me.downed, winner: first ?? null, by: first ? me.finished - first.finished : 0 }; }
 }
 // (Stand-ins, for tests.)
 const thing = () => ({ position: { copy() {}, clone: () => new Vector3() }, quaternion: { copy() {}, clone: () => ({ setFromUnitVectors() {}, premultiply() {}, setFromEuler() {} }) }, visible: false });
