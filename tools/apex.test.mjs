@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { GateRun, GATE_POINTS, spinOf } from '../src/challenge.js';
 import { medalFor } from '../src/story.js';
 
 const read = name => JSON.parse(readFileSync(new URL(`../courses/${name}.json`, import.meta.url)));
 const course = read('apex-line'), goals = read('index').find(c => c.id === course.id).medals;
 
-test('five called tricks and a finish on the deadline earn at least bronze', () => {
+test('five called tricks and a finish, however long he takes, earn at least bronze', () => {
   const c = new GateRun(course);
   c.step(course.banner.at, 0, 12, true);
   assert.equal(c.time, 0);
@@ -21,7 +21,7 @@ test('five called tricks and a finish on the deadline earn at least bronze', () 
     c.step(g.at + g.short, g.across, 0.9, true, false, state);
   }
   assert.equal(c.finished, false);
-  c.step(course.finish, 0, c.limit - c.time, true);
+  c.step(course.finish, 0, 300, true);
   assert.equal(c.finished, true);
   assert.equal(c.failure, '');
   assert.equal(c.cleared, 5);
@@ -50,13 +50,14 @@ test('missing a gate or tumbling across it ends the attempt', () => {
   }
 });
 
-test('clock starts at the banner and keeps running through crashes', () => {
+test('clock starts at the banner and keeps running through crashes, but never ends it', () => {
   const c = new GateRun(course);
   c.step(course.banner.at + course.banner.at - course.start, 0, 2, true);
   assert.equal(c.time, 1);
-  c.step(c.s, 0, c.limit, false);
-  assert.equal(c.failure, 'Time up');
-  assert.equal(c.finished, true);
+  c.step(c.s, 0, 600, false);
+  assert.equal(c.time, 601);
+  assert.equal(c.failure, '');
+  assert.equal(c.finished, false);
 });
 
 import { buildMountain } from '../src/mountain.js';
@@ -108,7 +109,7 @@ test('straight lining fails and an unfinished quarter turn crashes', () => {
   assert.equal(ride(60, Math.PI / 2).c.failure, 'Crashed on jump 1');
 });
 
-for (const fps of [30, 60]) test(`five called tricks within the clock at ${fps} fps`, () => {
+for (const fps of [30, 60]) test(`five called tricks, top to bottom, at ${fps} fps`, () => {
   const { c, jumps } = ride(fps);
   assert.equal(c.failure, '');
   assert.ok(c.finished && c.cleared === 5);
@@ -190,4 +191,9 @@ test('a gate goes by what the trick is called: if it says 360, landed, it is one
     c.step(g.at, g.across, 1, true, true, state); c.step(g.at + g.short, g.across, 1, true, false, state);
     assert.equal(Math.abs(spinOf(state.spinAcc)), Math.abs(g.spin)); assert.equal(c.failure, '', `${off} degrees off ${g.spin || 'a flip'}`);
   }
+});
+
+test('on every course the finish comes well before the snow runs out (or he’s sent back to the top short of it)', () => {
+  const dir = new URL('../courses/', import.meta.url);
+  for (const f of readdirSync(dir)) { const c = JSON.parse(readFileSync(new URL(f, dir))); if (c.bounds && c.finish) assert.ok(c.bounds.bottom > c.finish + 60, `${c.id}: finish ${c.finish}, sent back at ${c.bounds.bottom}`); }
 });

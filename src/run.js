@@ -235,7 +235,7 @@ export class SkiRun {
       const c = this.challenge;
       this.end.title = c.failure || 'All gates clear!';
       this.end.say = cut ? 'Back to the top for another shot.' : 'All five tricks landed!';
-      this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Do each trick, or better, and land in blue within ${c.limit} s.`] : this.end.notes)];
+      this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Do each trick, or better, and land in blue.`] : this.end.notes)];
     }
     // (Friends: with one of them right there it's too close to call, till the others' screens have had their say.)
     if (pals) this.settle(); const close = pals && !cut && race.racers.some((r) => !r.out && (r.finished ? Math.abs(r.finished - time) < 0.4 : r.s > L.run.finish - 12));
@@ -349,7 +349,7 @@ export class SkiRun {
     const s = this.skis.s, { L, player } = this.ctx;
     // (How near it is, on the bar.)
     if (this.challenge) {
-      const c = this.challenge, left = Math.max(0, c.limit - c.time), gate = c.gates[c.cleared];
+      const c = this.challenge, gate = c.gates[c.cleared];
       const delta = gate ? gate.across - c.w : 0;
       const line = !gate ? 'Finish' : Math.abs(delta) <= gate.gate * 0.65 ? 'Ahead' : delta > 0 ? 'Left' : 'Right';
       const angle = gate?.flip ? s.flipAcc : s.spinAcc;
@@ -357,7 +357,7 @@ export class SkiRun {
       const task = gate ? ` · G${c.cleared + 1}  ${trickName(gate)}` : '';
       const speed = this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!';
       const rail = this.skis.on && s.rail;
-      return { label: `${speed} · ${left.toFixed(1)} s · ${c.failure || cue}${c.failure ? '' : task} · ${this.tricks.label} pts`, value: left / c.limit, tip: rail ? -rail.bal : undefined, warn: left < 6 || (rail && Math.abs(rail.bal) > 0.6), alarm: left < 6 };
+      return { label: `${speed} · ${c.failure || cue}${c.failure ? '' : task} · ${this.tricks.label} pts`, value: c.cleared / c.gates.length, tip: rail ? -rail.bal : undefined, warn: !!rail && Math.abs(rail.bal) > 0.6 };
     }
     if (this.race?.slide && !this.race.held && !this.done) { const n = this.race, d = Math.max(0, Math.round(n.slide.near)); return { label: `${ordinal(n.place)} of ${n.all.length} · AVALANCHE ${d} m · ${this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!'}`, value: 1 - d / 75, warn: d < 28, alarm: true }; }
     if (this.race?.chaser?.roll.on && this.race.chaser.head.state === 'roll' && !this.done) { const n = this.race, d = Math.round(n.chaser.roll.near); return { label: `${ordinal(n.place)} of ${n.all.length} · SNOWBALL ${d} m · ${this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!'}`, value: 1 - d / 40, warn: d < 12, alarm: true }; }

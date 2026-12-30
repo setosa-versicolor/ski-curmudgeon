@@ -28,7 +28,7 @@
   "start": 40,
   "finish": 713,
   "bounds": {
-    "bottom": 680,
+    "bottom": 820,
     "side": 70
   },
   "powder": {
@@ -207,7 +207,5 @@
     "at": 54,
     "text": "APEX LINE"
   },
-  "challenge": {
-    "limit": 32
-  }
+  "challenge": true
 }

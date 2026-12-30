@@ -17,7 +17,7 @@ export function startFlyover(L, camera, touch, onStart, preview) {
       #flyover i{position:absolute;bottom:0;width:100%;height:4px;transform-origin:left;background:#75dcff}
     </style>
     <section><div><b>Slopestyle</b><span></span><strong>Apex Line</strong>
-    ${R.kickers.length} tricks · Hold grabs while turning · Land in blue · ${L.course.challenge.limit} sec</div>
+    ${R.kickers.length} tricks · Hold grabs while turning · Land in blue</div>
     <button>Skip preview</button></section><i></i>`;
   document.body.append(panel);
   const button = panel.querySelector('button'), bar = panel.querySelector('i'), label = panel.querySelector('span');

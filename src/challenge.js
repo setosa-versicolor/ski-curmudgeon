@@ -18,7 +18,6 @@ const enough = (did, asked) => !asked || did * Math.sign(asked) >= Math.abs(aske
 export class GateRun {
   constructor(course) {
     this.gates = course.kickers.filter(k => k.gate > 0);
-    this.limit = course.challenge.limit;
     this.start = course.banner.at;
     this.finish = course.finish;
     this.s = course.start;
@@ -45,7 +44,7 @@ export class GateRun {
     this.grabbed = this.hold >= HELD && angle - this.startAngle >= 60;
   }
 
-  // Interpolate crossings so the gate edge and deadline work even at low frame rates.
+  // Interpolate crossings so the gate edge and the time (kept to tell him afterwards: he's as long as he likes) are right even at low frame rates.
   step(s, w, dt, skiing, air, state) {
     if (this.finished) return;
     const fraction = at => (at - this.s) / (s - this.s);
@@ -77,7 +76,6 @@ export class GateRun {
         else { this.cleared++; this.pending = false; }
       }
     }
-    if (this.time > this.limit + 1e-9) this.failure ||= 'Time up';
     this.finished = finish || !!this.failure;
     this.s = s;
     this.w = w;
