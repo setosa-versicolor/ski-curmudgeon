@@ -119,7 +119,7 @@ export class SkiRun {
       if (L.course.challenge) this.challenge = new GateRun(L.course);
       const [x, y] = R.at(R.top, this.race?.guests?.gate ?? 0);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
-      this.skis.equip(x, y, R.headingAt(R.top));
+      this.skis.equip(x, y, R.headingAt(R.top)); player.rig.clean?.();
       this.race?.line(); if (this.told) this.told = this.told.slip ? { slip: 1 } : {};
     };
     if (quiet) go(); else fade(go);
@@ -235,7 +235,7 @@ export class SkiRun {
       const c = this.challenge;
       this.end.title = c.failure || 'All gates clear!';
       this.end.say = cut ? 'Back to the top for another shot.' : 'All five tricks landed!';
-      this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Match each trick and land in blue within ${c.limit} s.`] : this.end.notes)];
+      this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Do each trick, or better, and land in blue within ${c.limit} s.`] : this.end.notes)];
     }
     // (Friends: with one of them right there it's too close to call, till the others' screens have had their say.)
     if (pals) this.settle(); const close = pals && !cut && race.racers.some((r) => !r.out && (r.finished ? Math.abs(r.finished - time) < 0.4 : r.s > L.run.finish - 12));

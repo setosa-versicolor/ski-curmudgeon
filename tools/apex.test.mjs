@@ -145,8 +145,8 @@ test('short, long and off-center landings earn no gate credit', () => {
   }
 });
 
-test('a clean straight air, wrong direction and an extra rotation fail', () => {
-  for (const spin of [0, -2 * Math.PI, 4 * Math.PI]) {
+test('a clean straight air, the wrong direction and too little rotation fail', () => {
+  for (const spin of [0, -2 * Math.PI, -4 * Math.PI, Math.PI]) {
     const c = new GateRun(course), g = c.gates[0];
     c.step(g.at, g.across, 4, true, true);
     c.step(g.at + g.short, g.across, 2, true, false, {spinAcc: spin, flipAcc: 0});
@@ -166,5 +166,20 @@ test('the specified grab must overlap the turn in one continuous hold', () => {
     state.spinAcc = -2 * Math.PI;
     c.step(g.at + g.short, g.across, 2, true, false, state);
     assert.match(c.failure, /Hold Nose/);
+  }
+});
+
+test('more than was asked for still clears the gate: farther round, a flip as well, other grabs too', () => {
+  const turn = Math.PI * 2, by = (k) => course.kickers[k];
+  for (const [g, spin, flip, grabs] of [[by(0), 1.5, 0, []], [by(0), 1, -1, []], [by(3), 2.5, 0, ['Tail', 'Safety']], [by(3), 2.5, 0, ['Safety', 'Tail']], [by(2), 0, -2, ['Tail']], [by(2), 1, -1, ['Nose', 'Tail']], [by(4), -2, 0, ['Nose', 'Double Japan', 'Tail']]]) {
+    const c = new GateRun({...course, kickers: [g]}), state = {spinAcc: 0, flipAcc: 0, grab: null};
+    c.step(g.at, g.across, 0.01, true, true, state);
+    grabs.forEach((grab, i) => { for (const part of [0, 1]) {
+      state.grab = grab; const k = (i + part) / grabs.length; state.spinAcc = spin * turn * k; state.flipAcc = flip * turn * k;
+      c.step(g.at + 5 + i, g.across, 0.3, true, true, state);
+    } });
+    state.grab = null; state.spinAcc = spin * turn; state.flipAcc = flip * turn;
+    c.step(g.at + g.short, g.across, 0.5, true, false, state);
+    assert.equal(c.failure, '', `${spin} spins, ${flip} flips, ${grabs}`); assert.equal(c.cleared, 1);
   }
 });

@@ -777,6 +777,8 @@ export class CharacterRig {
   // As cover fades the patches thin out and the clumps drop off one by one.
   // (Wherever it is on him: caked.js. setCover: this much, all over.)
   setCover(v) { this.caked.set(v); this.snowedOn(); }
+  // Not a flake on him: what he fell in, and what's fallen on him. (Gone, not dropped: nothing's left lying about.)
+  clean() { for (const cl of this.clumps) cl.mesh.visible = false; this.setCover(0); this.snow = this.shakeT = 0; }
   snowedOn() {
     this.cover = this.coverU.value = this.caked.most;
     for (const cl of this.clumps) {

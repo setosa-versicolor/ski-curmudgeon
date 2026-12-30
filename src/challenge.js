@@ -1,10 +1,14 @@
 // Course coordinates are metres downhill (s) and to the skier's left (w).
 export const GATE_POINTS = 100;
+const HELD = 0.15 - 1e-9;   // (s: as long as it takes to count as a grab at all, freestyle.js)
 const degrees = radians => radians * 180 / Math.PI;
 export function trickName(g) {
   const turn = g.flip ? '↓ Backflip' : (g.spin < 0 ? '← ' : '→ ') + Math.abs(g.spin) + '°';
   return turn + (g.grab ? ' + ' + g.grab : '');
 }
+
+// Has he turned as far as he was asked to, that way? (`slack`: degrees short that's let go. Farther still is all to the good.)
+const turned = (did, asked, slack) => !asked || degrees(did) * Math.sign(asked) >= Math.abs(asked) - slack;
 
 export class GateRun {
   constructor(course) {
@@ -25,7 +29,7 @@ export class GateRun {
     this.startAngle = null;
   }
 
-  // A tap or a pose after the rotation ends cannot satisfy a combo.
+  // A tap or a pose after the rotation ends cannot satisfy a combo. (Other grabs, before it or after, are his own affair.)
   trackGrab(g, state, dt) {
     if (!g.grab || this.grabbed) return;
     if (state.grab !== g.grab) return this.resetHold();
@@ -33,7 +37,7 @@ export class GateRun {
     const angle = degrees(g.flip ? state.flipAcc : state.spinAcc) * Math.sign(target);
     this.startAngle ??= angle;
     this.hold += dt;
-    this.grabbed = this.hold >= 0.2 && angle - this.startAngle >= 60;
+    this.grabbed = this.hold >= HELD && angle - this.startAngle >= 60;
   }
 
   // Interpolate crossings so the gate edge and deadline work even at low frame rates.
@@ -61,8 +65,7 @@ export class GateRun {
       else if (!air && distance > 1) {
         if (!this.launched || distance < g.short) this.failure = `Jump ${number} too short`;
         else if (Math.abs(w - g.across) > g.gate) this.failure = `Outside landing ${number}`;
-        else if (!state || Math.abs(degrees(state.spinAcc) - g.spin) > 22 ||
-                 Math.abs(degrees(state.flipAcc) - (g.flip ?? 0)) > 28)
+        else if (!state || !turned(state.spinAcc, g.spin, 22) || !turned(state.flipAcc, g.flip, 28))
           this.failure = `Needed ${trickName(g)}`;
         else if (g.grab && !this.grabbed) this.failure = `Hold ${g.grab} while rotating`;
         else { this.cleared++; this.pending = false; }
