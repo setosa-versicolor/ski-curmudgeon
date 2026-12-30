@@ -15,6 +15,8 @@ export function realizeOther(rig) {
   skull.material = m; levels([fine, skull], strays(part).slice(0, 2), head);
   // Wool: in one colour, or in stripes of two.
   const now = new Map(wool.map(([was, hex]) => { const c = hex.map((h) => new THREE.Color(h)); return [was, knitMaterial(uv(), c.length > 1 ? 0.064 : 1, { colours: [c[0], c.at(-1)], lift: 0.0045 })]; }));
+  // Other cloth: with the light caught in the nap of it (how much, and what colour).
+  for (const [was, much, hex] of rig.other.cloth ?? []) { const n = new THREE.MeshPhysicalNodeMaterial({ color: was.color, map: was.map, normalMap: was.normalMap, normalScale: was.normalScale, roughness: was.roughness, side: was.side, vertexColors: was.vertexColors, sheen: much, sheenRoughness: 0.45, sheenColor: new THREE.Color(hex) }); now.set(was, n); }
   // Eyes, and what they're seen through.
   const eyeM = eyeMaterial(...iris);
   for (const e of eyes) { for (const o of [e.eye, ...e.bits]) o.visible = false; e.look.add(new THREE.Mesh(new THREE.SphereGeometry(e.r, 40, 28), eyeM)); }
