@@ -232,6 +232,16 @@
   .poster .medal { position: absolute; right: 7px; bottom: 6px; width: 25cqw; height: 32.5cqw; } .poster .medal svg { width: 100%; height: 100%; } .poster .medal.new { animation: medal 0.55s 0.35s cubic-bezier(0.3, 1.5, 0.5, 1) backwards; }
   @media (prefers-reduced-motion: reduce) { #results.on, .medal #rMedal, .mark.on span, .poster .medal.new { animation: none; } }
 
+  /* ---------- racing friends ---------- */
+  .gos { display: grid; gap: 10px; } .go.pals { background: var(--gold); color: var(--plum); box-shadow: 0 4px 0 #a8741a; } .go.pals:active { box-shadow: 0 1px 0 #a8741a; } .go[hidden] { display: none; }
+  #lobby p { font-weight: 600; min-height: 2.9em; margin-bottom: 8px; }
+  .ask { display: flex; align-items: center; gap: 10px; padding: 7px 7px 7px 12px; border-radius: 7px 11px 8px 12px; background: var(--paper2); } .ask span { flex: 1; min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; -webkit-user-select: text; user-select: text; }
+  .ask button { flex: none; min-height: 42px; border: 0; border-radius: 6px 9px 7px 10px; padding: 8px 12px 6px; font: var(--cut); font-size: 18px; background: var(--plum); color: var(--gold); cursor: pointer; }
+  #lobby label { display: flex; align-items: center; gap: 12px; margin-top: 12px; font: var(--cut); font-size: 19px; } #lName { flex: 1; min-width: 0; box-sizing: border-box; height: 44px; padding: 0 12px; border: 3px solid var(--plum); border-radius: 7px 10px 8px 11px; background: #fff; color: var(--plum); font: 600 16px system-ui, sans-serif; -webkit-user-select: text; user-select: text; }
+  #lWho { margin: 14px 0 0; padding: 0; list-style: none; } #lWho li { display: flex; align-items: center; gap: 12px; min-height: 46px; border-top: 2px dashed #dcc59d; } #lWho i { flex: none; width: 18px; height: 18px; border-radius: 50%; border: 3px solid var(--plum); } #lWho b { flex: 1; min-width: 0; font: var(--cut); font-size: 21px; overflow-wrap: anywhere; } #lWho small { display: block; font: 600 13px/1.2 system-ui, sans-serif; } #lWho span { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .row button:disabled { opacity: 0.45; cursor: default; }
+  .who { position: fixed; z-index: 2; left: 0; top: 0; padding: 4px 8px 2px; border-radius: 4px 7px 4px 8px; background: var(--paper); color: var(--plum); font: var(--cut); font-size: 15px; white-space: nowrap; pointer-events: none; }
+
   /* ---------- top bar: small round icon buttons ---------- */
   #topbar { position: fixed; z-index: 20; top: calc(10px + var(--st)); right: calc(10px + var(--sr)); display: flex; gap: 8px; }
   #topbar button { width: 42px; height: 42px; border-radius: 50%; border: 2.5px solid var(--paper); background: var(--plum); color: var(--paper); display: grid; place-items: center; padding: 0; cursor: pointer; touch-action: none; box-shadow: 0 3px 0 rgba(46, 20, 51, 0.45); }
@@ -275,86 +285,89 @@
     "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.core.min.js",
     "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.js": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.tsl.min.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/",
-    "./src/apex.js": "./src/apex.js?v=743809239e",
-    "./src/audio.js": "./src/audio.js?v=743809239e",
-    "./src/avalanche.js": "./src/avalanche.js?v=743809239e",
-    "./src/avalanchelook.js": "./src/avalanchelook.js?v=743809239e",
-    "./src/cave.js": "./src/cave.js?v=743809239e",
-    "./src/challenge.js": "./src/challenge.js?v=743809239e",
-    "./src/character.js": "./src/character.js?v=743809239e",
-    "./src/chuck.js": "./src/chuck.js?v=743809239e",
-    "./src/chuckhands.js": "./src/chuckhands.js?v=743809239e",
-    "./src/chuckhead.js": "./src/chuckhead.js?v=743809239e",
-    "./src/chuckreal.js": "./src/chuckreal.js?v=743809239e",
-    "./src/chuckrealize.js": "./src/chuckrealize.js?v=743809239e",
-    "./src/chuckscarf.js": "./src/chuckscarf.js?v=743809239e",
-    "./src/chunks.js": "./src/chunks.js?v=743809239e",
-    "./src/confetti.js": "./src/confetti.js?v=743809239e",
-    "./src/flyover.js": "./src/flyover.js?v=743809239e",
-    "./src/freestyle.js": "./src/freestyle.js?v=743809239e",
-    "./src/gpu.js": "./src/gpu.js?v=743809239e",
-    "./src/gpufx.js": "./src/gpufx.js?v=743809239e",
-    "./src/gpumats.js": "./src/gpumats.js?v=743809239e",
-    "./src/gpumem.js": "./src/gpumem.js?v=743809239e",
-    "./src/gpusnow.js": "./src/gpusnow.js?v=743809239e",
-    "./src/gputrees.js": "./src/gputrees.js?v=743809239e",
-    "./src/grain.js": "./src/grain.js?v=743809239e",
-    "./src/hoo.js": "./src/hoo.js?v=743809239e",
-    "./src/hoobody.js": "./src/hoobody.js?v=743809239e",
-    "./src/hoorag.js": "./src/hoorag.js?v=743809239e",
-    "./src/hud.js": "./src/hud.js?v=743809239e",
-    "./src/lamp.js": "./src/lamp.js?v=743809239e",
-    "./src/lamplook.js": "./src/lamplook.js?v=743809239e",
-    "./src/locomotion.js": "./src/locomotion.js?v=743809239e",
-    "./src/lod.js": "./src/lod.js?v=743809239e",
-    "./src/main.js": "./src/main.js?v=743809239e",
-    "./src/mountain.js": "./src/mountain.js?v=743809239e",
-    "./src/music.js": "./src/music.js?v=743809239e",
-    "./src/net.js": "./src/net.js?v=743809239e",
-    "./src/park.js": "./src/park.js?v=743809239e",
-    "./src/posters.js": "./src/posters.js?v=743809239e",
-    "./src/race.js": "./src/race.js?v=743809239e",
-    "./src/ragdoll.js": "./src/ragdoll.js?v=743809239e",
-    "./src/rails.js": "./src/rails.js?v=743809239e",
-    "./src/results.js": "./src/results.js?v=743809239e",
-    "./src/run.js": "./src/run.js?v=743809239e",
-    "./src/runmap.js": "./src/runmap.js?v=743809239e",
-    "./src/scenery.js": "./src/scenery.js?v=743809239e",
-    "./src/score.js": "./src/score.js?v=743809239e",
-    "./src/sdf.js": "./src/sdf.js?v=743809239e",
-    "./src/shadowlod.js": "./src/shadowlod.js?v=743809239e",
-    "./src/skis.js": "./src/skis.js?v=743809239e",
-    "./src/snow/balls.js": "./src/snow/balls.js?v=743809239e",
-    "./src/snow/ballslook.js": "./src/snow/ballslook.js?v=743809239e",
-    "./src/snow/cloud.js": "./src/snow/cloud.js?v=743809239e",
-    "./src/snow/clumps.js": "./src/snow/clumps.js?v=743809239e",
-    "./src/snow/contact.js": "./src/snow/contact.js?v=743809239e",
-    "./src/snow/flakes.js": "./src/snow/flakes.js?v=743809239e",
-    "./src/snow/ice.js": "./src/snow/ice.js?v=743809239e",
-    "./src/snow/layers.js": "./src/snow/layers.js?v=743809239e",
-    "./src/snow/lips.js": "./src/snow/lips.js?v=743809239e",
-    "./src/snow/lipslook.js": "./src/snow/lipslook.js?v=743809239e",
-    "./src/snow/look.js": "./src/snow/look.js?v=743809239e",
-    "./src/snow/pack.js": "./src/snow/pack.js?v=743809239e",
-    "./src/snow/pack.wgsl.js": "./src/snow/pack.wgsl.js?v=743809239e",
-    "./src/snow/particles.js": "./src/snow/particles.js?v=743809239e",
-    "./src/snow/settle.js": "./src/snow/settle.js?v=743809239e",
-    "./src/snow/slide.js": "./src/snow/slide.js?v=743809239e",
-    "./src/snow/trail.js": "./src/snow/trail.js?v=743809239e",
-    "./src/snow/wind.js": "./src/snow/wind.js?v=743809239e",
-    "./src/snowcoat.js": "./src/snowcoat.js?v=743809239e",
-    "./src/story.js": "./src/story.js?v=743809239e",
-    "./src/topple.js": "./src/topple.js?v=743809239e",
-    "./src/topplelook.js": "./src/topplelook.js?v=743809239e",
-    "./src/touch.js": "./src/touch.js?v=743809239e",
-    "./src/town.js": "./src/town.js?v=743809239e",
-    "./src/traps.js": "./src/traps.js?v=743809239e",
-    "./src/trapslook.js": "./src/trapslook.js?v=743809239e",
-    "./src/tricks.js": "./src/tricks.js?v=743809239e",
-    "./src/util3d.js": "./src/util3d.js?v=743809239e",
-    "./src/venue.js": "./src/venue.js?v=743809239e",
-    "./src/weld.js": "./src/weld.js?v=743809239e",
-    "./src/wild.js": "./src/wild.js?v=743809239e"
+    "./src/apex.js": "./src/apex.js?v=0e2991c802",
+    "./src/audio.js": "./src/audio.js?v=0e2991c802",
+    "./src/avalanche.js": "./src/avalanche.js?v=0e2991c802",
+    "./src/avalanchelook.js": "./src/avalanchelook.js?v=0e2991c802",
+    "./src/cave.js": "./src/cave.js?v=0e2991c802",
+    "./src/challenge.js": "./src/challenge.js?v=0e2991c802",
+    "./src/character.js": "./src/character.js?v=0e2991c802",
+    "./src/chuck.js": "./src/chuck.js?v=0e2991c802",
+    "./src/chuckhands.js": "./src/chuckhands.js?v=0e2991c802",
+    "./src/chuckhead.js": "./src/chuckhead.js?v=0e2991c802",
+    "./src/chuckreal.js": "./src/chuckreal.js?v=0e2991c802",
+    "./src/chuckrealize.js": "./src/chuckrealize.js?v=0e2991c802",
+    "./src/chuckscarf.js": "./src/chuckscarf.js?v=0e2991c802",
+    "./src/chunks.js": "./src/chunks.js?v=0e2991c802",
+    "./src/confetti.js": "./src/confetti.js?v=0e2991c802",
+    "./src/flyover.js": "./src/flyover.js?v=0e2991c802",
+    "./src/freestyle.js": "./src/freestyle.js?v=0e2991c802",
+    "./src/friends.js": "./src/friends.js?v=0e2991c802",
+    "./src/gpu.js": "./src/gpu.js?v=0e2991c802",
+    "./src/gpufx.js": "./src/gpufx.js?v=0e2991c802",
+    "./src/gpumats.js": "./src/gpumats.js?v=0e2991c802",
+    "./src/gpumem.js": "./src/gpumem.js?v=0e2991c802",
+    "./src/gpusnow.js": "./src/gpusnow.js?v=0e2991c802",
+    "./src/gputrees.js": "./src/gputrees.js?v=0e2991c802",
+    "./src/grain.js": "./src/grain.js?v=0e2991c802",
+    "./src/guests.js": "./src/guests.js?v=0e2991c802",
+    "./src/hoo.js": "./src/hoo.js?v=0e2991c802",
+    "./src/hoobody.js": "./src/hoobody.js?v=0e2991c802",
+    "./src/hoorag.js": "./src/hoorag.js?v=0e2991c802",
+    "./src/hud.js": "./src/hud.js?v=0e2991c802",
+    "./src/lamp.js": "./src/lamp.js?v=0e2991c802",
+    "./src/lamplook.js": "./src/lamplook.js?v=0e2991c802",
+    "./src/lobby.js": "./src/lobby.js?v=0e2991c802",
+    "./src/locomotion.js": "./src/locomotion.js?v=0e2991c802",
+    "./src/lod.js": "./src/lod.js?v=0e2991c802",
+    "./src/main.js": "./src/main.js?v=0e2991c802",
+    "./src/mountain.js": "./src/mountain.js?v=0e2991c802",
+    "./src/music.js": "./src/music.js?v=0e2991c802",
+    "./src/net.js": "./src/net.js?v=0e2991c802",
+    "./src/park.js": "./src/park.js?v=0e2991c802",
+    "./src/posters.js": "./src/posters.js?v=0e2991c802",
+    "./src/race.js": "./src/race.js?v=0e2991c802",
+    "./src/ragdoll.js": "./src/ragdoll.js?v=0e2991c802",
+    "./src/rails.js": "./src/rails.js?v=0e2991c802",
+    "./src/results.js": "./src/results.js?v=0e2991c802",
+    "./src/run.js": "./src/run.js?v=0e2991c802",
+    "./src/runmap.js": "./src/runmap.js?v=0e2991c802",
+    "./src/scenery.js": "./src/scenery.js?v=0e2991c802",
+    "./src/score.js": "./src/score.js?v=0e2991c802",
+    "./src/sdf.js": "./src/sdf.js?v=0e2991c802",
+    "./src/shadowlod.js": "./src/shadowlod.js?v=0e2991c802",
+    "./src/skis.js": "./src/skis.js?v=0e2991c802",
+    "./src/snow/balls.js": "./src/snow/balls.js?v=0e2991c802",
+    "./src/snow/ballslook.js": "./src/snow/ballslook.js?v=0e2991c802",
+    "./src/snow/cloud.js": "./src/snow/cloud.js?v=0e2991c802",
+    "./src/snow/clumps.js": "./src/snow/clumps.js?v=0e2991c802",
+    "./src/snow/contact.js": "./src/snow/contact.js?v=0e2991c802",
+    "./src/snow/flakes.js": "./src/snow/flakes.js?v=0e2991c802",
+    "./src/snow/ice.js": "./src/snow/ice.js?v=0e2991c802",
+    "./src/snow/layers.js": "./src/snow/layers.js?v=0e2991c802",
+    "./src/snow/lips.js": "./src/snow/lips.js?v=0e2991c802",
+    "./src/snow/lipslook.js": "./src/snow/lipslook.js?v=0e2991c802",
+    "./src/snow/look.js": "./src/snow/look.js?v=0e2991c802",
+    "./src/snow/pack.js": "./src/snow/pack.js?v=0e2991c802",
+    "./src/snow/pack.wgsl.js": "./src/snow/pack.wgsl.js?v=0e2991c802",
+    "./src/snow/particles.js": "./src/snow/particles.js?v=0e2991c802",
+    "./src/snow/settle.js": "./src/snow/settle.js?v=0e2991c802",
+    "./src/snow/slide.js": "./src/snow/slide.js?v=0e2991c802",
+    "./src/snow/trail.js": "./src/snow/trail.js?v=0e2991c802",
+    "./src/snow/wind.js": "./src/snow/wind.js?v=0e2991c802",
+    "./src/snowcoat.js": "./src/snowcoat.js?v=0e2991c802",
+    "./src/story.js": "./src/story.js?v=0e2991c802",
+    "./src/topple.js": "./src/topple.js?v=0e2991c802",
+    "./src/topplelook.js": "./src/topplelook.js?v=0e2991c802",
+    "./src/touch.js": "./src/touch.js?v=0e2991c802",
+    "./src/town.js": "./src/town.js?v=0e2991c802",
+    "./src/traps.js": "./src/traps.js?v=0e2991c802",
+    "./src/trapslook.js": "./src/trapslook.js?v=0e2991c802",
+    "./src/tricks.js": "./src/tricks.js?v=0e2991c802",
+    "./src/util3d.js": "./src/util3d.js?v=0e2991c802",
+    "./src/venue.js": "./src/venue.js?v=0e2991c802",
+    "./src/weld.js": "./src/weld.js?v=0e2991c802",
+    "./src/wild.js": "./src/wild.js?v=0e2991c802"
   }
 }
 </script>
@@ -368,90 +381,93 @@
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/SMAANode.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/tsl/display/FXAANode.js">
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/math/MeshSurfaceSampler.js">
-<link rel="modulepreload" href="./src/main.js?v=743809239e">
-<link rel="modulepreload" href="./src/freestyle.js?v=743809239e">
-<link rel="modulepreload" href="./src/tricks.js?v=743809239e">
-<link rel="modulepreload" href="./src/mountain.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/layers.js?v=743809239e">
-<link rel="modulepreload" href="./src/util3d.js?v=743809239e">
-<link rel="modulepreload" href="./src/scenery.js?v=743809239e">
-<link rel="modulepreload" href="./src/cave.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/look.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/ice.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/lipslook.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/cloud.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/lips.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/clumps.js?v=743809239e">
-<link rel="modulepreload" href="./src/chunks.js?v=743809239e">
-<link rel="modulepreload" href="./src/lod.js?v=743809239e">
-<link rel="modulepreload" href="./src/park.js?v=743809239e">
-<link rel="modulepreload" href="./src/apex.js?v=743809239e">
-<link rel="modulepreload" href="./src/venue.js?v=743809239e">
-<link rel="modulepreload" href="./src/lamp.js?v=743809239e">
-<link rel="modulepreload" href="./src/town.js?v=743809239e">
-<link rel="modulepreload" href="./src/net.js?v=743809239e">
-<link rel="modulepreload" href="./src/gpu.js?v=743809239e">
-<link rel="modulepreload" href="./src/gpumats.js?v=743809239e">
-<link rel="modulepreload" href="./src/snowcoat.js?v=743809239e">
-<link rel="modulepreload" href="./src/grain.js?v=743809239e">
-<link rel="modulepreload" href="./src/gputrees.js?v=743809239e">
-<link rel="modulepreload" href="./src/gpusnow.js?v=743809239e">
-<link rel="modulepreload" href="./src/gpufx.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/settle.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/pack.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/pack.wgsl.js?v=743809239e">
-<link rel="modulepreload" href="./src/gpumem.js?v=743809239e">
-<link rel="modulepreload" href="./src/shadowlod.js?v=743809239e">
-<link rel="modulepreload" href="./src/weld.js?v=743809239e">
-<link rel="modulepreload" href="./src/chuck.js?v=743809239e">
-<link rel="modulepreload" href="./src/character.js?v=743809239e">
-<link rel="modulepreload" href="./src/locomotion.js?v=743809239e">
-<link rel="modulepreload" href="./src/ragdoll.js?v=743809239e">
-<link rel="modulepreload" href="./src/run.js?v=743809239e">
-<link rel="modulepreload" href="./src/challenge.js?v=743809239e">
-<link rel="modulepreload" href="./src/skis.js?v=743809239e">
-<link rel="modulepreload" href="./src/rails.js?v=743809239e">
-<link rel="modulepreload" href="./src/race.js?v=743809239e">
-<link rel="modulepreload" href="./src/hoorag.js?v=743809239e">
-<link rel="modulepreload" href="./src/avalanche.js?v=743809239e">
-<link rel="modulepreload" href="./src/topple.js?v=743809239e">
-<link rel="modulepreload" href="./src/traps.js?v=743809239e">
-<link rel="modulepreload" href="./src/wild.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/slide.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/balls.js?v=743809239e">
-<link rel="modulepreload" href="./src/story.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/wind.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/trail.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/flakes.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/particles.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/contact.js?v=743809239e">
-<link rel="modulepreload" href="./src/touch.js?v=743809239e">
-<link rel="modulepreload" href="./src/audio.js?v=743809239e">
-<link rel="modulepreload" href="./src/music.js?v=743809239e">
-<link rel="modulepreload" href="./src/score.js?v=743809239e">
-<link rel="modulepreload" href="./src/hud.js?v=743809239e">
-<link rel="modulepreload" href="./src/posters.js?v=743809239e">
-<link rel="modulepreload" href="./src/runmap.js?v=743809239e">
-<link rel="modulepreload" href="./src/results.js?v=743809239e">
-<link rel="modulepreload" href="./src/flyover.js?v=743809239e">
-<link rel="modulepreload" href="./src/confetti.js?v=743809239e">
-<link rel="modulepreload" href="./src/chuckrealize.js?v=743809239e">
-<link rel="modulepreload" href="./src/chuckreal.js?v=743809239e">
-<link rel="modulepreload" href="./src/chuckhead.js?v=743809239e">
-<link rel="modulepreload" href="./src/sdf.js?v=743809239e">
-<link rel="modulepreload" href="./src/chuckhands.js?v=743809239e">
-<link rel="modulepreload" href="./src/chuckscarf.js?v=743809239e">
-<link rel="modulepreload" href="./src/hoo.js?v=743809239e">
-<link rel="modulepreload" href="./src/hoobody.js?v=743809239e">
-<link rel="modulepreload" href="./src/lamplook.js?v=743809239e">
-<link rel="modulepreload" href="./src/topplelook.js?v=743809239e">
-<link rel="modulepreload" href="./src/trapslook.js?v=743809239e">
-<link rel="modulepreload" href="./src/snow/ballslook.js?v=743809239e">
-<link rel="modulepreload" href="./src/avalanchelook.js?v=743809239e">
-<link rel="preload" as="image" fetchpriority="low" crossorigin href="backdrop/town-day.webp?v=743809239e">
-<link rel="preload" as="image" fetchpriority="low" crossorigin href="backdrop/town-night.webp?v=743809239e">
-<link rel="preload" as="fetch" crossorigin href="backdrop/town.json?v=743809239e">
-<link rel="preload" as="fetch" crossorigin href="courses/index.json?v=743809239e">
+<link rel="modulepreload" href="./src/main.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/freestyle.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/tricks.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/mountain.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/layers.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/util3d.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/scenery.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/cave.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/look.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/ice.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/lipslook.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/cloud.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/lips.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/clumps.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/chunks.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/lod.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/park.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/apex.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/venue.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/lamp.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/town.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/net.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/gpu.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/gpumats.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snowcoat.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/grain.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/gputrees.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/gpusnow.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/gpufx.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/settle.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/pack.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/pack.wgsl.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/gpumem.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/shadowlod.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/weld.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/chuck.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/character.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/locomotion.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/ragdoll.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/run.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/challenge.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/skis.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/rails.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/race.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/hoorag.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/avalanche.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/topple.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/traps.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/wild.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/slide.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/balls.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/story.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/wind.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/trail.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/flakes.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/particles.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/contact.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/touch.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/audio.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/music.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/score.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/hud.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/posters.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/runmap.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/results.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/flyover.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/confetti.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/chuckrealize.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/chuckreal.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/chuckhead.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/sdf.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/chuckhands.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/chuckscarf.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/hoo.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/hoobody.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/lamplook.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/lobby.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/friends.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/guests.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/topplelook.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/trapslook.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/snow/ballslook.js?v=0e2991c802">
+<link rel="modulepreload" href="./src/avalanchelook.js?v=0e2991c802">
+<link rel="preload" as="image" fetchpriority="low" crossorigin href="backdrop/town-day.webp?v=0e2991c802">
+<link rel="preload" as="image" fetchpriority="low" crossorigin href="backdrop/town-night.webp?v=0e2991c802">
+<link rel="preload" as="fetch" crossorigin href="backdrop/town.json?v=0e2991c802">
+<link rel="preload" as="fetch" crossorigin href="courses/index.json?v=0e2991c802">
 <!-- /preload -->
 </head>
 <body>
@@ -537,7 +553,15 @@
 <div id="courses" class="overlay"><div class="wall">
   <header><h2>Pick a course</h2><span id="courseTally"></span><button id="coursesDone" aria-label="Back to the game"><svg aria-hidden="true"><use href="#i-close"/></svg></button></header>
   <div id="courseList" class="card"></div>
-  <footer><div><b id="pickName"></b><p id="pickAbout"></p><span id="pickBest"></span></div><button class="go" id="pickGo">Ski it</button></footer>
+  <footer><div><b id="pickName"></b><p id="pickAbout"></p><span id="pickBest"></span></div><div class="gos"><button class="go" id="pickGo">Ski it</button><button class="go pals" id="pickPals" hidden>Race friends</button></div></footer>
+</div></div>
+<div id="lobby" class="overlay"><div class="card">
+  <div class="head"><svg aria-hidden="true"><use href="#chuck"/></svg><h2>Race friends</h2></div>
+  <p id="lSay" role="status"></p>
+  <div class="ask"><span id="lLink"></span><button id="lSend"></button></div>
+  <label for="lName">Your name <input id="lName" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" enterkeyhint="done" placeholder="So they know it’s you"></label>
+  <ol id="lWho"></ol>
+  <div class="row"><button id="lLeave">Leave</button><button class="primary" id="lStart" disabled>Start the race</button></div>
 </div></div>
 <div id="results" class="overlay"><div class="rsheet">
   <div class="head"><svg aria-hidden="true"><use href="#chuck"/></svg><small id="rCourse"></small><h2 id="rTitle"></h2><p id="rSay"></p></div>
@@ -765,6 +789,6 @@ if (new URLSearchParams(location.search).has('timing')) {
   }, 20);
 }
 </script>
-<script type="module" src="./src/main.js?v=743809239e"></script>
+<script type="module" src="./src/main.js?v=0e2991c802"></script>
 </body>
 </html>

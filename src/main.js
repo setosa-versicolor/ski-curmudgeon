@@ -245,7 +245,7 @@ const goalsOf = (id) => courses.find((c) => c.id === id)?.medals;
 // (The Hoos he races, on a course with a race.)
 let hooGear = null, makeHoo = null;
 if (L.course.race) { const { Hoo, HooGear } = await import('./hoo.js'); hooGear = new HooGear(scene, L.course.race.field); makeHoo = (spec, i) => new Hoo(i, scene, hooGear); }
-const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, goals: goalsOf(course.id), onHome: (end) => home(end), onResults: (end) => { show('results'); results.show(end); }, onRail: (on, r) => sound.rail(on, r?.box) });
+const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, goals: goalsOf(course.id), onHome: (end) => { home(end); lobby?.home(end); }, onResults: (end) => { lobby?.done(); show('results'); results.show(end); }, onRail: (on, r) => sound.rail(on, r?.box) });
 // (In the dark, by his lamp: before any material's made, so each knows what light there is.)
 const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.lamp, { scene, player, hemi, sun, sky: scenery.sky, lite }) : null;
 
@@ -302,21 +302,21 @@ function updateGrab(dt) {
   setText('grabBonus', flying ? [chain.highlight, chain.names.size > 1 ? chain.names.size + ' moves' : ''].filter(Boolean).join(' · ') : '');
   document.body.classList.toggle('grabbing', !!callout.textContent || !!$('grabBonus').textContent);
 }
-let paused = false;
-const cards = ['settings', 'intro', 'courses', 'results'];
-let covered = 0;   // (when a card that hides the whole game came up)
-const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); paused = !!id; covered = id === 'courses' || id === 'results' ? performance.now() : 0; };
+let paused = false, carded = false, lobby = null;   // (lobby: racing friends, lobby.js)
+const cards = ['settings', 'intro', 'courses', 'results', 'lobby'];
+let covered = 0;   // (when a card that hides the whole game came up. carded: there's one up; paused: and the game's stopped for it. A race against friends stops for nobody.)
+const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); carded = !!id; paused = carded && !lobby?.racing; covered = paused && (id === 'courses' || id === 'results') ? performance.now() : 0; };
 function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
 // The courses to choose from, a poster each. Picking one shows what it's like, and his best on it; then off he goes.
 // (Another one is another mountain: the page starts afresh with it, so it's worth a second tap.)
 let picked = course.id;
 const bestOn = (id) => { const best = records(), t = best[`time.${id}`], place = best[`place.${id}`], pts = best[`score.${id}`]; return pts ? `${num(pts)} points` : t ? `${place ? ordinal(place) + ', ' : ''}${clock(t)}` : ''; };
 const medalOn = (id) => { const r = records(); return medalFor(goalsOf(id), { place: r[`place.${id}`], time: r[`time.${id}`], score: r[`score.${id}`] }); };
-const ski = () => { if (picked === course.id) { closeCard(); run.toTop(); } else goTo(picked); };
+const ski = () => { if (picked === course.id && lobby?.on) lobby.gather(); else if (picked === course.id) { closeCard(); run.toTop(); } else goTo(picked); };
 function pick(id) {
   picked = id; const c = courses.find((q) => q.id === id), best = bestOn(id);
   for (const b of $('courseList').children) b.setAttribute('aria-pressed', b.dataset.course === id);
-  $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet'; $('pickGo').textContent = id === course.id ? 'Start again' : 'Ski it';
+  $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet'; $('pickGo').textContent = id !== course.id ? 'Ski it' : lobby?.on ? 'To your friends' : 'Start again'; $('pickPals').hidden = id !== PALS || !!lobby?.on;
 }
 // (after: he's just been down one, and this is what it was worth: its poster gets a stamp, and the next is picked for him.)
 function openCourses(after = null) {
@@ -336,7 +336,7 @@ function openCourses(after = null) {
 }
 // Over the line: paper in the air, and the map of his run begun. When he's come to a stop, it's shown (run.js, results.js).
 // From there: again, or (or if he does nothing) on to the courses. Either way he's back at the top behind it.
-const results = new Results({ sound, on: { again: () => { run.toTop(true); show(null); results.hide(); }, courses: () => { run.toTop(true); openCourses(true); results.hide(); } } });
+const results = new Results({ sound, on: { again: () => { if (lobby?.on) { lobby.gather(); return; } run.toTop(true); show(null); results.hide(); }, courses: () => { run.toTop(true); openCourses(true); results.hide(); } } });
 function home(end) {
   const R = L.run, half = (R.pipe?.lip ?? 5) + 1, s = run.skis.s, salvo = (n, at, up, on) => { for (const w of [-half, half]) { const [x, y] = R.at(at, w), h = R.headingAt(at), side = -Math.sign(w) * 3.5; confetti.fire(n, x, y, L.terrainHeight(x, y) + 2.2, Math.cos(h) * on - Math.sin(h) * side, Math.sin(h) * on + Math.cos(h) * side, up); } };
   if (!end.cut) { salvo(lite ? 42 : 80, R.finish + 9, 9, Math.hypot(s.vx, s.vy) * 0.75); if (end.medal || end.best || end.first) setTimeout(() => { if (run.end === end && !run.shown) { salvo(lite ? 42 : 80, R.frame(player.pos.x, player.pos.y).s + 2, 10, 1); } }, 2600); }
@@ -344,17 +344,17 @@ function home(end) {
 }
 tapScroll($('rAgain'), () => results.on.again());
 tapScroll($('rPick'), () => results.on.courses());
-function goTo(id) {
+function goTo(id, room = null) {
   try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
   const q = new URLSearchParams(location.search); q.set('course', id);
   if (id === 'apex-line') q.delete('play');
-  q.delete('preview');
+  q.delete('preview'); q.delete('room'); if (room) q.set('room', room);
   location.search = q;
 }
 const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (paused) return; if (run.end) run.results(); else run.toTop(); }, night: () => { if (!lampLook) setNight(!night); } };
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
-  if (paused) {
+  if (carded) {
     if (results.open) { results.stay = true; const k = e.key === 'Enter' || e.key === 'Escape' ? 'courses' : e.code === 'KeyR' ? 'again' : null; if (k) { e.preventDefault(); results.on[k](); } else if (e.key === ' ') results.skip(); return; }
     const open = $('courses').classList.contains('on'), across = open && /^Arrow/.test(e.key) ? getComputedStyle($('courseList')).gridTemplateColumns.split(' ').length : 0;
     const step = across && { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key];
@@ -389,12 +389,17 @@ function tapScroll(el, fn) {
 }
 const INTRO = 'skicurmudgeon.intro';
 const INTRO_V = '7';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
-const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } show(null); };
+const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } if (asked) { const to = asked; asked = null; lobby.open(to); } else show(lobby?.on && !lobby.racing ? 'lobby' : null); };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
 tap($('tbCourses'), () => openCourses());
 tapScroll($('coursesDone'), closeCard);
 tapScroll($('pickGo'), ski);
+// Racing friends (lobby.js): on the one course, so far. (?room=…: he's been asked to one. 'new': he's just asked for one.)
+const PALS = 'the-hootenanny'; let asked = params.get('room');
+if (course.id === PALS) lobby = new (await import('./lobby.js')).Lobby({ run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined });
+else asked = null;
+tapScroll($('pickPals'), () => { if (lobby) lobby.open(); else goTo(PALS, 'new'); });
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
 $('setSound').setAttribute('aria-checked', sound.on);
 tapScroll($('setMusic'), () => { sound.unlock(); music.setOn(!music.on); $('setMusic').setAttribute('aria-checked', music.on); });
@@ -519,7 +524,7 @@ function step() {
   sound.update(dt, { wind: wind.gust });
   // (A gale makes him shiver; the bright day makes him squint a little.)
   player.mood = { sneak: 0, gaze: null, shiver: Math.max(0, Math.min(1, (wind.gust - 0.55) / 0.3)), squint: night ? 0 : 0.15 };
-  if (!paused) { updateGrab(dt); player.update(dt); run.update(dt, real); hooGear?.sync(); }
+  if (!paused) { updateGrab(dt); player.update(dt); run.update(dt, real); hooGear?.sync(); lobby?.step(); }
   sound.skis(paused || !run.skis.on ? null : run.skis.s);
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   slideLook?.update(paused ? 0 : dt, camera, night);
@@ -627,15 +632,16 @@ canvas.addEventListener('webglcontextlost', () => window.__flight?.note('WebGL c
 $('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading').classList.add('off'); }, 700);
 
 let seenIntro = false; try { seenIntro = localStorage.getItem(INTRO) === INTRO_V; } catch { /* private mode */ }
-if (back) toast('Your phone’s graphics stopped, so here’s a fresh start from the top.');
+if (back) { toast('Your phone’s graphics stopped, so here’s a fresh start from the top.'); if (asked) closeCard(); }
 else if (course.id === 'apex-line' && !params.has('play')) {
   paused = true;
   flyover = startFlyover(L, camera, touch, () => { flyover = null; paused = false; }, params.get('preview'));
 }
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
+else if (asked) closeCard();
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (see Settings).');
 playing = true;
-window.__game = { get flyover() { return flyover; }, post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, slideLook, wildLook, iceLook, ballsLook, lampLook };
+window.__game = { get flyover() { return flyover; }, post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, slideLook, wildLook, iceLook, ballsLook, lampLook, lobby };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

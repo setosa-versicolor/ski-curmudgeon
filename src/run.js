@@ -95,7 +95,7 @@ export class SkiRun {
       this.wild?.reset(); this.lamp?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.ownChain = null; this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
       this.goes = (this.goes ?? 0) + 1; this.story.reset(); this.end = null; this.shown = false; this.homeT = 0; this.skis.cheer = 0; this.leapt = null; player.lookBack = 0; player.proud = false;
       if (L.course.challenge) this.challenge = new GateRun(L.course);
-      const [x, y] = R.at(R.top);
+      const [x, y] = R.at(R.top, this.race?.guests?.gate ?? 0);
       player.spawn(x, y, (R.headingAt(R.top) * 180) / Math.PI);
       this.skis.equip(x, y, R.headingAt(R.top));
       this.race?.line(); if (this.told) this.told = this.told.slip ? { slip: 1 } : {};
@@ -193,17 +193,17 @@ export class SkiRun {
   home() {
     const { L, toast, sound, goals } = this.ctx, race = this.race, id = L.course.id, kmh = Math.round(this.fastest * 3.6), cut = this.cut, rec = { ...this.rec };
     this.done = true; this.homeT = this.quiet = 0;
-    const q = race?.result(), score = this.tricks ? (this.tricks.bank(), this.tricks.total) : null, time = this.tricks || cut ? null : race ? race.chuck.finished : this.time, place = q && !cut ? q.place : null, first = !(this.tricks ? rec[`score.${id}`] : rec[`time.${id}`]);
-    const news = [!cut && place && this.record(`place.${id}`, place, 'best place', true), time && this.record(`time.${id}`, +time.toFixed(2), 'fastest time', true), !cut && score && this.record(`score.${id}`, score, 'best score'), this.record('speed', kmh, 'top speed'), this.lamp && this.record(`torches.${this.lamp.torches.length}`, this.lamp.count, 'most torches'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
-    const medal = cut ? 0 : medalFor(goals, { place, time, score }), next = cut || race ? null : nextMedal(goals, medal), was = rec[`time.${id}`], best = !first && !cut && (this.tricks ? score > rec[`score.${id}`] : time < was);
+    const pals = race?.guests, q = race?.result(), score = this.tricks ? (this.tricks.bank(), this.tricks.total) : null, time = this.tricks || cut ? null : race ? race.chuck.finished : this.time, place = q && !cut ? q.place : null, first = !pals && !(this.tricks ? rec[`score.${id}`] : rec[`time.${id}`]);
+    const news = [!pals && !cut && place && this.record(`place.${id}`, place, 'best place', true), !pals && time && this.record(`time.${id}`, +time.toFixed(2), 'fastest time', true), !cut && score && this.record(`score.${id}`, score, 'best score'), this.record('speed', kmh, 'top speed'), this.lamp && this.record(`torches.${this.lamp.torches.length}`, this.lamp.count, 'most torches'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
+    const medal = cut ? 0 : medalFor(goals, { place, time, score }), next = cut || race ? null : nextMedal(goals, medal), was = rec[`time.${id}`], best = !pals && !first && !cut && (this.tricks ? score > rec[`score.${id}`] : time < was);
     const show = this.tricks ? (v) => num(v) : (v) => clock(v, 2), fell = this.crashes;
     if (this.lamp?.lights) this.story.mark('lights', 1, 'Northern lights', '', { i: this.leapt ?? 0 });
     this.end = {
-      race: !!race, course: L.course.name, medal, place, cut, first, best, value: cut ? null : time ?? score, show, unit: this.tricks ? 'points' : '', kmh, news: first ? [] : news,
+      race: !!race, pals: !!pals, course: L.course.name, medal, place, cut, first, best, value: cut ? null : time ?? score, show, unit: this.tricks ? 'points' : '', kmh, news: first ? [] : news,
       title: cut ? 'Disqualified!' : race ? (place === 1 ? 'You win!' : `${ordinal(place)} of ${q.of}`) : fell ? 'Down!' : 'In one piece!',
       say: grumble({ cut, place, of: q?.of, medal, falls: fell, first, best }),
       notes: [cut && 'You cut through the woods: no time.', place > 1 && `${q.winner.name} won it by ${q.by.toFixed(1)} s.`, !cut && first && !race && 'First time down!',
-        !cut && !first && (this.tricks ? (best ? `${num(score - rec[`score.${id}`])} more than ever before!` : `Your best: ${num(rec[`score.${id}`])}`) : best ? `${(was - time).toFixed(2)} s faster than ever!` : `${(time - was).toFixed(2)} s off your best`),
+        !pals && !cut && !first && (this.tricks ? (best ? `${num(score - rec[`score.${id}`])} more than ever before!` : `Your best: ${num(rec[`score.${id}`])}`) : best ? `${(was - time).toFixed(2)} s faster than ever!` : `${(time - was).toFixed(2)} s off your best`),
         next && `${next.name}: ${show(next.at).replace(/\.00$/, '')}`],
       rows: this.sums(),
     };
@@ -213,9 +213,19 @@ export class SkiRun {
       this.end.say = cut ? 'Back to the top for another shot.' : 'All five tricks landed!';
       this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Match each trick and land in blue within ${c.limit} s.`] : this.end.notes)];
     }
-    toast({ kind: 'home', title: this.challenge?.failure || (cut ? 'Shortcut!' : place === 1 ? 'YOU WIN!' : place ? `${ordinal(place)}!` : 'FINISH!'), big: this.end.value != null ? show(this.end.value) + (this.tricks ? ' points' : '') : null });
-    sound?.finish(cut ? 0 : place === 1 ? 3 : medal); this.skis.cheer = !cut && (medal || best || !fell) ? 1 : 0; this.ctx.onHome?.(this.end);
+    // (Friends: with one of them right there it's too close to call, till the others' screens have had their say.)
+    if (pals) this.settle(); const close = pals && !cut && race.racers.some((r) => !r.out && (r.finished ? Math.abs(r.finished - time) < 0.4 : r.s > L.run.finish - 12));
+    toast({ kind: 'home', title: this.challenge?.failure || (close ? 'PHOTO FINISH!' : cut ? 'Shortcut!' : place === 1 ? 'YOU WIN!' : place ? `${ordinal(place)}!` : 'FINISH!'), big: this.end.value != null ? show(this.end.value) + (this.tricks ? ' points' : '') : null });
+    sound?.finish(cut ? 0 : place === 1 ? 3 : this.end.medal); this.skis.cheer = !cut && (this.end.medal || best || !fell) ? 1 : 0; this.ctx.onHome?.(this.end);
   }
+  // Against friends, how it went: as far as it's known yet. (The last of them isn't given a medal for it.)
+  settle() {
+    const { end, race } = this; if (!end || !race?.guests || end.cut) return; const q = race.result(), n = q.place;
+    end.place = n; end.medal = n < q.of && n < 4 ? 4 - n : 0; end.title = n === 1 ? 'You win!' : `${ordinal(n)} of ${q.of}`; end.say = n === 1 ? 'Nobody beats me down my own mountain.' : 'I let them have that one.';
+    end.notes = [n > 1 && `${q.winner.name} won it by ${q.by.toFixed(2)} s.`]; end.board = this.board();
+  }
+  // How they all came in.
+  board() { const { race, end } = this, pals = race.guests; return race.all.map((r) => [pals && r.chuck ? 'You' : r.name, r.finished, r.chuck, pals && r.out]).sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9)).map(([who, t, me, out], i) => [`${i + 1}  ${who}`, t != null ? end.show(t) : out ? 'gave up' : 'still out there', me]); }
   // Since then: he glides to a stop by himself, if he's let; and when he's done, how it went.
   after(dt, real, s) {
     if (this.shown) return; const { player, toast } = this.ctx, k = this.skis.s, on = this.skis.on, st = player.stick, was = this.homeT; this.homeT += real;
@@ -226,7 +236,7 @@ export class SkiRun {
     if (on && !k.air && this.quiet > 0.6 && this.homeT > 1.2 && (!race || s > R.finish + 62 || (s > R.finish + 6 && !ahead))) { const slow = v < 1 ? Math.exp(-7 * dt) : Math.max(0, 1 - ((race ? 20 : 7.5) * dt) / v); k.vx *= slow; k.vy *= slow; k.plough = Math.min(1, k.plough + dt * 9); }
     // The camera comes round, to look back up at what he's skied.
     player.proud = !race?.slide; if (!race?.slide) player.lookBack = on && this.quiet > 0.8 && (race ? v < 1.5 && this.homeT > 3.5 : v < 8 || this.homeT > 3) ? 1 : 0;
-    if (race && was < 1.9 && this.homeT >= 1.9) toast('Mind the Hoos! Or don’t.');
+    if (race && !race.guests && was < 1.9 && this.homeT >= 1.9) toast('Mind the Hoos! Or don’t.');
     if (this.homeT > (race ? FUN : STAY)) this.results();
   }
   // How slow time's going (1: as usual).
@@ -243,8 +253,8 @@ export class SkiRun {
     end.marks = this.story.tell(end.kmh);
     end.rows = this.sums();
     // (How they all came in; or what the medals take, and where he comes among them. Only shown where there's room.)
-    const G = this.ctx.goals, list = race ? race.all.map((r) => [r.name, r.finished, r.chuck]).sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9)) : G && end.value != null ? [...(G.time ?? G.score).map((g, i) => [MEDALS[3 - i], g, false]), ['Chuck', end.value, true]].sort((a, b) => (G.time ? a[1] - b[1] : b[1] - a[1])) : [];
-    end.board = end.cut ? [] : list.map(([who, t, me], i) => [race ? `${i + 1}  ${who}` : who, t != null ? end.show(t) : 'still out there', me]);
+    const G = this.ctx.goals, list = G && end.value != null ? [...(G.time ?? G.score).map((g, i) => [MEDALS[3 - i], g, false]), ['Chuck', end.value, true]].sort((a, b) => (G.time ? a[1] - b[1] : b[1] - a[1])) : [];
+    end.board = end.cut ? [] : race ? this.board() : list.map(([who, t, me]) => [who, end.show(t), me]);
     this.ctx.onResults?.(end);
   }
   // (quiet: only into the records.)
