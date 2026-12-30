@@ -424,6 +424,7 @@ const breath = breathFx(scene);
 let wildLook = null, iceLook = null;
 if (run.wild) { wildLook = run.wild.look = new (await import('./snow/lipslook.js')).LipsLook(L, run.wild.lips, run.wild.slide, scene, { lite }); if (run.wild.ice) iceLook = new (await import('./cave.js')).IciclesLook(run.wild.ice, scene); }
 const fallsLook = run.race?.falls ? run.race.look = new (await import('./topplelook.js')).FallsLook(L, run.race.falls, scene, { lite }) : null;
+const trapsLook = run.race?.traps ? new (await import('./trapslook.js')).TrapsLook(L, run.race.traps, scene, { lite, puffs, powder: fallsLook.powder }) : null;
 const ballsLook = run.balls ? new (await import('./snow/ballslook.js')).BallsLook(run.balls, scene, { lite, puffs }) : null;
 const snow = await gpuSnow(L, trail, scene, renderer, { lite, puffs, slide: wildLook?.map });
 weldStatic(scene);                        // (each distinct vertex stored once)
@@ -523,11 +524,11 @@ function step() {
   if (player.ride) contact.reset(); else contact.update(player.pos.z);
   slideLook?.update(paused ? 0 : dt, camera, night);
   ballsLook?.update(camera);
-  fallsLook?.update(paused ? 0 : dt, camera, player.model.position);
+  fallsLook?.update(paused ? 0 : dt, camera, player.model.position); trapsLook?.update(paused ? 0 : dt, camera);
   if (wildLook) { wildLook.update(paused ? 0 : dt, camera, player.model.position); wildLook.map.update(paused ? 0 : dt, player.pos.x, player.pos.y); iceLook?.update(); }
   hearing();
   sound.over(paused || !run.lamp ? 0 : run.lamp.hear);
-  sound.roar(paused ? null : run.race?.slide ?? run.wild?.roar);
+  sound.roar(paused ? null : run.race?.slide ?? run.race?.chaser?.roll ?? run.wild?.roar);
   updatePage();
   // Snow in the air and on the ground.
   const P = player.pos;
@@ -547,9 +548,9 @@ function step() {
 }
 // How he's doing, as the band needs to know it (music.js).
 function hearing() {
-  const on = run.skis.on, s = run.skis.s, R = L.run, race = run.race, A = race?.slide;
+  const on = run.skis.on, s = run.skis.s, R = L.run, race = run.race, A = race?.slide, C = race?.chaser?.roll;
   music.update({ rest: paused, done: !!run.end, n: run.goes, held: !!race?.held, down: !on, v: on ? Math.hypot(s.vx, s.vy) : 0, air: on && s.air, airT: on && s.air ? s.airT : 0, slip: on && s.slip > 0.4,
-    race: !!race, late: !!race && race.chuck.s > R.top + (R.finish - R.top) * 0.72, danger: A?.on && !run.end ? Math.max(0, 1 - Math.max(0, A.near) / 70) : 0, lamp: run.lamp ? (run.lamp.lights ? 1 : run.lamp.level) : null, lights: !!run.lamp?.lights, out: !!run.lamp?.out });
+    race: !!race, late: !!race && race.chuck.s > R.top + (R.finish - R.top) * 0.72, danger: (A?.on || C?.on) && !run.end ? Math.max(0, 1 - Math.max(0, (A ?? C).near) / 70) : 0, lamp: run.lamp ? (run.lamp.lights ? 1 : run.lamp.level) : null, lights: !!run.lamp?.lights, out: !!run.lamp?.out });
 }
 function updatePage() {
   // The jump button says what it would do: in the air (off his skis) it's a dive into a belly slide.

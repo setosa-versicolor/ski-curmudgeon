@@ -51,6 +51,8 @@ const SWING = 8.5, HOLD = 2.6, LOST = 1.15, TWIRL = 6.8;
 const LIFT = 1.0;   // he rides this far up the snow's depth (at speed skis plane on top, so you can see them)
 // Into a cliff faster than this (m/s, square on) and he's over; slower, he's turned aside.
 const WALL = 7;
+// What stops him dead, and throws him back the way it faces (this.hit: { nx, ny, into }): a cliff; or some of The Rigmarole's contraptions (traps.js).
+const DEAD = new Set(['cliff', 'icewall', 'jaws', 'post']);
 // Rails: how near its line he has to come down (and how near he's drawn in toward it), friction along
 // it with the skis lengthways and across. (Balance: rails.js.)
 const RAIL_CATCH = 0.5, RAIL_PULL = 1.3, RAIL_MU = 0.02, RAIL_MU_ACROSS = 0.05;
@@ -604,14 +606,14 @@ export class Skis {
     }
     // (Into a cliff: thrown back off it, still going whatever way he was going along it. Into the side of
     // a rail: it takes most of his speed, and he goes over it.)
-    else if (why === 'cliff') { const { nx, ny, into } = this.hit; player.hv.x = (s.vx + nx * into) * 0.5 + nx * 3; player.hv.y = (s.vy + ny * into) * 0.5 + ny * 3; }
+    else if (DEAD.has(why)) { const { nx, ny, into } = this.hit; player.hv.x = (s.vx + nx * into) * 0.5 + nx * 3; player.hv.y = (s.vy + ny * into) * 0.5 + ny * 3; }
     else if (why === 'rail') { player.hv.x = s.vx * 0.5; player.hv.y = s.vy * 0.5; }
     else { player.hv.x = s.vx; player.hv.y = s.vy; }
     player.pos = { x: s.x, y: s.y, z: s.z };
     player.onGround = !s.air || (why !== 'tree' && why !== 'rock');
     player.vz = s.vz;
     // (In the air he keeps the fall or the climb he has; on the snow he follows it. Stopped by something, he only comes down.)
-    const stopped = ['tree', 'rock', 'cliff', 'rail'].includes(why), up = s.air ? (stopped ? Math.min(0, s.vz) : s.vz) : null;
+    const stopped = why === 'tree' || why === 'rock' || why === 'rail' || DEAD.has(why), up = s.air ? (stopped ? Math.min(0, s.vz) : s.vz) : null;
     if (why === 'hard') { player.vzLanding = vz; player.stumble('fall', up); player.vzLanding = 0; }
     else player.stumble('trip', up);
     this.onCrash?.(this.crashed);
@@ -622,7 +624,7 @@ export class Skis {
   thrown() {
     const s = this.s;
     this.on = false; s.rail = s.grab = null; this.ctx.sound?.grind(0);
-    const base = new THREE.Vector3(s.vx, s.vz, -s.vy).multiplyScalar(['tree', 'rock', 'cliff'].includes(this.crashed?.why) ? 0.15 : 0.65);
+    const base = new THREE.Vector3(s.vx, s.vz, -s.vy).multiplyScalar(['tree', 'rock'].includes(this.crashed?.why) || DEAD.has(this.crashed?.why) ? 0.15 : 0.65);
     for (const m of [...this.skis, ...this.poles]) {
       const pole = this.poles.includes(m), r = () => Math.random() - 0.5;
       const v = base.clone().add(new THREE.Vector3(r() * 5, 2.5 + Math.random() * 4, r() * 5));

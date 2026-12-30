@@ -39,22 +39,28 @@ function stump() {
   return geo(p);
 }
 
+// So many walls of it. how: each one's height, a seed, and how cracked it is. (The Rigmarole's three are the same: trapslook.js.)
+export function slabs(N) {
+  const how = inst(N, 4), H = instancedBufferAttribute(how), mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 }), o = positionGeometry.mul(vec3(3.4, 1, 1.2)), up = o.y.mul(H.x), at = vec3(o.x, up, o.z).add(vec3(H.y.mul(31), 0, H.y.mul(17)));   // (how: height, a seed, how cracked)
+  const P = varying(at), crack = varying(H.z), n = varying(normalWorldGeometry);
+  const wavy = P.y.add(mx_noise_float(P.mul(vec3(0.5, 0.25, 0.5))).mul(0.35)), storm = mx_noise_float(vec3(wavy.mul(1.9), H.y.mul(5), 3)), thin = mx_noise_float(vec3(wavy.mul(6.5), 9, H.y.mul(3))), fine = mx_noise_float(P.mul(vec3(3, 5, 3)));
+  const line = smoothstep(0.1, 0.42, thin), low = smoothstep(4.5, 0, P.y), top = smoothstep(0.45, 0.8, n.y);
+  // (The crack: a jagged line low across it, opening; and finer ones up from it.)
+  const jag = P.y.sub(1.25).add(mx_noise_float(vec3(P.x.mul(1.6), P.z, 7)).mul(0.9)).add(mx_noise_float(vec3(P.x.mul(6), P.z, 1)).mul(0.22)), split = smoothstep(crack.mul(0.13), crack.mul(0.13).sub(0.05), jag.abs()).mul(smoothstep(0.02, 0.1, crack));
+  const side = P.x.add(mx_noise_float(vec3(P.y.mul(1.2), 5, P.z)).mul(1.3)), rise = smoothstep(crack.mul(0.05), 0, side.abs()).mul(smoothstep(crack.mul(6), crack.mul(2), P.y)).mul(smoothstep(0.3, 0.6, crack));
+  const snow = mix(vec3(0.86, 0.915, 0.985), vec3(0.97, 0.985, 1), storm.mul(0.6).add(0.5).clamp(0, 1)), old = mix(snow, vec3(0.6, 0.76, 0.93), low.mul(0.6)), face = mix(old, vec3(0.55, 0.69, 0.86), line.mul(0.55)).mul(fine.mul(0.07).add(1));
+  const gap = split.max(rise).clamp(0, 1); mat.colorNode = mix(mix(face, vec3(0.97, 0.985, 1), top), vec3(0.09, 0.2, 0.36), gap);
+  mat.normalNode = cameraViewMatrix.mul(vec4(normalize(n.add(vec3(fine, storm.mul(0.8).add(thin.mul(0.7)), fine.negate()).mul(0.17))), 0)).xyz;
+  mat.emissiveNode = vec3(0.24, 0.5, 0.95).mul(low.mul(0.14).add(line.mul(0.03))).mul(top.oneMinus()).mul(mix(float(1), float(0.12), U('uNight')));
+  const walls = new THREE.InstancedMesh(slabGeometry(), seeThrough(mat), N); walls.name = 'walls'; walls.castShadow = walls.receiveShadow = true; walls.frustumCulled = false; walls.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  return { walls, how };
+}
+
 export class FallsLook {
   constructor(L, falls, scene, { lite }) {
     Object.assign(this, { L, falls, lite }); const g = this.group = new THREE.Group(), N = Math.max(1, falls.slabs.length), M = Math.max(1, falls.trees.length); g.name = 'falls';
     // ---------- the walls ----------
-    const how = this.how = inst(N, 4), H = instancedBufferAttribute(how), mat = new THREE.MeshStandardNodeMaterial({ roughness: 0.9 }), o = positionGeometry.mul(vec3(3.4, 1, 1.2)), up = o.y.mul(H.x), at = vec3(o.x, up, o.z).add(vec3(H.y.mul(31), 0, H.y.mul(17)));   // (how: height, a seed, how cracked)
-    const P = varying(at), crack = varying(H.z), n = varying(normalWorldGeometry);
-    const wavy = P.y.add(mx_noise_float(P.mul(vec3(0.5, 0.25, 0.5))).mul(0.35)), storm = mx_noise_float(vec3(wavy.mul(1.9), H.y.mul(5), 3)), thin = mx_noise_float(vec3(wavy.mul(6.5), 9, H.y.mul(3))), fine = mx_noise_float(P.mul(vec3(3, 5, 3)));
-    const line = smoothstep(0.1, 0.42, thin), low = smoothstep(4.5, 0, P.y), top = smoothstep(0.45, 0.8, n.y);
-    // (The crack: a jagged line low across it, opening; and finer ones up from it.)
-    const jag = P.y.sub(1.25).add(mx_noise_float(vec3(P.x.mul(1.6), P.z, 7)).mul(0.9)).add(mx_noise_float(vec3(P.x.mul(6), P.z, 1)).mul(0.22)), split = smoothstep(crack.mul(0.13), crack.mul(0.13).sub(0.05), jag.abs()).mul(smoothstep(0.02, 0.1, crack));
-    const side = P.x.add(mx_noise_float(vec3(P.y.mul(1.2), 5, P.z)).mul(1.3)), rise = smoothstep(crack.mul(0.05), 0, side.abs()).mul(smoothstep(crack.mul(6), crack.mul(2), P.y)).mul(smoothstep(0.3, 0.6, crack));
-    const snow = mix(vec3(0.86, 0.915, 0.985), vec3(0.97, 0.985, 1), storm.mul(0.6).add(0.5).clamp(0, 1)), old = mix(snow, vec3(0.6, 0.76, 0.93), low.mul(0.6)), face = mix(old, vec3(0.55, 0.69, 0.86), line.mul(0.55)).mul(fine.mul(0.07).add(1));
-    const gap = split.max(rise).clamp(0, 1); mat.colorNode = mix(mix(face, vec3(0.97, 0.985, 1), top), vec3(0.09, 0.2, 0.36), gap);
-    mat.normalNode = cameraViewMatrix.mul(vec4(normalize(n.add(vec3(fine, storm.mul(0.8).add(thin.mul(0.7)), fine.negate()).mul(0.17))), 0)).xyz;
-    mat.emissiveNode = vec3(0.24, 0.5, 0.95).mul(low.mul(0.14).add(line.mul(0.03))).mul(top.oneMinus()).mul(mix(float(1), float(0.12), U('uNight')));
-    const walls = this.walls = new THREE.InstancedMesh(slabGeometry(), seeThrough(mat), N); walls.name = 'walls'; walls.castShadow = walls.receiveShadow = true; walls.frustumCulled = false; walls.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(walls);
+    const { walls, how } = slabs(N); this.walls = walls; this.how = how; g.add(walls);
     // ---------- the trees ----------
     const r = rng('snags'), wood = new THREE.MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 });
     const trees = this.trees = new THREE.InstancedMesh(snag(r), seeThrough(wood), M); trees.name = 'snags'; trees.castShadow = trees.receiveShadow = true; trees.frustumCulled = false; trees.instanceMatrix.setUsage(THREE.DynamicDrawUsage); g.add(trees);

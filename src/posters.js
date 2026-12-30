@@ -77,6 +77,13 @@ const ART = {
     + shape('M60 250Q110 196 200 190V250Z', '#9be3d0') + shape('M60 250Q110 196 200 190V200Q130 206 96 250Z', '#d8fff0') + torch(160, 208, 0.45) + torch(140, 220, 0.6) + torch(170, 238, 0.8)
     + shape('M0 172Q34 166 62 178L70 186L62 192L66 206L56 214L60 250H0Z', '#10183c') + shape('M0 172Q34 166 62 178L70 186Q36 180 0 188Z', '#ffc27a') + torch(16, 172, 0.95) + torch(50, 175, 0.95)
     + shape('M104 176L196 140V216Z', '#fff1bd', 'opacity=".34"') + him(94, 200, 46, 10) + '<circle cx="103" cy="163" r="4.2" fill="#fff6cf"/>'; },
+  // The giant, his head off and after him; and a bauble swinging over the pair of them.
+  'the-rigmarole': () => { const round = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#fff"/><path d="M${x + r * 0.35} ${y - r * 0.937}A${r} ${r} 0 1 1 ${x - r * 0.937} ${y + r * 0.35}A${r * 1.12} ${r * 1.12} 0 0 0 ${x + r * 0.35} ${y - r * 0.937}Z" fill="#c3e9de"/>`, coal = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}" fill="#0b3c40"/>`;
+    return shape('M0-30H200V250H0Z', '#23a08c') + peak(36, 128, 56, 60, 210, '#0f6f66', '#1d887c', '#fff', '#c3e9de') + shape('M0 196Q90 168 200 186V250H0Z', '#fff') + shape('M0 196Q60 178 110 176Q60 206 40 250H0Z', '#d3f0e7')
+    + line('M112 128L84 112M84 112L76 116M84 112L82 102M184 128L198 108', '#5b3a2c', 3.4) + round(148, 128, 25) + round(148, 172, 34) + shape('M130 204V180A18 18 0 0 1 166 180V204Z', '#0f6f66') + shape('M126 110Q148 122 170 110L172 118Q148 131 124 118Z', '#d8262c') + shape('M130 118L122 142L132 145L138 121Z', '#b01c26') + coal(146, 130, 2.8) + coal(146, 141, 2.8)
+    + line('M30-30L58 88', '#0b4a4c', 2.6) + '<g transform="translate(61 104) rotate(-13)">' + '<circle r="17" fill="#d8262c"/>' + shape('M-16.4-4.500L-10 2L-4-4.500L2 2L8-4.500L16.4-4.500L16.4 5L-16.4 5Z', '#ffd258') + shape('M-4.500-21H4.500V-15.500H-4.500Z', '#ffd258') + '</g>'
+    + '<g transform="translate(92 196) rotate(-24)">' + round(0, 0, 25) + coal(-9, -7, 3) + coal(8, -8, 3) + shape('M-2-1L-27 6L-1 6Z', '#ff7a1a') + [[-10, 12], [-3, 15], [5, 15], [12, 11]].map(([x, y]) => coal(x, y, 1.9)).join('') + '</g>'
+    + line('M120 176L136 164M122 190L138 182', '#c3e9de', 3) + him(44, 236, 50, 12); },
   // A wall of snow coming over on one side of him, a dead tree on the other.
   tumbledown: () => { const block = (x, y, r, a) => `<g transform="translate(${x} ${y}) rotate(${a}) scale(${r})">` + shape('M-1-.6L.3-1L1-.2L.7.8L-.6 1Z', '#fff') + shape('M-1-.6L-.6 1L.7.8L.1.1Z', '#c9bdf0') + '</g>';
     const branch = (x, y, dx, dy) => line(`M${x} ${y}l${dx} ${dy}`, '#3c2a45', 2.6);
@@ -91,4 +98,4 @@ export const poster = (id) => `<svg viewBox="0 -30 200 280" preserveAspectRatio=
 // A medal on its ribbon (3 gold, 2 silver, 1 bronze).
 export const medal = (n) => { const [face, dark, rim] = [[], ['#d08a55', '#a9643a', '#8a4c29'], ['#d5dde6', '#a9b6c4', '#7f8d9d'], ['#f7c04a', '#d9962a', '#ad701b']][n]; return `<svg viewBox="0 0 60 78" aria-hidden="true">` + shape('M12 0H27L35 34H22Z', '#d3242f') + shape('M48 0H33L25 34H38Z', '#a3182a') + `<circle cx="30" cy="51" r="25" fill="${rim}"/><circle cx="30" cy="50" r="22.5" fill="${face}"/>` + shape('M14 66A22.5 22.5 0 0 0 46 34Z', dark, 'opacity=".55"') + shape('M30 35L34.4 44.600L45 45.800L37 52.800L39.3 63.2L30 57.800L20.7 63.2L23 52.800L15 45.800L25.6 44.600Z', '#fff6e3') + '</svg>'; };
 // Those with a sky so dark that the name on it has to be white.
-export const dark = new Set(['the-groaner', 'neon-gully', 'the-big-whoomph', 'last-light', 'tumbledown']);
+export const dark = new Set(['the-groaner', 'neon-gully', 'the-big-whoomph', 'last-light', 'tumbledown', 'the-rigmarole']);

@@ -129,6 +129,9 @@ export class Sound {
   crump(k) { if (!this.ready || k < 0.05 || this.ctx.currentTime < (this.crumpAt ?? 0)) return; this.crumpAt = this.ctx.currentTime + 0.07; this.tone({ f: 70 + Math.random() * 25, to: 28, dur: 0.5, gain: 0.42 * k, attack: 0.004 }); this.burst({ dur: 0.7, f: 700, to: 120, q: 0.4, gain: 0.34 * k, type: 'lowpass', attack: 0.008 }); }
   // An icicle: working loose (soft), or in bits on the floor.
   tinkle(k, soft = false) { if (this.ready && k > 0.03) for (let i = 0; i < (soft ? 2 : 6); i++) this.tone({ t: i * 0.045 + Math.random() * 0.03, f: 2300 + Math.random() * 3200, dur: soft ? 0.12 : 0.28, gain: (soft ? 0.05 : 0.1) * k, attack: 0.001 }); }
+  // A giant bauble, rung (which: each has its own note); and a snow cannon letting go.
+  bong(k, which = 0) { if (!this.ready || k < 0.04) return; const f = [196, 233, 262, 311][which % 4]; for (const [m, g, d] of [[1, 0.34, 1.9], [2.02, 0.2, 1.3], [2.74, 0.13, 0.9], [5.2, 0.07, 0.4]]) this.tone({ f: f * m, to: f * m * 0.99, dur: d, gain: g * k, attack: 0.002 }); this.burst({ dur: 0.06, f: 1800, q: 0.8, gain: 0.2 * k, attack: 0.001 }); }
+  gun(k) { if (!this.ready || k < 0.05) return; this.burst({ dur: 1.4, f: 700, to: 2100, q: 0.5, gain: 0.2 * k, attack: 0.12 }); this.burst({ dur: 0.25, f: 260, to: 90, q: 0.6, gain: 0.3 * k, type: 'lowpass', attack: 0.004 }); }
   // The avalanche, each frame (avalanche.js; or null): louder the nearer it is.
   roar(A) {
     if (!this.ctx || this.ctx.state !== 'running' || !this.rumble) return;

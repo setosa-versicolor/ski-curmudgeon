@@ -23,7 +23,7 @@ export function buildScenery(L, { lite }) {
   if (L.course.id === 'apex-line') buildApex(L, scene);
   if (L.run.pipe) scene.add(pipeMarkers(L));
   if (L.course.id !== 'apex-line') {
-    if (L.course.banner) scene.add(banner(L, L.course.banner));
+    for (const b of [L.course.banner, ...(L.course.signs ?? [])]) if (b) scene.add(banner(L, b));
     scene.add(banner(L, { at: L.run.finish, text: 'FINISH' }));
   }
   return { group: scene, trees: near, sky: sky() };
@@ -249,7 +249,7 @@ function kickers(L, snow) {
     };
     for (const side of [-1, 1]) {
       for (const u of [-24, -18, -12, -6]) if (-u <= (k.runIn ?? 24)) pole(k.at + u, side * (k.half + 1.2), false);   // the run-in, funnelling to the ramp
-      if (L.course.id !== 'apex-line') pole(k.at, side * (k.half + 0.7), true);                                             // the lip
+      if (L.course.id !== 'apex-line' && k.flags !== false) pole(k.at, side * (k.half + 0.7), true);                                             // the lip
     }
   }
   return out;
@@ -327,8 +327,8 @@ function berms(L) {
 
 // The banner across the run, high over the snow (the deep powder stands a metre over the ground),
 // so he can ski under it, hopping, without going through.
-function banner(L, { at, text }) {
-  const R = L.run, g = new THREE.Group(), half = R.pipe ? R.pipe.lip + 1 : 6, ends = [-half, half].map((w) => R.at(at, w));
+function banner(L, { at, text, half: wide = 6 }) {
+  const R = L.run, g = new THREE.Group(), half = R.pipe ? R.pipe.lip + 1 : wide, ends = [-half, half].map((w) => R.at(at, w));
   let snowTop = -Infinity;
   for (let w = -half; w <= half; w += 0.5) { const [x, y] = R.at(at, w); snowTop = Math.max(snowTop, L.terrainHeight(x, y) + L.snowDepthAt(x, y)); }
   const H = R.pipe ? 3.5 : 1.8, bottom = snowTop + 3.6;
@@ -460,7 +460,7 @@ export function treePlan(L, rand, lite) {
     const { gap, deep } = T.woods, own = rng(T.seed + ' woods');
     for (let s0 = T.band[0]; s0 < T.band[1]; s0 += gap) for (const side of [-1, 1]) for (let out = 0; out < deep; out += gap) {
       const k = R.pipe || L.course.id === 'apex-line' ? 3 : own() < 0.45 ? 0 : own() < 0.7 ? 1 : 2;
-      const sc = 0.65 + own() * 0.75, edge = L.course.id === 'apex-line' ? 34 : R.pipe ? R.pipe.lip + 5 : R.edgeAt(s0, side) + 3.7 + KINDS[k].canopy * sc;
+      const sc = 0.65 + own() * 0.75, room = (T.rooms ?? []).reduce((m, [a, b, wide]) => (s0 > a - gap && s0 < b ? Math.max(m, wide) : m), 0), edge = L.course.id === 'apex-line' ? 34 : R.pipe ? R.pipe.lip + 5 : Math.max(R.edgeAt(s0, side), room) + 3.7 + KINDS[k].canopy * sc;
       const [x, y] = R.at(s0 + own() * gap, side * (edge + out + own() * gap)), { s, w } = R.frame(x, y);
       if (own() < (R.pipe ? 0.045 : 0.12) + 0.45 * (out / deep)) continue;   // (thinning out behind)
       // (Round the inside of a turn, or beside the next one, that may be nearer the track than it set out to be.)

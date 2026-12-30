@@ -67,6 +67,12 @@
     "about": "A race where the course fights back: snow walls that topple across the track, dead trees that crack and fall, and bends of sheer ice that spin you round."
   },
   {
+    "id": "the-rigmarole",
+    "name": "The Rigmarole",
+    "kind": "Long obstacle race",
+    "about": "The longest race of all, and somebody has booby-trapped it: swinging baubles, spinning poles, ice jaws, snow cannons, a giant snowman, and three walls of snow to jump through. Two of them aren’t snow."
+  },
+  {
     "id": "apex-line",
     "name": "Apex Line",
     "kind": "Slopestyle",

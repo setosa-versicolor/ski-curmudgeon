@@ -39,6 +39,13 @@ other side. Dead trees (the ones with orange paint) come down across it: jump th
 bends are sheet ice, but for a strip of snow that grips, inside or out: take that, or slide, and steer the other way before he spins
 right round. The walls down the last straight all go, one after another, close behind him: don't stop.
 
+**The Rigmarole:** the longest race, and somebody has booby-trapped it. In order: a crowd of snowmen (go through them, they're counted);
+giant baubles swinging across the track; candy-cane poles going round, to be hopped; a wall and some trees, as on Tumbledown; then banks of
+snow funnel him into a corridor with three jumps, and a wall of snow behind each. One is snow all through: he smashes it, and down it comes. The
+other two are ice underneath, and he doesn't. Which is which changes every time and nothing gives it away, though the Hoos will hang back to
+see what becomes of him. (Cracked ice shatters after a moment, so nobody's stuck.) Then jaws of ice, snow cannons over sheet ice, and a giant
+snowman to be skied through, whose head comes off and rolls after him all the way to the last jump.
+
 **Last Light:** pitch dark, but for the lamp on his head and a line of torches. The lamp burns down, and its light draws in; ski
 close by a torch to light it afresh. Let it go out, and he has four seconds to get to one before it's back to the top. Read the ice by its glint, and listen: the wind howls over a drop. Where the torches come to
 an end, jump. (It's always night there, so there's no button for it.)
@@ -74,6 +81,7 @@ stamps every file's address with a version, so a returning player never gets a m
 | `src/snow/clumps.js` | Lumps of snow as real things: they fall, roll, spin, knock into each other, grow and break up. The avalanche's lumps and the billows of its cloud, and the blocks on The Groaner. Each of those only nudges them to keep up. |
 | `src/snow/balls.js`, `src/snow/ballslook.js` | Deep snow clumping: lumps come off his skis, off a hard landing, and off steep banks as he goes by, roll down as real things, pick up snow as they go, leave a groove, and burst on whatever they hit hard. |
 | `src/topple.js`, `src/topplelook.js` | Tumbledown: the walls of snow and dead trees that fall across the track, by their own weight, and what they break into; and how they look. |
+| `src/traps.js`, `src/trapslook.js` | The Rigmarole's contraptions: where each is, what it's doing, who's run into it, and what the Hoos make of it; and how they look. What it does to whoever's hit is `rigging()` in `race.js`. |
 | `src/lamp.js`, `src/lamplook.js` | Last Light: his lamp, the torches and the northern lights; and how they look. |
 | `src/wild.js` | The back country (The Groaner): snow that breaks off and comes down, and what it does to Chuck: rides under him, sweeps him away, flattens him. |
 | `src/snow/lips.js`, `src/snow/slide.js`, `src/snow/lipslook.js`, `src/snow/cloud.js` | Its physics: lips and bridges of snow, each slab breaking when it bears more than it can, the crack running on along the row; then the slide, an avalanche model (friction and drag after Voellmy) worked out in 1 m squares over the whole ravine, on the processor. It digs up snow, finds its own way down and comes to rest in heaps. Near Chuck it drives the graphics card's snow (`pack.js`). And how all that's drawn. |
@@ -114,6 +122,8 @@ For a run in the dark, see `courses/last-light.json`: `night` has the `torches` 
 grow on it) and where the northern `lights` come out, just over the edge of a drop.
 For a track with things coming down on it, see `courses/tumbledown.json`: `falls` has the walls, trees and the canyon, and how soon before he's
 there each lands (`when`); `track.slicks` lays sheet ice, and `track.slippery` lets his skis swing round on it. `light` gives a course its own daylight.
+For one with contraptions, see `courses/the-rigmarole.json`: `traps` lists them, in any order and as many as you like, each on a straight (what each takes is at the
+top of `src/traps.js`). Three `kickers` go with the three walls (`doors`), one to a lane.
 
 Settings on the address: `?course=the-bobbin`, `?play` skips the how-to card, `?mode=night`, `?wind=0..1`, `?snow=0..1`,
 `?lite` / `?full` for the phone or the desktop version, `?dpr=1` to fix the sharpness, `?timing` for
@@ -170,4 +180,4 @@ turn 90° on both axes for Gyro, or hold for a full second for Locked In.
 Land cleanly to link jumps. A crash costs the pending combo. Cruise on the snow for
 2.2 seconds or finish the run to bank it.
 
-Run `node --test tools/grabs.test.mjs` to check grab scoring, `tools/lamp.test.mjs` and `tools/topple.test.mjs` for Last Light's and Tumbledown's rules.
+Run `node --test tools/grabs.test.mjs` to check grab scoring, `tools/lamp.test.mjs` and `tools/topple.test.mjs` for Last Light's and Tumbledown's rules, `tools/traps.test.mjs` for The Rigmarole's.

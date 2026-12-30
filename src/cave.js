@@ -10,8 +10,9 @@ const G = 16, V = (x, y, z) => new THREE.Vector3(x, z, -y);
 
 // Glacier ice, old and deep: blue, bluer the thicker it is, with light coming down through it (aGlow), bands of dirt and bubbles, and
 // scalloped by the wind that blows through. Snow lies on whatever of it faces up.
-export function glacierMaterial({ glow = null } = {}) {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.32, side: THREE.DoubleSide }), p = positionWorld, N = normalize(normalWorldGeometry), night = reference('value', 'float', SNOW_UNIFORMS.uNight);
+// (at: as in packed(), snow/lipslook.js.)
+export function glacierMaterial({ glow = null, at = positionWorld } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.32, side: THREE.DoubleSide }), p = at, N = normalize(normalWorldGeometry), night = reference('value', 'float', SNOW_UNIFORMS.uNight);
   const broad = mx_noise_float(p.mul(0.16)), dents = mx_noise_float(p.mul(vec3(0.75, 1.2, 0.75))), fine = mx_noise_float(p.mul(3.1).add(7)), band = mx_noise_float(vec3(p.x.mul(0.05), p.y.mul(0.9).add(broad.mul(2.4)), p.z.mul(0.05))), snow = smoothstep(0.45, 0.75, N.y.add(fine.mul(0.12)));
   const split = mix(float(1), smoothstep(0, 0.12, mx_noise_float(p.mul(vec3(0.5, 0.09, 0.13)).add(vec3(dents.mul(0.2), fine.mul(0.04), 3))).abs()), smoothstep(0.05, 0.4, broad));   // (cracks, down through it)
   const light = glow ? varying(attribute(glow, 'float')) : float(0.35), milk = smoothstep(0.1, 0.5, band);
@@ -19,7 +20,7 @@ export function glacierMaterial({ glow = null } = {}) {
   m.colorNode = mix(ice, vec3(0.95, 0.97, 1), snow);
   const n = normalize(N.add(vec3(dents, fine.mul(0.4), mx_noise_float(p.mul(0.75).add(19))).mul(0.42)).add(vec3(fine, 0, mx_noise_float(p.mul(3.1).add(31))).mul(0.1)));
   m.normalNode = cameraViewMatrix.mul(vec4(n, 0)).xyz;
-  const rim = float(1).sub(dot(n, normalize(cameraPosition.sub(p))).abs()).pow(2.5);
+  const rim = float(1).sub(dot(n, normalize(cameraPosition.sub(positionWorld))).abs()).pow(2.5);
   m.emissiveNode = vec3(0.05, 0.2, 0.34).mul(light.mul(smoothstep(-0.5, 0.6, broad.add(dents.mul(0.4))).mul(0.9).add(0.35))).add(vec3(0.1, 0.3, 0.45).mul(rim).mul(light.mul(0.5).add(0.12))).mul(mix(float(1), float(0.22), night)).add(iceShine(n, float(0.35)).sky.mul(0.25)).mul(snow.oneMinus());
   m.roughnessNode = mix(float(0.3), float(0.9), snow);
   return m;

@@ -44,8 +44,9 @@ export function seeThrough(m) {
 }
 
 // Wind-packed snow, seen from any side: white on top, blue underneath, where the light comes through it.
-export function packed({ glow = 0.16, sieve = true } = {}) {
-  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 }), p = positionWorld, up = smoothstep(-0.5, 0.75, normalWorldGeometry.y), a = mx_noise_float(p.mul(1.4)), b = mx_noise_float(p.mul(vec3(4.2, 7, 4.2)).add(5));
+// (at: where each bit of it is, for its grain to keep to, if it's something that moves.)
+export function packed({ glow = 0.16, sieve = true, at = positionWorld } = {}) {
+  const m = new THREE.MeshStandardNodeMaterial({ roughness: 0.92 }), p = at, up = smoothstep(-0.5, 0.75, normalWorldGeometry.y), a = mx_noise_float(p.mul(1.4)), b = mx_noise_float(p.mul(vec3(4.2, 7, 4.2)).add(5));
   m.colorNode = mix(vec3(0.6, 0.75, 0.93), vec3(0.96, 0.975, 1), up).mul(a.mul(0.06).add(b.mul(0.05)).add(0.97));
   m.normalNode = cameraViewMatrix.mul(vec4(normalize(normalWorldGeometry.add(vec3(a.add(b), b.mul(0.5), mx_noise_float(p.mul(2.3).add(11)).add(b.negate())).mul(0.16))), 0)).xyz;
   m.emissiveNode = vec3(0.24, 0.5, 0.95).mul(up.oneMinus()).mul(glow).mul(mix(float(1), float(0.12), U('uNight')));
@@ -57,9 +58,9 @@ export function mind(camera, me) { EYE.value.copy(camera.position); if (me) HIM.
 
 // The blocks it all breaks into (clumps.js).
 export class Blocks {
-  constructor(clumps, lite) {
+  constructor(clumps, lite, mat = packed({ glow: 0.06 })) {
     let seed = 7; const rand = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-    this.clumps = clumps; const m = this.mesh = new THREE.InstancedMesh(chunkGeometry(rand, { fine: lite ? 4 : 7 }), packed({ glow: 0.06 }), clumps.max); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 1; m.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
+    this.clumps = clumps; const m = this.mesh = new THREE.InstancedMesh(chunkGeometry(rand, { fine: lite ? 4 : 7 }), mat, clumps.max); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.count = 1; m.setMatrixAt(0, new THREE.Matrix4().makeScale(0, 0, 0));
     this.mx = new THREE.Matrix4(); this.qt = new THREE.Quaternion(); this.w = new THREE.Vector3(); this.sc = new THREE.Vector3();
   }
   update() {

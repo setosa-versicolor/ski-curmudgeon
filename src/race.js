@@ -16,6 +16,8 @@ import { Skis } from './skis.js';
 import { HooRag } from './hoorag.js';
 import { Avalanche } from './avalanche.js';
 import { Falls } from './topple.js';
+import { Traps } from './traps.js';
+import { Clumps } from './snow/clumps.js';
 import { clamp, wrap, rng } from './util3d.js';
 
 const LATE = 1.5;               // with an avalanche: how long before the off it breaks loose (s)
@@ -86,7 +88,9 @@ export class Race {
     });
     this.all = [this.chuck, ...this.racers];
     this.slide = ctx.L.course.avalanche ? new Avalanche(ctx.L, ctx.L.course.avalanche) : null;
-    this.falls = ctx.L.course.falls ? this.tumbling(new Falls(ctx.L, rng(`${ctx.L.course.id} falls`), ctx.lite ? { many: 84, coarse: true } : {})) : null;
+    this.falls = ctx.L.course.falls || ctx.L.course.traps ? this.tumbling(new Falls(ctx.L, rng(`${ctx.L.course.id} falls`), ctx.lite ? { many: 84, coarse: true } : {})) : null;
+    this.traps = ctx.L.course.traps ? this.rigging(new Traps(ctx.L, rng(`${ctx.L.course.id} traps`), { blocks: this.falls.clumps, ice: new Clumps({ floor: (x, y) => ctx.L.terrainHeight(x, y) + 0.05, max: ctx.lite ? 26 : 48, big: 2, tough: 9, crumble: 0.45 }), coarse: !!ctx.lite })) : null;
+    this.chaser = this.traps?.all('giant')[0] ?? null;   // (the snowball)
     this.v = new Vector3(); this.w = new Vector3();
   }
 
@@ -102,6 +106,7 @@ export class Race {
     Object.assign(this.chuck, { wobble: 0, s: R.top, kept: R.top, finished: null, downed: 0, cool: 0, out: null, outT: 0 });
     // (Nobody sees everything coming.)
     this.falls?.reset(); for (const r of this.racers) r.blind = this.falls ? new Set(this.falls.groups.filter(() => Math.random() < 0.05 + 0.4 * (1.15 - r.skill)).map((g) => g.i)) : null;
+    this.traps?.reset(); if (this.traps) for (const r of this.all) Object.assign(r, { ps: R.top, pw: r.w ?? 0, door: undefined, bold: 0, swept: 0, flattened: 0, unseen: r.chuck ? null : new Set(this.traps.list.filter(() => Math.random() < 0.08 + 0.7 * (1.1 - r.skill)).map((q) => q.i)) });
     this.slide?.reset(); this.yodeller = this.slide ? this.racers[Math.floor(Math.random() * n)] : null; if (this.yodeller?.hoo) this.yodeller.hoo.yodel = 0; this.lost = 0;
     this.late = this.slide ? LATE : 0; this.t = -COUNT * 3 - 0.4 - this.late; this.lit = 0; this.place = Math.ceil((n + 1) / 2); this.done = 0; this.hold(true);
   }
@@ -123,6 +128,7 @@ export class Race {
     if (this.slide) this.sweep(dt);
     for (const r of this.racers) this.racer(r, dt);
     if (this.falls && this.t > 0) this.falls.update(dt, this.all, me);
+    if (this.traps && this.t > 0) this.traps.update(dt, this.all, me);
     if (!this.held) this.collide();
     this.mark();
     // Who's over the line, and who's in front.
@@ -191,12 +197,61 @@ export class Race {
     // (True: he's gone through it, and it's in bits.)
     F.on.block = (r, b, sp) => {
       if (r.chuck ? !r.up : r.state !== 'ski') return false;
+      if (this.t < (r.bold ?? 0)) return false;   // (he's just come through a wall with it: it's going his way)
       if (r.chuck) { ctx.sound?.bump(Math.min(1, sp / 14)); shake(Math.min(1, (sp * b.r) / 12)); }
       // (A big one in front of him has him over; one that comes up behind only shoves him along.)
       if (b.r > 0.8 && sp > 10 && (b.x - r.x) * r.vx + (b.y - r.y) * r.vy > 0) { down(r, 'block'); return true; }
       const s = r.skis.s, k = Math.min(0.4, b.r * b.r * 0.5); s.vx += (b.vx - s.vx) * k; s.vy += (b.vy - s.vy) * k; r.wobble += 0.2; if ((r.near ?? 0) < 60) { ctx.puffs.burst(b.x, -b.y, b.z, Math.round(16 + b.r * 40), 0.8 + b.r); this.look?.burst(b.x, b.y, b.z - 0.5, b.r * 0.4); } return true;
     };
     return F;
+  }
+
+  // ---------- the contraptions (traps.js) ----------
+  rigging(T) {
+    const { ctx } = this, P = ctx.player, me = this.chuck, L = this.L, say = (what, q, r) => ctx.onTrap?.(what, q, r);
+    const near = (x, y) => clamp(1.15 - Math.hypot(x - me.x, y - me.y) / 70, 0, 1), shake = (k) => { P.camShake = Math.max(P.camShake ?? 0, k); }, burst = (x, y, z, k) => this.look?.burst(x, y, z, k);
+    // (why: what he went into. n, into: the way it faces, for something that stops him dead.)
+    const down = (r, why, n = null, into = 0) => { if (r.chuck ? !r.up || !r.skis.on : r.state !== 'ski') return; if (n) r.skis.hit = { nx: n[0], ny: n[1], into }; r.skis.crash(why); if (r.chuck) { r.up = false; shake(1); } };
+    T.on.shove = (r, dx, dy) => this.shift(r, dx, dy);
+    T.on.kick = (r, x, y) => { if (r.chuck ? r.up : r.state === 'ski') { r.skis.s.vx += x; r.skis.s.vy += y; } };
+    T.on.nudge = (r, ds, dw, k) => { const [x, y] = T.way(r.s, ds, dw); this.push(r, x, y, k, 1); };
+    T.on.hold = (r, s, way) => this.stopAt(r, s, way);
+    // (Along a wall: it turns him, and takes a little. Straight into it, it's a wall.)
+    T.on.scrape = (r, ds, dw, into) => {
+      const [nx, ny] = T.way(r.s, ds, dw), s = r.skis.s; if (into > 9.5) { down(r, 'slab', null); return; } const v = s.vx * nx + s.vy * ny; if (v < 0.4) { s.vx += nx * (0.4 - v); s.vy += ny * (0.4 - v); } s.h += wrap(L.run.headingAt(r.s) - s.h) * 0.25; r.vx = s.vx; r.vy = s.vy;
+      if (into > 2) { if (r.chuck) { ctx.sound?.scrape(into / 9); shake(into / 14); } if ((r.near ?? 0) < 60) ctx.puffs.burst(r.x - nx * 0.5, -(r.y - ny * 0.5), r.z + 0.6, 8 + Math.round(into * 3), 0.6); }
+    };
+    T.on.snowman = (q, r, sp) => { const k = near(q.x, q.y), s = r.skis.s; s.vx *= 0.96; s.vy *= 0.96; if (k > 0.2) { ctx.puffs.burst(q.x, -q.y, q.z + 0.8, 26, 1); burst(q.x, q.y, q.z, 0.35); } if (r.chuck) { ctx.sound?.crump(0.5); ctx.sound?.bump(Math.min(1, sp / 22)); shake(0.35); } say('snowman', q, r); };
+    T.on.bauble = (b, r, into) => { const k = near(b.x, b.y); ctx.sound?.bong(k * Math.min(1, into / 14), b.i); if (r.chuck) shake(Math.min(1, into / 12)); if (into > 6.5) down(r, 'bauble'); else r.wobble += 0.3; };
+    T.on.swept = (q, r) => { ctx.sound?.boing(near(q.x, q.y)); down(r, 'sweep'); };
+    T.on.post = (q, r, ns, nw, into) => { if (into > 5) down(r, 'post', T.way(r.s, ns, nw), into); else { const [x, y] = T.way(r.s, ns, nw); T.on.kick(r, x * into * 1.3, y * into * 1.3); } };
+    T.on.near = (q) => say('near', q); T.on.choose = (q) => say('choose', q);
+    T.on.through = (d, r, u, q) => {
+      const k = near(d.x, d.y); ctx.sound?.crump(k); ctx.sound?.whumph(k); for (const w of [-1.6, 0, 1.6]) for (const h of [0.5, 3, 5.5]) { const [x, y] = L.run.at(d.s + 0.5, d.w + w); burst(x, y, d.z + h - 0.5, 0.9); if (k > 0.2) ctx.puffs.burst(x, -y, d.z + h, 34, 1.7); }
+      if (r.chuck) { shake(0.9); ctx.sound?.bump(1); } say('through', d, r);
+    };
+    T.on.bare = (d) => { const k = near(d.x, d.y); ctx.sound?.crack(k); for (const h of [0.4, 2.4, 4.6]) { const [x, y] = L.run.at(d.s - 1, d.w); burst(x, y, d.z + h, 0.5); if (k > 0.2) ctx.puffs.burst(x, -y, d.z + h, 30, 1.2); } };
+    T.on.smack = (d, r, u) => { const n = T.way(r.s, -1, 0); if (r.chuck || r.near < 60) { ctx.sound?.thud(near(d.x, d.y)); ctx.sound?.tinkle(near(d.x, d.y) * 0.7); } if (u > 4) down(r, 'icewall', n, u); else if (u > 0) T.on.kick(r, n[0] * u * 1.3, n[1] * u * 1.3); say('smack', d, r); };
+    T.on.shatter = (d) => { const k = near(d.x, d.y); ctx.sound?.crack(k); for (let i = 0; i < 3; i++) ctx.sound?.tinkle(k); shake(0.5 * k * k); if (k > 0.2) for (const h of [1, 3.5, 6]) ctx.puffs.burst(d.x, -d.y, d.z + h, 22, 1.2); };
+    T.on.shut = (j) => { const k = near(j.x, j.y); ctx.sound?.thud(k); ctx.sound?.crack(k * 0.55); shake(0.5 * k * k); if (k > 0.3) ctx.puffs.burst(j.x, -j.y, j.z + 1.5, 24, 1.1); };
+    T.on.jaw = (j, r, u) => { const n = T.way(r.s, -1, 0); if (u > 5) down(r, 'jaws', n, u); else if (u > 0) T.on.kick(r, n[0] * u * 1.3, n[1] * u * 1.3); };
+    T.on.squeeze = (j, r) => { ctx.sound?.boing(near(j.x, j.y)); down(r, 'squeeze'); };
+    T.on.gun = (g) => ctx.sound?.gun(near(g.x, g.y));
+    T.on.creak = (g) => { ctx.sound?.groan(1); shake(0.25); say('creak', g); };
+    T.on.off = (g) => { ctx.sound?.crack(1); shake(0.5); };
+    T.on.landed = (g, x, y) => { say('head', g); ctx.sound?.whoomph(); shake(1); for (let i = 0; i < 4; i++) burst(x, y, L.terrainHeight(x, y), 1.4); };
+    T.on.bound = (g, x, y, v) => { ctx.sound?.crump(Math.min(1, v / 8)); shake(Math.min(0.7, v / 12)); burst(x, y, L.terrainHeight(x, y), 0.8); };
+    T.on.rolling = (g, x, y, dt) => { shake(0.42 * clamp(1 - g.roll.near / 26, 0, 1)); if (Math.random() < dt * 16) burst(x, y, L.terrainHeight(x, y) - 0.3, 0.3); };
+    T.on.rolled = (g, r) => { ctx.sound?.crump(near(r.x, r.y)); down(r, 'ball'); };
+    T.on.burst = (g, x, y) => { const z = L.terrainHeight(x, y); ctx.sound?.whoomph(); shake(0.8 * near(x, y)); for (let i = 0; i < 7; i++) burst(x + (i - 3) * 1.1, y, z + (i % 3) * 2, 1.6); ctx.puffs.burst(x, -y, z + 3, 160, 2.4); say('burst', g); };
+    return T;
+  }
+  // Somebody lying about, up against a wall right across the run at s (way: -1, he's above it): that's as far as he goes.
+  stopAt(r, at, way) {
+    const R = this.L.run, [x0, y0] = R.at(at, 0), h = R.headingAt(at), nx = Math.cos(h) * way, ny = Math.sin(h) * way, ROOM = 0.25;
+    const fix = (p, q) => { const d = (p.x - x0) * nx + (-p.z - y0) * ny - ROOM; if (d >= 0) return; p.x -= nx * d; p.z += ny * d; const v = (p.x - q.x) * nx - (p.z - q.z) * ny; if (v < 0) { q.x += nx * v; q.z -= ny * v; } };
+    const g = r.chuck ? this.ctx.player.rag : r.rag; if (r.chuck) { if (this.ctx.player.tumble && g?.q && !g.driven) for (let i = 0; i < g.p.length; i++) fix(g.p[i], g.q[i]); return; }
+    if (r.state !== 'down') return; const p = {}, q = {}; for (let i = 0; i < g.p.length; i += 3) { p.x = g.p[i]; p.z = g.p[i + 2]; q.x = g.q[i]; q.z = g.q[i + 2]; fix(p, q); g.p[i] = p.x; g.p[i + 2] = p.z; g.q[i] = q.x; g.q[i + 2] = q.z; }
   }
 
   // One Hoo, this frame.
@@ -232,7 +287,7 @@ export class Race {
       r.t += dt; r.hoo?.dazed(dt);
       if (r.t > (this.slide ? STUN * 0.3 : STUN)) {
         // Up, and in one hop back into the skis; over the bank, back onto the course.
-        r.state = 'hop'; r.t = 0; const f = R.frame(r.x, r.y), at = clamp(f.s, R.top, R.finish + 80), T = R.track, w = T ? clamp(f.w, -T.floor + 0.6, T.floor - 0.6) : f.w, [x, y] = R.at(at, w);
+        r.state = 'hop'; r.t = 0; const f = R.frame(r.x, r.y), at = clamp(this.traps?.clear(f.s) ?? f.s, R.top, R.finish + 80), T = R.track, w = T ? clamp(f.w, -T.floor + 0.6, T.floor - 0.6) : f.w, [x, y] = R.at(at, w);
         r.from = { x: r.x, y: r.y, z: r.z }; r.hopTo = { x, y, z: L.terrainHeight(x, y) + 0.15, h: R.headingAt(at) }; r.hopFor = UP + Math.hypot(x - r.x, y - r.y) * 0.05; sk.clearLoose();
       }
     } else if (r.state === 'hop') {
@@ -279,9 +334,13 @@ export class Race {
       to = o.w + side * 2; break;
     }
     // Something coming down across the way, or lying there? The way round it; or over it, at the last moment.
-    const see = this.falls && !shove ? this.falls.ahead(at, w, 9 + v * 1.7, r.blind) : null; if (see) { to = see.to; r.dash = !!see.dash; if (see.jump && see.now < 1.2 + v * 0.3 && !s.air) r.skis.popReq = 'high'; } else r.dash = false;
+    let see = this.falls && !shove ? this.falls.ahead(at, w, 9 + v * 1.7, r.blind) : null;
+    if (this.traps) { const o = this.traps.ahead(at, w, 12 + v * 2.2, r, v); if (o && (!see || o.now < see.now || o.stop)) see = o; }
+    // (Told to wait: over to the side, and stop.)
+    if (see?.stop) { const left = see.stop - at, most = Math.sqrt(12 * Math.max(0, left)) + (left > 0.3 ? 0.5 : 0); if (v > most) { const k = Math.max(most / v, 1 - (20 * dt) / v, 0); s.vx *= k; s.vy *= k; } if (left < 0.6) { st.x = 0; st.y = -1; r.hoo?.cheer(9); return; } }
+    if (see) { to = see.to; r.dash = !!see.dash; if (see.jump && see.now < 1.2 + v * 0.3 && !s.air) r.skis.popReq = 'high'; } else r.dash = false;
     to = clamp(to, -out - (sharp > 0.4 ? 2.5 : 0), out + (sharp > 0.4 ? 2.5 : 0));
-    r.to += (to - r.to) * Math.min(1, dt * (shove ? 7 : 3));
+    r.to += (to - r.to) * Math.min(1, dt * (shove || see?.exact ? 7 : 3));
     const [px, py] = R.at(at + look, r.to), want = Math.atan2(py - s.y, px - s.x), off = wrap(want - Math.atan2(s.vy, s.vx || 1e-3)), offH = wrap(want - s.h);
     st.x = clamp(-(v > 4 ? 0.65 * off + 0.35 * offH : offH) * 4.2, -1, 1);
     // How fast can the next stretch be taken? (And flat out, how fast do they dare?)
@@ -291,6 +350,7 @@ export class Race {
     if (T?.slippery) for (const q of T.slicks) if (at > q.from - 8 - v && at < q.to && r.to > q.across[0] - 1 && r.to < q.across[1] + 1) most = Math.max(most * 1.5, 0.012);   // (gently, over the ice)
     const can = Math.min(dare + 1.5, (BEND[0] + BEND[1] * r.skill * r.form + BEND[2] * push) * Math.sqrt(0.03 / Math.max(most, 1e-4)));
     if (r.dash) { st.y = v < 27 ? 1 : 0; return; }
+    if (see?.slow) { st.y = v > 7 ? -1 : 0; if (v > 9) { const q = Math.max(0, 1 - (9 * dt) / v); s.vx *= q; s.vy *= q; } return; }
     st.y = v > can + 5 ? -1 : v > can + 2 ? -0.6 : v < Math.min(can, dare) && r.nerve > 0.4 + 0.5 * Math.abs(st.x) ? 1 : 0;
     if (v < 11 && Math.abs(st.x) < 0.5) { k.add('KeyJ'); st.y = 0; }
   }

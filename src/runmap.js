@@ -19,6 +19,7 @@ const INKS = {
   'the-hootenanny': ['#3f9fd0', '#ffffff', '#dff0f8', '#afd4e8', '#2a6d9d', '#3a86b5', '#1c6650', '#38a37c', '#2a6d9d'],
   'the-big-whoomph': ['#cf2f33', '#fffaf4', '#fbdccc', '#efae97', '#8e1c2f', '#b5303c', '#571224', '#8e1c2f', '#8e1c2f'],
   'last-light': ['#0b1033', '#c9f2e6', '#7fc7bf', '#3f7f96', '#152a55', '#24497c', '#10183c', '#1d3b6b', '#152a55'],
+  'the-rigmarole': ['#23a08c', '#ffffff', '#def5ee', '#aadfd2', '#0f6f66', '#1d887c', '#0b4a4c', '#0f6f66', '#0f6f66'],
   tumbledown: ['#8d63d2', '#ffffff', '#e8e0fc', '#c4b4ef', '#6a45b0', '#8a64d0', '#4b2f8f', '#6a45b0', '#6a45b0'],
 };
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));

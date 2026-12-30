@@ -15,6 +15,9 @@
 //             (full: a turn of this radius, or sharper, gets the whole wall)
 //             slicks: sheet ice, [{ from, to (s), across: [from, to] (w) }]; slippery: his skis can swing round and spin him on ice
 //   falls     what comes down across the track as he gets there: walls of snow, dead trees (topple.js)
+//   traps     contraptions along the way: a crowd of snowmen, swinging baubles, poles going round, three walls of snow of which
+//             two are ice, jaws, snow cannons, and a giant whose head comes after him (traps.js)
+//   signs     more banners, across it: { at, text, half: how far out its posts are }
 //   race      { field }: how many Hoos race him down it, side by side from a gate at the start (race.js)
 //   start     where he sets off (s), and finish, where the slope runs out onto the flat
 //   bounds    how far he may go before he's brought back to the top
@@ -25,7 +28,8 @@
 //   pipe      a halfpipe in a park: floor and lip are distances from the centre; the walls rise
 //             by height from floor to lip and run out over the 60 metres after end
 //   kickers   the jumps, each a ramp curving up out of the slope to its lip (at: s, across: w);
-//             with a deck, a table: level on past the lip, then a landing ramp (run: how long)
+//             with a deck, a table: level on past the lip, then a landing ramp (run: how long); flags: false,
+//             none at its lip
 //   rails     things to slide along: { kind: 'rail' (steel) or 'log', at, across (its upper end), len,
 //             up: how high each end's top stands over the snow, turn: degrees off the way down }.
 //             In a park they're another sort (rails.js), each from at down the line for len metres: how
@@ -36,7 +40,8 @@
 //   trees     the forest: glades, trees standing on a ravine's floor ({ from, to, gap: about how far apart }); how many, how wide a way it leaves for the run (clear: metres each side
 //             of the line), the band of it (from s to s, side: metres out) whose trees he can ski
 //             into, and a view kept open through it (from one point to another); and woods, thicker
-//             ones along the track (gap: about how far apart, deep: how far out they go)
+//             ones along the track (gap: about how far apart, deep: how far out they go); rooms, places where they
+//             stand farther back ([from, to, how far out])
 //   banner    the sign across the run
 //   light     what the day's like there, if it's not the usual clear one (main.js, MODES; shine: the sky as ice reflects it)
 //   camera    { tilt }: how far the camera rises with the slope as he skis (0 to 1), to see over the
