@@ -1,5 +1,5 @@
 // The curmudgeons as friends see them: built like the Hoos (hoobody.js), one light mesh each, so seven of them racing cost no more than
-// the Hoos did, and ski, hop, sit and fall as they do. In shape and colours, the same as they are close to (character.js, gert.js, duke.js, mort.js, pip.js, bruno.js).
+// the Hoos did, and ski, hop, sit and fall as they do. In shape and colours, the same as they are close to (character.js, gert.js, duke.js, mort.js, pip.js, bruno.js, olga.js).
 // Two of the same? Their skis and their numbers tell them apart.
 import * as THREE from 'three/webgpu';
 import { Hoo } from './hoo.js';
@@ -167,6 +167,43 @@ const LOOKS = {
         const n = c.mesh(new THREE.SphereGeometry(R * 0.3, 12, 9), rosy, H); n.scale.set(1.15, 0.9, 1); n.position.set(0, R * 0.74, R * 1.08);
         for (const s of [-1, 1]) { c.mesh(taperTube([V(0, R * 0.5, R * 1.1), V(s * R * 0.4, R * 0.4, R * 1.12), V(s * R * 0.86, R * 0.26, R * 0.88), V(s * R * 1.16, R * 0.5, R * 0.7)], R * 0.24, R * 0.05, 8), hair, H); tusk(c, s * R * 0.3, R * 0.2, R * 1.3, 0.05); }
         for (const e of c.person.eyes) { e.brow.scale.set(2.9, 1.5, 2.6); e.browY = R * 1.36; } c.person.browMax = 0.05;
+      }],
+    },
+  },
+  olga: {
+    body: { height: 1.26, girth: 1.42, shape: 'block', head: 1.06, arm: 1.32, leg: 1.4 }, skin: '#17807c', eyes: '#4fa8d8', brow: '#ffd265', cheek: '#17807c', grump: true, pitch: 0.95, bib: [0.09, 0.53, true],
+    outfit: {
+      top: [(c) => {
+        const { m, rig, person } = c, brown = c.mat({ color: '#7d3c26', roughness: 0.6 }), cream = c.mat({ color: '#fff0cf', roughness: 0.8 }), gilt = c.mat({ color: '#f2b632', roughness: 0.3 }), four = ['#c8351d', '#ee7420', '#f4b02e', '#fff0cf'].map((q) => c.mat({ color: q, roughness: 0.7 })), on = (y, a, off) => { const r = m.rAt(m.T * y) + off; return V(Math.sin(a) * r, m.T * y, Math.cos(a) * r); };
+        rig.belly = c.outline(0.004, brown); c.sleeves(brown, cream);
+        // Stripes, in a V before and behind; and round her arms.
+        four.forEach((q, i) => { c.mesh(taperTube(Array.from({ length: 17 }, (_, k) => { const a = (k / 16) * Math.PI * 2, b = Math.min(a % Math.PI, Math.PI - (a % Math.PI)); return on(0.56 + 0.052 * i + 0.09 * b, a, 0.024); }), 0.021, 0.021, 4), q, rig.torso); for (const a of person.arms) { const o = c.mesh(new THREE.TorusGeometry(m.armR * 1.1, 0.0145, 4, 14), q, a.shoulder); o.rotation.x = Math.PI / 2; o.position.y = -m.upperArm * (0.78 - 0.13 * i); } });
+        for (const a of person.arms) c.mesh(new THREE.SphereGeometry(m.armR * 1.42, 12, 9), brown, a.shoulder);
+        const w = c.mesh(new THREE.TorusGeometry(m.rAt(m.T * 0.04) + 0.004, 0.019, 6, 26), cream, rig.torso); w.rotation.x = Math.PI / 2; w.position.y = m.T * 0.04; const neck = c.mesh(new THREE.TorusGeometry(m.rAt(m.T * 0.9) * 0.86, 0.034, 6, 20), c.mat({ map: knitTex('#f4b02e'), roughness: 1 }), rig.torso); neck.rotation.x = Math.PI / 2; neck.position.y = m.T * 0.94;
+        // Her medal, over her number.
+        for (const s of [-1, 1]) c.mesh(taperTube([on(0.86, s * 0.6, 0.02), on(0.72, s * 0.3, 0.036), on(0.57, 0, 0.05)], 0.011, 0.011, 4), s < 0 ? cream : four[0], rig.torso); const d = c.mesh(new THREE.CylinderGeometry(0.046, 0.046, 0.014, 20), gilt, rig.torso); d.position.copy(on(0.52, 0, 0.062)); d.rotation.x = Math.PI / 2;
+      }],
+      // Flares.
+      legs: [(c) => { const { m, person } = c, brown = c.mat({ color: '#7d3c26', roughness: 0.6 }); c.legSleeves(brown, 1.3); for (const l of person.legs) { c.mesh(new THREE.CylinderGeometry(m.legR * 1.75, m.legR * 1.45, m.thigh, 14), brown, l.hip).position.y = -m.thigh * 0.45; const pts = [[1.5, 0.06], [1.42, -0.2], [1.6, -0.55], [2.15, -1.0]].map(([r, y]) => new THREE.Vector2(r * m.legR, y * m.shin)).reverse(); c.mesh(new THREE.LatheGeometry(pts, 16), brown, l.knee); const s = Math.sign(l.hip.position.x) || 1; ['#c8351d', '#ee7420', '#f4b02e', '#fff0cf'].forEach((q, i) => { const a = (i - 1.5) * 0.24, mt = c.mat({ color: q, roughness: 0.7 }), at = (r, y) => V(s * Math.cos(a) * r * m.legR, y, Math.sin(a) * r * m.legR); c.mesh(taperTube([at(1.52, 0), at(1.44, -m.shin * 0.24), at(1.62, -m.shin * 0.56), at(2.14, -m.shin * 0.99)], 0.0095, 0.015, 4), mt, l.knee); c.mesh(taperTube([at(1.74, 0.01), at(1.48, -m.thigh * 0.92)], 0.0105, 0.0095, 4), mt, l.hip); }); } }],
+      feet: ['shiny', { color: '#e2571c' }], hands: ['gloves', { color: '#fff0cf' }],
+      hair: [(c) => {
+        const { rig, m, person } = c, R = m.headR, H = rig.head, gold = c.mat({ map: fuzzTex('#ffd265'), roughness: 0.9 }), deep = c.mat({ map: fuzzTex('#e2ab45'), roughness: 0.9 }), red = c.mat({ color: '#c8351d', roughness: 0.8 });
+        const cap = c.mesh(new THREE.SphereGeometry(R * 1.06, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.54), gold, H); cap.position.set(0, R * 0.84, -R * 0.04); cap.rotation.x = -0.55; c.mesh(taperTube([0.9, 1.5, 2.1, 2.7, 3.3].map((a) => V(0, R * (0.84 + 1.045 * Math.sin(a)), R * (1.045 * Math.cos(a) - 0.04))), 0.011, 0.011, 4), c.mat({ color: '#c47c28', roughness: 1 }), H);   // (a parting)
+        for (const [y, q] of [[1.14, '#ee7420'], [1.25, '#fff0cf'], [1.36, '#ee7420']]) { const o = c.mesh(new THREE.TorusGeometry(R * (1.08 - 0.36 * (y - 1.14)), R * 0.09, 5, 22), c.mat({ map: knitTex(q), roughness: 1 }), H); o.rotation.x = Math.PI / 2 - 0.16; o.position.set(0, R * y, -R * 0.02); }
+        // The plaits. They're generally behind her.
+        for (const s of [-1, 1]) {
+          const out = new THREE.Group(); out.position.set(s * R * 0.84, R * 0.6, -R * 0.62); out.rotation.set(0.72, 0, s * 0.24); H.add(out); const a = new THREE.Group(), b = new THREE.Group(); out.add(a); b.position.y = -R * 1.2; a.add(b); person.wobble(a); person.wobble(b);
+          for (let i = 0; i < 10; i++) { const o = c.mesh(new THREE.SphereGeometry(R * 0.22, 7, 5), i % 2 ? deep : gold, i < 5 ? a : b); o.scale.set(1, 1.3, 0.95).multiplyScalar(1 - i * 0.022); o.position.set((i % 2 ? 1 : -1) * R * 0.1, -R * (0.24 * (i % 5) + 0.04), 0); o.rotation.z = (i % 2 ? -1 : 1) * 0.6; }
+          const tie = c.mesh(new THREE.TorusGeometry(R * 0.13, R * 0.055, 6, 12), red, b); tie.rotation.x = Math.PI / 2; tie.position.y = -R * 1.2; const end = c.mesh(new THREE.ConeGeometry(R * 0.19, R * 0.5, 7), gold, b); end.position.y = -R * 1.4;
+        }
+      }],
+      face: [(c) => {
+        const { rig, m } = c, R = m.headR, H = rig.head, skin = c.mat({ color: '#17807c', roughness: 0.75 }), pink = c.mat({ color: '#b9786a', roughness: 0.7 }), gilt = c.mat({ color: '#f2b632', roughness: 0.3 });
+        // (A jaw with corners to it.)
+        const g = new THREE.SphereGeometry(1, 14, 9), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), k = 1 / Math.pow(Math.abs(x) ** 4 + Math.abs(y) ** 4 + Math.abs(z) ** 4, 0.25); P.setXYZ(i, x * k, y * k, z * k); } g.computeVertexNormals();
+        const jaw = c.mesh(g, skin, H); jaw.scale.set(R * 0.92, R * 0.52, R * 0.82); jaw.position.set(0, R * 0.4, R * 0.03); const chin = c.mesh(g.clone(), skin, H); chin.scale.set(R * 0.4, R * 0.2, R * 0.2); chin.position.set(0, R * 0.12, R * 0.74);
+        for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * R * 0.92, R * 0.8, -0.02); e.rotation.set(-0.1, 0, -s * 1.62); H.add(e); const o = c.mesh(new THREE.ConeGeometry(0.055, 0.2, 10), skin, e); o.scale.z = 0.4; o.position.y = 0.08; const q = c.mesh(new THREE.ConeGeometry(0.034, 0.14, 8), pink, e); q.scale.z = 0.3; q.position.set(0, 0.07, 0.016); c.mesh(new THREE.SphereGeometry(0.013, 8, 6), gilt, H).position.set(s * R * 1.1, R * 0.66, 0.012); tusk(c, s * R * 0.36, R * 0.44, R * 0.92, 0.056); }
+        c.mesh(new THREE.SphereGeometry(R * 0.2, 10, 7), c.mat({ color: '#d9705a', roughness: 0.45 }), H).position.set(0, R * 0.74, R * 1.0); for (const e of c.person.eyes) { e.brow.scale.set(2.3, 1.5, 2.1); e.browY = R * 1.17; } c.person.browMax = -0.02;
       }],
     },
   },

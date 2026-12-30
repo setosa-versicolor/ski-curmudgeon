@@ -81,6 +81,7 @@ const SHAPES = {
   barrel: [[0, -0.1], [0.78, -0.08], [0.97, 0.08], [1.05, 0.3], [1.06, 0.55], [0.98, 0.76], [0.74, 0.91], [0.4, 0.99], [0, 1]],
   round: [[0, -0.08], [0.6, -0.06], [0.92, 0.1], [1.06, 0.36], [1.02, 0.6], [0.82, 0.82], [0.5, 0.95], [0, 1]],
   vee: [[0, -0.11], [0.56, -0.09], [0.66, 0.05], [0.68, 0.2], [0.84, 0.42], [1.02, 0.64], [0.98, 0.79], [0.66, 0.92], [0.4, 0.98], [0, 1]],
+  block: [[0, -0.11], [0.8, -0.09], [0.97, 0.02], [0.95, 0.24], [1.0, 0.5], [1.02, 0.74], [0.82, 0.88], [0.42, 0.97], [0, 1]],
   slim: [[0, -0.1], [0.72, -0.08], [0.9, 0.1], [0.92, 0.35], [0.9, 0.6], [0.82, 0.8], [0.55, 0.94], [0, 1]],
 };
 export function measure({ height = 1, girth = 1, shape = 'pear', head = 1, arm = 1, leg = 1 } = {}) {
@@ -402,7 +403,7 @@ export class HooBody {
     }
     this.belly = rig.belly;
     // The race bib: front and back.
-    if (bib) for (const back of spec.bib ? [0] : [0, Math.PI]) {   // (spec.bib: from how high to how high, on somebody who's something on his back)
+    if (bib) for (const back of spec.bib && !spec.bib[2] ? [0] : [0, Math.PI]) {   // (spec.bib: from how high to how high; and, if there's room for it, whether behind as well)
       const pts = [], [v0, v1] = spec.bib ?? [0.24, 0.7], y0 = m.T * v0, y1 = m.T * v1, wide = 0.12 / m.R; for (let i = 0; i <= 6; i++) { const y = y0 + (y1 - y0) * (i / 6); pts.push(new THREE.Vector2(m.rAt(y) + 0.03 + 0.012 * Math.sin((i / 6) * Math.PI), y)); }
       mesh(new THREE.LatheGeometry(pts, 10, back - wide * 1.5, wide * 3), mat({ map: bibTex(bib, ink), roughness: 0.7 }), this.torso);
     }
