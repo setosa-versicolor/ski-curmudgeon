@@ -9,16 +9,15 @@
 //   CLOTHES   a cardigan she knitted herself, heather purple with cream bands, and cream mittens; bed socks; hobnail boots.
 //
 // But underneath she's Chuck's joints, the same lengths apart (character.js), so whatever he can do on skis, or off them, she can.
-// Two looks, as he has: this one, and with WebGPU the same with real wool, hair and glass (realizeGert, gertreal.js).
+// Two looks, as he has: this one, and with WebGPU the same with real wool, hair and glass (castreal.js).
 import * as THREE from 'three';
 import { CharacterRig, mat, limb, undercoat, leather, strandGeometry, furMaterial, footClumps, grow } from './character.js';
-import { canvasTexture } from './util3d.js';
+import { rgb, add, stitches, tube, ring, ball, metres, sphereAt, snowball, eyes, leaf } from './tailor.js';
 import { GERT, gertField, sculpt, sphere, ss } from './sdf.js';
 import { toGeometry } from './lod.js';
 
 export const WOOL = { heather: '#7d52ad', cream: '#efe3c8' };
 const GREEN = '#3f8a5c', SILVER = '#d3d7da', BRASS = '#c99a3c';
-const rgb = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };
 const BUN = new THREE.Vector3(0, 0.47, -0.075);   // (where the bun sits, in the head's own space)
 const QUIRKS = { idle: ['tap', 'drum', 'grumble', 'yawn', 'sniff', 'lookback', 'tap', 'grumble'], walk: ['lookback', 'sneeze', 'grumble'], wade: ['headshake', 'fling', 'sneeze'], run: ['lookback'] };
 
@@ -46,26 +45,6 @@ export function gertHead(size) {
   return geo;
 }
 
-// Knitting: rows of V's, in greys, for whatever colour the wool is.
-function stitches() {
-  const t = canvasTexture(64, 64, (g, w, h) => {
-    g.fillStyle = '#9a9a9a'; g.fillRect(0, 0, w, h); g.lineCap = 'round';
-    for (let y = -8; y < h + 8; y += 8) for (let x = 0; x < w; x += 16) for (const [dy, c, lw] of [[1.5, '#6a6a6a', 6], [0, '#ffffff', 4.4]]) {
-      g.strokeStyle = c; g.lineWidth = lw; g.beginPath(); g.moveTo(x + 2.5, y + dy); g.lineTo(x + 8, y + 7 + dy); g.lineTo(x + 13.5, y + dy); g.stroke();
-    }
-  });
-  t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
-}
-// A length of knitting made round: pts, [radius, height] from the bottom up; deep: how deep it is for its width. Its uv are in metres.
-function tube(pts, { deep = 1, from = 0, wide = Math.PI * 2, seg = 48 } = {}) {
-  const g = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg, from, wide), uv = g.attributes.uv, R = Math.max(...pts.map((p) => p[0]));
-  let len = 0; const along = pts.map((p, i) => (len += i ? Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0));
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * R * wide, along[i % pts.length]);
-  g.scale(1, 1, deep); g.computeVertexNormals(); return g;
-}
-const ring = (R, r, deep = 1) => { const g = new THREE.TorusGeometry(R, r, 14, 48), uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getY(i) * 2 * Math.PI * r, uv.getX(i) * 2 * Math.PI * R); g.rotateX(Math.PI / 2); g.scale(1, 1, deep); g.computeVertexNormals(); return g; };
-const ball = (r, sx = 1, sy = 1, sz = 1, seg = 28) => { const g = new THREE.SphereGeometry(r, seg, Math.round(seg * 0.7)), uv = g.attributes.uv; g.scale(sx, sy, sz); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6.28 * r, uv.getY(i) * 3.14 * r); g.computeVertexNormals(); return g; };
-
 const DEEPNESS = 0.8;
 // The cardigan's outline: [radius, height] from under the hem to the collar.
 const BODY = [[0.06, -0.17], [0.4, -0.2], [0.47, -0.215], [0.492, -0.17], [0.505, -0.06], [0.512, 0.08], [0.5, 0.24], [0.465, 0.4], [0.415, 0.54], [0.35, 0.66], [0.27, 0.755], [0.2, 0.8]];
@@ -79,11 +58,10 @@ export class GertRig extends CharacterRig {
     const face = mat('#ffffff', { vertexColors: true, roughness: 0.8 }), silver = mat(SILVER, { map: coat.map, normalMap: coat.normal, roughness: 0.7 });
     const boot = mat('#4a2c1c', { map: hide.map, normalMap: hide.normal, normalScale: new THREE.Vector2(0.4, 0.4), roughness: 0.55 }), sole = mat('#1c1512', { roughness: 0.8 });
     const brass = mat(BRASS, { metalness: 0.75, roughness: 0.32 }), horn = mat('#3a1f14', { roughness: 0.3 }), wood = mat('#d9a866', { roughness: 0.5 });
-    const V = stitches(); V.repeat.set(1 / 0.084, 1 / 0.064);   // (four stitches across the picture, and eight rows up it, as in chuckscarf.js)
+    const V = stitches();
     const wool = (hex) => mat(hex, { map: V, roughness: 1 }), heather = wool(WOOL.heather), cream = wool(WOOL.cream);
     this.skinMats = [skin, face, furMat, headFur]; this.bare = [skin, face, boot];
     const coatOf = { material: furMat, strand }, headOf = { material: headFur, strand }, hairOf = { material: headFur, strand: grey };
-    const add = (parent, geo, material, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, material); o.position.set(x, y, z); parent.add(o); return o; };
     const own = (o) => { o.userData.own = true; return o; }, fur = (...a) => own(grow(...a));
 
     // ---- the cardigan, with her in it ----
@@ -107,21 +85,18 @@ export class GertRig extends CharacterRig {
 
     // ---- the head ----
     const head = this.head = new THREE.Group(); head.position.set(...this.headAt); torso.add(head);
-    const headGeo = gertHead(2), skull = add(head, headGeo, face), F = gertField(); this.gert = { skull, wool: { heather, cream }, eyes: [] };
+    const headGeo = gertHead(2), skull = add(head, headGeo, face), F = gertField(); this.other = { part: 'gert', head: gertHead, skull, wool: [[heather, [WOOL.heather]], [cream, [WOOL.cream]]], eyes: [], sheen: [0.12, 0.26, 0.2], iris: [[0.42, 0.2, 0.55], [0.12, 0.05, 0.2]] };
     const tuskG = new THREE.ConeGeometry(0.017, 0.07, 10); tuskG.translate(0, 0.02, 0);
     for (const [x, y, z] of GERT.tusks) { const t = add(head, tuskG, mat('#f1e6c0', { roughness: 0.35 }), x, y, z); t.rotation.set(0.12, 0, Math.sign(x) * -0.12); }
     // Eyes: small and beady, half shut. (She's seen you.)
-    const irisMat = mat('#6d4a86', { roughness: 0.35 }), pupilMat = mat('#0f0d12', { roughness: 0.2 }), white = mat('#f3f0e2', { roughness: 0.3 }), glint = new THREE.MeshBasicMaterial({ color: '#fffbe8' });
-    this.lids = []; this.ears = [];
+    eyes(this, GERT, { iris: '#6d4a86', shut: [0.24, 0.04], lid: skin });
+    this.ears = [];
     const rim = new THREE.TorusGeometry(0.106, 0.0135, 12, 44), pane = new THREE.SphereGeometry(0.2, 24, 8, 0, Math.PI * 2, 0, Math.asin(0.106 / 0.2)); pane.rotateX(Math.PI / 2); pane.translate(0, 0, -0.17);
-    const glass = this.gert.glass = new THREE.MeshStandardMaterial({ color: '#e6f4ff', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.1, depthWrite: false });
+    const glass = this.other.glass = new THREE.MeshStandardMaterial({ color: '#e6f4ff', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.1, depthWrite: false });
     const specs = new THREE.Group(); specs.position.set(0, 0.268, 0.302); specs.rotation.x = 0.05; head.add(specs);
     const bridge = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[-0.026, 0.02, 0.004], [0, 0.036, 0.012], [0.026, 0.02, 0.004]].map((p) => new THREE.Vector3(...p))), 10, 0.011, 8); add(specs, bridge, brass);
     for (const e of GERT.eyes) {
-      const s = e.side, eye = add(head, new THREE.SphereGeometry(e.r, 20, 14), white, ...e.c), look = new THREE.Group(); look.position.copy(eye.position); look.rotation.set(0.05, -s * 0.12, 0); head.add(look);
-      const bits = [add(look, new THREE.SphereGeometry(0.034, 16, 10), irisMat, 0, 0, e.r - 0.006), add(look, new THREE.SphereGeometry(0.019, 14, 8), pupilMat, 0, 0, e.r + 0.002), add(look, new THREE.SphereGeometry(0.0065, 6, 4), glint, -0.01, 0.012, e.r + 0.008)];
-      bits[0].scale.z = bits[1].scale.z = 0.4; this.gert.eyes.push({ eye, look, bits, r: e.r });
-      const lid = add(head, new THREE.SphereGeometry(e.r + 0.006, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.5), skin, ...e.c); lid.userData.base = s < 0 ? 0.24 : 0.04; lid.rotation.set(lid.userData.base, 0, s * 0.22); this.lids.push(lid);
+      const s = e.side;
       // Brows: silver, bristling, right down on the glasses.
       const brow = add(head, new THREE.CapsuleGeometry(0.026, 0.12, 4, 10), silver, s * 0.125, 0.392, 0.236); brow.rotation.set(0, s * 0.45, Math.PI / 2 + s * 0.24);
       fur(brow, brow.geometry, Math.round(130 * furScale), { ...hairOf, len: [0.045, 0.085], lie: 0.35, lock: 4, comb: () => OUT[s] });
@@ -130,7 +105,6 @@ export class GertRig extends CharacterRig {
       add(specs, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[s * 0.232, 0.01, -0.02], [s * 0.3, 0.02, -0.12], [s * 0.318, 0.015, -0.27]].map((p) => new THREE.Vector3(...p))), 12, 0.009, 8), brass);
       // Ears: a leaf each, pointed, straight out sideways; paler in the cup; and a brass hoop.
       const pivot = new THREE.Group(); pivot.position.set(s * 0.275, 0.235, -0.03); head.add(pivot);
-      const leaf = (w, l, d, z) => { const G = new THREE.SphereGeometry(1, 22, 16), P = G.attributes.position; for (let i = 0; i < P.count; i++) { const y = P.getY(i), k = (y + 1) / 2, wide = Math.sin(Math.PI * Math.pow(Math.min(1, k * 0.94 + 0.03), 0.62)) / Math.max(0.12, Math.sqrt(1 - y * y)); P.setXYZ(i, P.getX(i) * w * wide, k * l, P.getZ(i) * d + z - 0.05 * k * k); } G.computeVertexNormals(); return G; };
       const earG = leaf(0.085, 0.27, 0.03, 0), ear = add(pivot, earG, skin); ear.rotation.set(-0.1, s * -0.25, s * -1.32); add(ear, leaf(0.055, 0.21, 0.016, 0.02), this.earInner ??= mat('#a8766a', { roughness: 0.7 }), 0, 0.018, 0);
       fur(ear, earG, Math.round(110 * furScale), { ...headOf, len: [0.018, 0.034], lie: 0.5, comb: () => UP, skip: (p, n) => n.z > 0.3 && Math.abs(p.x) < 0.045 });
       fur(ear, earG, Math.round(16 * furScale), { ...hairOf, len: [0.04, 0.07], lie: 0.4, comb: () => UP, skip: (p) => p.y < 0.225 });
@@ -151,13 +125,11 @@ export class GertRig extends CharacterRig {
     const shaft = new THREE.CylinderGeometry(0.0095, 0.0095, 0.62, 10), tip = new THREE.ConeGeometry(0.0095, 0.045, 10), knob = new THREE.SphereGeometry(0.026, 14, 10), knobs = mat('#2a9fb8', { roughness: 0.3 });
     for (const s of [-1, 1]) { const n = new THREE.Group(); n.position.set(s * 0.012, 0.125, 0.012 * s - 0.02); n.rotation.set(0.12 * s, 0, s * 1.02); bun.add(n); add(n, shaft, wood); add(n, tip, wood, 0, -0.33, 0).rotation.x = Math.PI; add(n, knob, knobs, 0, 0.315, 0); }
 
-    const sphereAt = (parent, x, y, z, r) => { const o = new THREE.Object3D(); o.position.set(x, y, z); parent.add(o); return { o, r }; };
     this.bodySpheres = [sphereAt(torso, 0, 0.12, 0, 0.47), sphereAt(torso, 0, 0.52, 0.02, 0.38), sphereAt(head, 0, 0.2, 0.02, 0.32)];
 
     // ---- arms: thick sleeves, and mittens ----
     this.arms = [-1, 1].map((s) => {
       const shoulder = new THREE.Group(); shoulder.position.set(s * 0.34, 0.66, 0); torso.add(shoulder);
-      const metres = (o, r, len) => { const uv = o.geometry.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6.28 * r, uv.getY(i) * len); return o; };
       shoulder.add(metres(limb(0.128, 0.104, 0.4, heather), 0.115, 0.55));
       const elbow = new THREE.Group(); elbow.position.y = -0.48; shoulder.add(elbow); elbow.add(metres(limb(0.106, 0.086, 0.34, heather, 0.1), 0.095, 0.48));
       add(elbow, ring(0.082, 0.03), cream, 0, -0.37, 0);
@@ -167,7 +139,7 @@ export class GertRig extends CharacterRig {
       const root = new THREE.Group(); root.position.set(0, -0.075, 0.01); root.rotation.x = -0.25; hand.add(root); add(root, ball(0.076, 1, 0.95, 0.68), cream, 0, -0.02, 0);
       const knuckle = new THREE.Group(); knuckle.position.y = -0.06; root.add(knuckle); add(knuckle, ball(0.066, 1, 0.95, 0.7), cream, 0, -0.02, 0);
       shoulder.rotation.z = s * 0.12;
-      if (s > 0) { const b = this.ball = add(hand, new THREE.SphereGeometry(0.09, 12, 10), mat('#f6f9ff', { roughness: 0.8 }), 0, -0.11, 0.06); b.visible = false; }
+      if (s > 0) snowball(this, hand);
       return { shoulder, elbow, hand, fingers: [{ root, knuckle, base: root.rotation.x }], side: s, curl: 0.4 };
     });
 

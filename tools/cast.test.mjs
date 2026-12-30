@@ -21,8 +21,9 @@ test('they’re all on Chuck’s joints', () => {
 test('they fall over, and stay on the snow and in one piece', () => {
   for (const [i, r] of rigs.entries()) {
     const rag = new Ragdoll(r); r.root.position.set(0, 1, 0); r.root.updateMatrixWorld(true);
+    // (Point 8's not part of him: it's out in front of his belly, to say which way that faces.)
     rag.start({ vel: new THREE.Vector3(6, 2, 1), ground: () => 0, spin: new THREE.Vector3(1, 2, 3) });
-    for (let f = 0; f < 60 * 12 && rag.active; f++) { rag.step(1 / 60); rag.p.forEach((p, k) => assert.ok(Number.isFinite(p.x + p.y + p.z) && p.y > -0.06, `${CAST[i].name}'s point ${k} at ${p.y}, ${f}`)); r.root.updateMatrixWorld(true); }
+    for (let f = 0; f < 60 * 12 && rag.active; f++) { rag.step(1 / 60); rag.p.forEach((p, k) => assert.ok(Number.isFinite(p.x + p.y + p.z) && (p.y > -0.06 || k === 8), `${CAST[i].name}'s point ${k} at ${p.y}, ${f}`)); r.root.updateMatrixWorld(true); }
     assert.ok(!rag.active, `${CAST[i].name} got up`); for (const l of r.legs) assert.ok(Math.abs(l.knee.getWorldPosition(new THREE.Vector3()).distanceTo(l.ankle.getWorldPosition(new THREE.Vector3())) - 0.45) < 0.02);
   }
 });

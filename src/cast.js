@@ -1,11 +1,13 @@
 // Who you can be: the curmudgeons to choose from, and which of them it is. (A new one: a line here, a rig on Chuck's joints as Gert's is
-// (gert.js), a portrait in index.html, and how friends see them (pals.js). The relay takes any name it's given.)
+// (gert.js, duke.js, mort.js), a portrait in index.html, and how friends see them (pals.js). The relay takes any name it's given.)
 import { CharacterRig } from './character.js';
 
 // portrait: #id in index.html. skis: their colour, and the stripe along them.
 export const CAST = [
   { id: 'chuck', name: 'Chuck', about: 'Long, thin and shaggy. Wants everyone off his mountain.', skis: ['#d62828', '#f1faee'] },
   { id: 'gert', name: 'Gert', about: 'Short, round and livid. Knitted Chuck’s scarf. Regrets it.', skis: ['#1496ad', '#fff1cf'], rig: async () => (await import('./gert.js')).GertRig },
+  { id: 'duke', name: 'Duke', about: 'All shoulders and a flat top. Here to help. Nobody asked.', skis: ['#f0801f', '#2a3557'], rig: async () => (await import('./duke.js')).DukeRig },
+  { id: 'mort', name: 'Mort', about: 'Thin, and most of it head. Was asleep. Still in his long johns.', skis: ['#f2c230', '#35609a'], rig: async () => (await import('./mort.js')).MortRig },
 ];
 // (Whoever it is, if they're anyone: a friend may have a newer game than this one.)
 export const castOf = (id) => CAST.find((c) => c.id === id) ?? CAST[0];

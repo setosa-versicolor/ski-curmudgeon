@@ -64,9 +64,9 @@ On GitHub Pages: Settings → Pages → Deploy from a branch → `main`, `/ (roo
 stamps every file's address with a version, so a returning player never gets a mix of old and new.
 `npm run check` says whether it's up to date.
 
-**Who you can be:** Chuck, or Gert: short, round, in a cardigan, and just as cross. You're asked once; after that it's the face at the top of the course wall, *Who you are*
+**Who you can be:** Chuck; Gert, short, round and in a cardigan; Duke, all shoulders and a flat top; or Mort, thin, tired and mostly head. All as cross as each other. You're asked once; after that it's the face at the top of the course wall, *Who you are*
 in the settings, or in the card where friends gather. They ski exactly the same, so a race is fair. Another one: a line in `src/cast.js`, a rig on Chuck's joints
-(as `src/gert.js` is), a portrait in `index.html`, how friends see them in `src/pals.js`; `node --test tools/cast.test.mjs` checks they'll stand, fall and get up.
+(as `src/gert.js`, `src/duke.js` and `src/mort.js` are, made with `src/tailor.js`; the head in `src/sdf.js`), a portrait in `index.html`, how friends see them in `src/pals.js`; `node --test tools/cast.test.mjs` checks they'll stand, fall and get up.
 
 **The relay**, for racing friends, isn't on GitHub Pages, and pushing doesn't change it. After changing anything in `relay/`, put it up from that folder with
 `npx wrangler deploy`. It only answers the game's own page and `localhost` (`HOMES` in `worker.js`), and its address is `RELAY` in `src/friends.js`: change both for a
@@ -89,7 +89,7 @@ copy of your own. To try a change first, `npx wrangler dev` there, and open the 
 | `src/run.js` | A run: start, finish, bounds, wipeouts, records. |
 | `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
 | `src/race.js` | A race: the Hoos' own steering, everyone bumping into everyone, who's in front. Who they are and how good is `FIELD`. |
-| `src/cast.js`, `src/gert.js`, `src/gertreal.js`, `src/pals.js` | Who you can be, and picking; Gert, plain and in the full look; and how friends see each of them, built like a Hoo. |
+| `src/cast.js`, `src/gert.js`, `src/duke.js`, `src/mort.js`, `src/tailor.js`, `src/castreal.js`, `src/pals.js` | Who you can be, and picking; everyone but Chuck, and what they're made with; the same in the full look; and how friends see each of them, built like a Hoo. |
 | `src/lobby.js`, `src/guests.js`, `src/friends.js` | Racing friends: the card where they gather, and the names over their heads; friends in a race in place of the Hoos; and the line to them, with how each is shown where he is by now, not where he was when he said so. |
 | `relay/` | What joins them up: a small server on Cloudflare (a Worker, with a Durable Object for each room), as GitHub Pages can only hand out files. `rules.js` has who gets in and what counts as a race. |
 | `src/avalanche.js`, `src/avalanchelook.js` | The avalanche in a race: where its front is and how fast it comes, and the lumps of snow it drives along; and the cloud and mist it's drawn as. |

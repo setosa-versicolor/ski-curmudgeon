@@ -1,10 +1,10 @@
 // The curmudgeons as friends see them: built like the Hoos (hoobody.js), one light mesh each, so seven of them racing cost no more than
-// the Hoos did, and ski, hop, sit and fall as they do. In shape and colours, the same as they are close to (character.js, gert.js).
+// the Hoos did, and ski, hop, sit and fall as they do. In shape and colours, the same as they are close to (character.js, gert.js, duke.js, mort.js).
 // Two of the same? Their skis and their numbers tell them apart.
 import * as THREE from 'three/webgpu';
 import { Hoo } from './hoo.js';
 import { HooRag } from './hoorag.js';
-import { taperTube, fuzzTex, knitTex } from './hoobody.js';
+import { taperTube, fuzzTex, knitTex, stripeTex } from './hoobody.js';
 import { castOf } from './cast.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -38,6 +38,59 @@ const LOOKS = {
         const mz = c.mesh(new THREE.SphereGeometry(R * 0.55, 12, 8), c.mat({ color: '#6fae42', roughness: 0.9 }), H); mz.scale.set(1.2, 0.62, 0.7); mz.position.set(0, R * 0.46, R * 0.66);
         c.mesh(new THREE.SphereGeometry(R * 0.23, 10, 8), c.mat({ color: '#b5564a', roughness: 0.45 }), H).position.set(0, R * 0.74, R * 1.04); tusk(c, 0.035, R * 0.4, R * 1.03, 0.05);
         for (const e of c.person.eyes) { e.brow.scale.set(2.1, 1.35, 1.8); e.browY = R * 1.3; } c.person.browMax = 0.2;
+      }],
+    },
+  },
+  duke: {
+    body: { height: 1.22, girth: 1.42, shape: 'vee', head: 1.06, arm: 1.5, leg: 1.35 }, skin: '#2f7a3e', eyes: '#7a5524', brow: '#7a3614', cheek: '#2f7a3e', grump: true, pitch: 0.6,
+    outfit: {
+      top: [(c) => {
+        const { m, rig, person } = c, skin = c.mat({ map: fuzzTex('#2f7a3e'), roughness: 0.9 }), vest = c.mat({ color: '#ef7a1a', roughness: 0.85 }), white = c.mat({ color: '#f3f0e6', roughness: 0.8 }), navy = c.mat({ color: '#2a3557', roughness: 0.7 });
+        rig.belly = c.outline(0.004, vest); c.sleeves(skin, white);
+        for (const a of person.arms) { c.mesh(new THREE.SphereGeometry(m.armR * 1.75, 12, 9), skin, a.shoulder).scale.set(1, 1.05, 1); const b = c.mesh(new THREE.SphereGeometry(m.armR * 1.28, 10, 8), skin, a.shoulder); b.scale.set(0.95, 1.5, 1.05); b.position.set(0, -m.upperArm * 0.56, 0.012); const f = c.mesh(new THREE.SphereGeometry(m.armR * 1.2, 10, 8), skin, a.elbow); f.scale.set(1, 1.6, 1); f.position.y = -m.foreArm * 0.34; }
+        // (His shoulders are bare above the vest: a yoke of him, laid over it, and its piping.)
+        const yoke = m.prof.filter(([, v]) => v > 0.8).map(([r, v]) => new THREE.Vector2(r ? r * m.R + 0.012 : 0, v * m.T)); yoke.unshift(new THREE.Vector2(m.rAt(m.T * 0.8) + 0.012, m.T * 0.8)); c.mesh(new THREE.LatheGeometry(yoke, 24), skin, rig.torso);
+        const pipe = c.mesh(new THREE.TorusGeometry(m.rAt(m.T * 0.8) + 0.01, 0.014, 6, 26), white, rig.torso); pipe.rotation.x = Math.PI / 2; pipe.position.y = m.T * 0.8;
+        const sh = m.prof.filter(([, v]) => v < 0.15).map(([r, v]) => new THREE.Vector2(r ? r * m.R + 0.026 : 0, v * m.T)); c.mesh(new THREE.LatheGeometry(sh, 24), navy, rig.torso); const w = c.mesh(new THREE.TorusGeometry(m.rAt(m.T * 0.06) + 0.02, 0.015, 6, 24), white, rig.torso); w.rotation.x = Math.PI / 2; w.position.y = m.T * 0.06;
+      }],
+      legs: [(c) => { const { m, person } = c; c.legSleeves(c.mat({ map: fuzzTex('#2f7a3e'), roughness: 0.9 }), 1.35); const navy = c.mat({ color: '#2a3557', roughness: 0.7 }), sock = c.mat({ map: knitTex('#f3f0e6'), roughness: 1 }), orange = c.mat({ color: '#ef7a1a', roughness: 0.9 }); for (const l of person.legs) { c.mesh(new THREE.CylinderGeometry(m.legR * 1.6, m.legR * 1.85, m.thigh * 0.66, 14), navy, l.hip).position.y = -m.thigh * 0.24; c.mesh(new THREE.CylinderGeometry(m.legR * 1.6, m.legR * 1.4, m.shin * 0.66, 14), sock, l.knee).position.y = -m.shin * 0.62; const o = c.mesh(new THREE.TorusGeometry(m.legR * 1.58, 0.011, 6, 18), orange, l.knee); o.rotation.x = Math.PI / 2; o.position.y = -m.shin * 0.4; } }],
+      feet: ['shiny', { color: '#23262e' }], hands: ['gloves', { color: '#2b7039' }],
+      hair: [(c) => {
+        const R = c.m.headR, H = c.rig.head, hair = c.mat({ map: fuzzTex('#8a4218'), roughness: 1 }), fade = c.mat({ map: fuzzTex('#5f5a28'), roughness: 1 });
+        // The flat top: a drum with four sides, wider at the top; the fade, a band under it.
+        const top = c.mesh(new THREE.CylinderGeometry(R * 1.3, R * 1.16, R * 1.05, 4, 1).rotateY(Math.PI / 4), hair, H); top.position.set(0, R * 1.93, -R * 0.08); const band = c.mesh(new THREE.SphereGeometry(R * 1.035, 18, 8, 0, Math.PI * 2, Math.PI * 0.26, Math.PI * 0.2), fade, H); band.position.set(0, R * 0.81, -R * 0.06); band.rotation.x = -0.3;
+      }],
+      face: [(c) => {
+        const { rig, m } = c, R = m.headR, H = rig.head, skin = c.mat({ color: '#2f7a3e', roughness: 0.7 }), red = c.mat({ color: '#c8202a', roughness: 0.7 }), steel = c.mat({ color: '#e3e7ea', roughness: 0.3 });
+        const jaw = c.mesh(new THREE.SphereGeometry(R, 16, 10), skin, H); jaw.scale.set(1.02, 0.56, 0.94); jaw.position.set(0, R * 0.34, R * 0.02); const chin = c.mesh(new THREE.SphereGeometry(R * 0.42, 12, 8), skin, H); chin.scale.set(1.2, 0.66, 0.7); chin.position.set(0, R * 0.12, R * 0.74); const neck = c.mesh(new THREE.CylinderGeometry(R * 0.68, R * 0.86, m.neck + 0.12, 14), skin, H); neck.position.y = -m.neck * 0.45;
+        for (const s of [-1, 1]) { const e = c.mesh(new THREE.SphereGeometry(R * 0.2, 8, 7), skin, H); e.scale.set(0.5, 1.1, 0.9); e.position.set(s * R * 1.0, R * 0.86, -0.01); tusk(c, s * R * 0.24, R * 0.48, R * 1.0, 0.045); }
+        c.mesh(new THREE.SphereGeometry(R * 0.19, 10, 7), c.mat({ color: '#96604a', roughness: 0.5 }), H).position.set(0.004, R * 0.76, R * 0.98);
+        for (const e of c.person.eyes) { e.brow.scale.set(2.3, 1.7, 2); e.browY = R * 1.28; } c.person.browMax = 0.05;
+        const pts = [-1, -0.5, 0, 0.5, 1].map((t) => { const y = m.T * (0.52 + 0.42 * Math.abs(t)), r = m.rAt(y) + 0.024, a = t * 0.7; return V(Math.sin(a) * r, y, Math.cos(a) * r); }); c.mesh(taperTube(pts, 0.008, 0.008, 5), red, rig.torso); c.mesh(new THREE.SphereGeometry(0.03, 8, 6), steel, rig.torso).position.set(0, pts[2].y - 0.01, pts[2].z + 0.008);
+      }],
+    },
+  },
+  mort: {
+    body: { height: 1.62, girth: 0.66, shape: 'slim', head: 0.8, arm: 0.86, leg: 0.9 }, skin: '#9dbb76', eyes: '#6b8a90', brow: '#6d6458', cheek: '#9dbb76', grump: true, pitch: 0.82,
+    outfit: {
+      top: [(c) => {
+        const { m, rig } = c, cream = c.mat({ color: '#f1e8d2', roughness: 0.9 }), blue = c.mat({ map: knitTex('#35609a'), roughness: 1 }); rig.belly = c.outline(0.006, c.mat({ map: stripeTex('#35609a', '#f1e8d2', 9), roughness: 0.95 })); c.sleeves(c.mat({ map: stripeTex('#35609a', '#f1e8d2', 5), roughness: 0.95 }), cream); c.frontButtons([0.8, 0.6, 0.4, 0.2], '#e9e0c4', 0.018);
+        const flap = c.mesh(new THREE.CylinderGeometry(m.rAt(m.T * 0.3) + 0.02, m.rAt(m.T * 0.04) + 0.02, m.T * 0.28, 10, 1, true, Math.PI - 0.7, 1.4), blue, rig.torso); flap.position.y = m.T * 0.17; for (const s of [-1, 1]) { const y = m.T * 0.28, r = m.rAt(y) + 0.03, a = Math.PI + s * 0.52; c.mesh(new THREE.SphereGeometry(0.018, 8, 6), cream, rig.torso).position.set(Math.sin(a) * r, y - (s > 0 ? 0 : 0.01), Math.cos(a) * r); }
+      }],
+      legs: [(c) => c.legSleeves(c.mat({ map: stripeTex('#35609a', '#f1e8d2', 6), roughness: 0.95 }), 1.2)],
+      feet: ['shiny', { color: '#8c2f3c' }], hands: ['gloves', { color: '#9dbb76' }],
+      face: [(c) => {
+        const { rig, m } = c, R = m.headR, H = rig.head, skin = c.mat({ color: '#9dbb76', roughness: 0.7 }), pale = c.mat({ color: '#b3cb8d', roughness: 0.7 }), hair = c.mat({ map: fuzzTex('#6d6458'), roughness: 1 }), pink = c.mat({ color: '#c79a8c', roughness: 0.7 });
+        // The rest of his head: a good deal more of it, above and below.
+        const dome = c.mesh(new THREE.SphereGeometry(R, 16, 12), pale, H); dome.scale.set(0.93, 1.15, 0.92); dome.position.set(0, R * 1.4, -R * 0.06); const jaw = c.mesh(new THREE.CylinderGeometry(R * 0.86, R * 0.42, R * 1.35, 14), skin, H); jaw.scale.z = 0.9; jaw.position.set(0, R * 0.1, R * 0.12); c.mesh(new THREE.SphereGeometry(R * 0.44, 10, 8), skin, H).position.set(0, -R * 0.56, R * 0.16);
+        c.mesh(taperTube([V(0, R * 0.98, R * 0.9), V(0, R * 0.66, R * 1.16), V(0, R * 0.36, R * 1.24)], R * 0.1, R * 0.17, 7), skin, H); c.mesh(new THREE.SphereGeometry(R * 0.2, 10, 8), c.mat({ color: '#c08a80', roughness: 0.5 }), H).position.set(0, R * 0.32, R * 1.24);
+        for (const s of [-1, 1]) {
+          const e = new THREE.Group(); e.position.set(s * R * 0.86, R * 1.02, -0.02); e.rotation.set(0.1, 0, -s * 2.6); H.add(e); const o = c.mesh(new THREE.ConeGeometry(0.052, 0.26, 10), skin, e); o.scale.z = 0.4; o.position.y = 0.11; const q = c.mesh(new THREE.ConeGeometry(0.033, 0.18, 8), pink, e); q.scale.z = 0.3; q.position.set(0, 0.095, 0.015);
+          c.mesh(taperTube([V(0, R * 0.1, R * 1.04), V(s * R * 0.32, R * 0.02, R * 0.98), V(s * R * 0.62, -R * 0.26, R * 0.8)], R * 0.12, R * 0.03, 6), hair, H);
+          const bag = c.mesh(new THREE.SphereGeometry(R * 0.24, 8, 6), c.mat({ color: '#7f8f78', roughness: 0.8 }), H); bag.scale.set(1.1, 0.42, 0.5); bag.position.set(s * R * 0.38, R * 0.68, R * 0.82);
+        }
+        const lock = [-0.9, -0.45, 0, 0.45, 0.85].map((x) => V(x * R * 0.9, R * (1.4 + 1.17 * Math.sqrt(1 - x * x * 0.86)), R * 0.2)); for (const dz of [-0.16, 0, 0.16]) c.mesh(taperTube(lock.map((p) => p.clone().add(V(0, 0, dz * R))), 0.014, 0.005, 5), hair, H);
+        for (const e of c.person.eyes) { e.brow.scale.set(1.7, 1.2, 1.6); e.browY = R * 1.34; } c.person.browMax = 0.3;
       }],
     },
   },

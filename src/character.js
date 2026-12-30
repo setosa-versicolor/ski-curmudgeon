@@ -159,7 +159,7 @@ export function furMaterial(uniforms) {
 // together, each lock its own shade (some yellower, some bluer), so the coat reads as shaggy
 // tufts rather than an even lawn.
 // comb: (p, n) => which way they're combed there, if not down.
-export function grow(parent, geom, count, { len = [0.08, 0.14], lie = 0.45, skip = null, material, strand, lock = 5, tint = 1, comb = null }) {
+export function grow(parent, geom, count, { len = [0.08, 0.14], lie = 0.45, skip = null, material, strand, lock = 5, tint = 1, comb = null, mess = 1 }) {
   const sampler = new MeshSurfaceSampler(new THREE.Mesh(geom)).build();
   // (Room for 1024 even if there are fewer: the WebGPU renderer writes the number into the shader, so
   // patches of different sizes would each need a shader of their own, built while the game loads.)
@@ -174,7 +174,7 @@ export function grow(parent, geom, count, { len = [0.08, 0.14], lie = 0.45, skip
     if (skip && skip(p, n)) continue;
     // Fur lies down along the body rather than sticking straight out.
     lockDir.copy(n).multiplyScalar(1 - lie).addScaledVector(comb?.(p, n) ?? down, lie);
-    lockDir.x += (rand() - 0.5) * 0.5; lockDir.z += (rand() - 0.5) * 0.5; lockDir.y += (rand() - 0.5) * 0.2;
+    lockDir.x += (rand() - 0.5) * 0.5 * mess; lockDir.z += (rand() - 0.5) * 0.5 * mess; lockDir.y += (rand() - 0.5) * 0.2 * mess;   // (mess: 0, and it's been combed)
     lockDir.normalize();
     // Across the surface, for spreading the lock's roots.
     t1.crossVectors(n, Math.abs(n.y) < 0.9 ? up : new THREE.Vector3(1, 0, 0)).normalize(); t2.crossVectors(n, t1);
@@ -187,7 +187,7 @@ export function grow(parent, geom, count, { len = [0.08, 0.14], lie = 0.45, skip
       at.copy(p).addScaledVector(t1, Math.cos(a) * rr).addScaledVector(t2, Math.sin(a) * rr).addScaledVector(n, -0.006);
       // Tips lean in toward the middle of the lock.
       dir.copy(lockDir).addScaledVector(t1, -Math.cos(a) * rr * 3).addScaledVector(t2, -Math.sin(a) * rr * 3);
-      dir.x += (rand() - 0.5) * 0.12; dir.z += (rand() - 0.5) * 0.12; dir.normalize();
+      dir.x += (rand() - 0.5) * 0.12 * mess; dir.z += (rand() - 0.5) * 0.12 * mess; dir.normalize();
       q.setFromUnitVectors(up, dir);
       tw.setFromAxisAngle(dir, rand() * Math.PI * 2);
       q.premultiply(tw);

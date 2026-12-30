@@ -29,10 +29,10 @@ export function realizeChuck(rig, { furScale = REAL_FUR, lamps = null, head = tr
   }
   finish(rig, lamps, furShadows);
 }
-// And anyone: whoever it is, as real as they get. (Gert's: gertreal.js.)
+// And anyone: whoever it is, as real as they get. (All but Chuck: castreal.js.)
 export async function realize(rig) {
-  if (!rig.gert) { realizeChuck(rig); return; }
-  (await import('./gertreal.js')).realizeGert(rig); finish(rig);
+  if (!rig.other) { realizeChuck(rig); return; }
+  (await import('./castreal.js')).realizeOther(rig); finish(rig);
 }
 // What's left as the game made it: fur, skin and the snow on them.
 function finish(rig, lamps = null, furShadows = false) {
@@ -46,7 +46,7 @@ function finish(rig, lamps = null, furShadows = false) {
       if (!conv.has(key)) conv.set(key, realFurMaterial(m, { color, lamps, own }));
       o.material = conv.get(key);
     } else if (m.userData?.skinSnow) {
-      if (!conv.has(m)) { const skin = skinSnowNodeMaterial(m); conv.set(m, rig.gert ? skin : realSkinMaterial(skin)); }
+      if (!conv.has(m)) { const skin = skinSnowNodeMaterial(m); conv.set(m, rig.other ? skin : realSkinMaterial(skin)); }
       o.material = conv.get(m);
     }
   });

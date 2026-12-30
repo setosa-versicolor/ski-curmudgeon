@@ -23,7 +23,7 @@ const PX = 128, WEAVES = ['plain', 'knit', 'cloth', 'fuzz', 'stripe', 'seam'], B
 const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
 export const knitTex = (a) => ({ weave: 'knit', a, rep: [3, 2] }), fuzzTex = (a) => ({ weave: 'fuzz', a, rep: [1, 1] });
 const clothTex = (a) => ({ weave: 'cloth', a, rep: [9, 9] });
-const stripeTex = (a, b, n) => ({ weave: 'stripe', a, b, rep: [1, n / 2] }), seamTex = (a, b) => ({ weave: 'seam', a, b, rep: [1, 1] });
+export const stripeTex = (a, b, n) => ({ weave: 'stripe', a, b, rep: [1, n / 2] }), seamTex = (a, b) => ({ weave: 'seam', a, b, rep: [1, 1] });
 const bibTex = (n, ink) => ({ weave: WEAVES.length + n - 1, a: '#fbfaf4', b: ink, rep: [1, 1] });
 function weaves() {
   const c = document.createElement('canvas'); c.width = c.height = PX;
@@ -77,13 +77,14 @@ const SHAPES = {
   pear: [[0, -0.11], [0.68, -0.09], [0.98, 0.07], [1.06, 0.26], [1.0, 0.48], [0.84, 0.69], [0.62, 0.85], [0.36, 0.96], [0, 1]],
   barrel: [[0, -0.1], [0.78, -0.08], [0.97, 0.08], [1.05, 0.3], [1.06, 0.55], [0.98, 0.76], [0.74, 0.91], [0.4, 0.99], [0, 1]],
   round: [[0, -0.08], [0.6, -0.06], [0.92, 0.1], [1.06, 0.36], [1.02, 0.6], [0.82, 0.82], [0.5, 0.95], [0, 1]],
+  vee: [[0, -0.11], [0.56, -0.09], [0.66, 0.05], [0.68, 0.2], [0.84, 0.42], [1.02, 0.64], [0.98, 0.79], [0.66, 0.92], [0.4, 0.98], [0, 1]],
   slim: [[0, -0.1], [0.72, -0.08], [0.9, 0.1], [0.92, 0.35], [0.9, 0.6], [0.82, 0.8], [0.55, 0.94], [0, 1]],
 };
-export function measure({ height = 1, girth = 1, shape = 'pear', head = 1 } = {}) {
+export function measure({ height = 1, girth = 1, shape = 'pear', head = 1, arm = 1, leg = 1 } = {}) {
   const h = height, g = girth;
   const m = {
     thigh: 0.21 * h, shin: 0.19 * h, foot: 0.06, R: 0.25 * g, T: 0.54 * (0.6 + 0.4 * h) * (0.9 + 0.1 * g),
-    upperArm: 0.22 * (0.55 + 0.45 * h), foreArm: 0.21 * (0.55 + 0.45 * h), armR: 0.05 * Math.sqrt(g), legR: 0.045 * (0.6 + 0.4 * g),
+    upperArm: 0.22 * (0.55 + 0.45 * h), foreArm: 0.21 * (0.55 + 0.45 * h), armR: 0.05 * Math.sqrt(g) * arm, legR: 0.045 * (0.6 + 0.4 * g) * leg,
     headR: 0.21 * head * (0.9 + 0.1 * h), neck: (0.08 * h) / Math.sqrt(g), hipW: 0.11 * (0.7 + 0.3 * g),
   };
   m.hipsY = m.thigh + m.shin + m.foot;
