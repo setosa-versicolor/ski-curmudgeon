@@ -11,7 +11,7 @@ const SCALE = 1.35, FAR = 70;   // (FAR: beyond this, no swinging pompoms)
 const smooth = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 
 // What they wear, in the order of race.js's FIELD. skis: their colour; pitch: how high they squeal.
-const LOOKS = [
+export const LOOKS = [
   { skis: '#2f6bd0', pitch: 1.1, body: { height: 1.08, girth: 0.86, shape: 'slim' }, skin: '#e3a982', eyes: '#3a5a8a', brow: '#3a2a1a',
     outfit: { top: ['greatcoat', { color: '#2b4f9a', trim: '#f2c14e', civil: true }], legs: ['trousers', { color: '#22386a', stripe: '#d8433a' }], feet: 'shiny', hands: ['gloves', { color: '#f4f2ea' }], neck: ['scarf', { a: '#d8433a', b: '#f4efe4' }], hair: ['tuft', { color: '#3a2a1a' }], headwear: ['earmuffs', { muff: '#d8433a', band: '#22386a' }] } },
   { skis: '#1f2f5c', pitch: 0.75, body: { height: 1.16, girth: 1.32, shape: 'barrel', head: 1.04 }, skin: '#eebfa0', eyes: '#3a5a8a', brow: '#5a3a22',
@@ -54,10 +54,10 @@ const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quatern
 const VALUES = ['hipY', 'hipZ', 'torsoX', 'torsoY', 'torsoZ', 'headX', 'headY', 'headZ', 'squash', 'smile', 'mouth', 'brow', 'hairUp', 'eyeX', 'eyeY', 'lid', ...['L', 'R'].flatMap((s) => ['shX', 'shY', 'shZ', 'el', 'wr', 'thX', 'thZ', 'kn'].map((j) => j + s))];
 
 export class Hoo extends HooBody {
-  constructor(i, scene, gear) {
-    const look = LOOKS[i % LOOKS.length];
+  // look, set: somebody else's looks, on skis there are already (pals.js).
+  constructor(i, scene, gear, look = LOOKS[i % LOOKS.length], set = null) {
     super(look, i + 1);
-    this.gear = gear.add(look.skis); this.pitch = look.pitch; this.scale = SCALE; this.girth = look.body.girth;
+    this.gear = set ?? gear.add(look.skis); this.pitch = look.pitch; this.scale = SCALE; this.girth = look.body.girth;
     this.rig = { root: this.root, hips: this.hips, torso: this.torso, neck: this.neck, head: this.head, arms: this.arms, legs: this.legs };
     this.root.scale.setScalar(SCALE); this.root.rotation.order = 'YXZ'; scene.add(this.root);
     this.S = {}; for (const k of VALUES) this.S[k] = new Spring(0, /^(thX|kn)/.test(k) ? 260 : k.startsWith('eye') ? 400 : k === 'squash' ? 200 : 120, k === 'squash' ? 0.4 : 0.62);

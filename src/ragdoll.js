@@ -34,11 +34,15 @@ const MASS = [3, 6, 4, 0.5, 1, 1, 1.5, 1.5, 0.5, 2.5, 0.3, 0.6, 0.4, 0.6, 0.4, 1
 const TORSO = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 // The torso's surface (its lathe profile, torso frame: [y, radius]; the depth is 0.84 of the
 // width, plus a little for the fur), at eight angles round.
-const SURF = [];
-for (const [y, r] of [[0.0, 0.36], [0.22, 0.41], [0.45, 0.38], [0.66, 0.31]]) {
-  for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; SURF.push([Math.sin(a) * (r + 0.03), y, Math.cos(a) * (r * 0.84 + 0.03)]); }
+// (girths: somebody else's, four of them as well: rig.girths.)
+function surface(girths) {
+  const out = [];
+  for (const [y, r] of girths ?? [[0.0, 0.36], [0.22, 0.41], [0.45, 0.38], [0.66, 0.31]]) {
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; out.push([Math.sin(a) * (r + 0.03), y, Math.cos(a) * (r * 0.84 + 0.03)]); }
+  }
+  return out;
 }
-for (const _ of SURF) { TORSO.push(RAD.length); RAD.push(0.04); MASS.push(0.15); }
+for (const _ of surface()) { TORSO.push(RAD.length); RAD.push(0.04); MASS.push(0.15); }
 // Grip on snow: fur slides (his front, back and head), hands and feet dig in. (His head, a ball
 // of fur, skids along: if it gripped, a hard fall would pivot him right over it, heels over head.)
 const GRIP = RAD.map((_, i) => i === 9 || i === 10 ? 0.12 : i >= 21 || i === 0 ? 0.3 : [11, 13].includes(i) ? 0.5 : 0.75);
@@ -64,16 +68,15 @@ export class Ragdoll {
   restShape() {
     const r = this.rig, torsoM = new THREE.Matrix4().compose(V3(), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16, 0, 0)), V3().setScalar(1));
     const T = (x, y, z) => V3().set(x, y, z).applyMatrix4(torsoM);
-    const headAt = T(0, 0.93, 0.05);
+    const headAt = T(...(r.headAt ?? [0, 0.93, 0.05]));
     const pts = [];
     pts[P.pelvis] = V3(); pts[P.belly] = T(0, 0.3, 0); pts[P.chest] = T(0, 0.66, 0.02); pts[P.neck] = headAt.clone();
     pts[P.shL] = T(-0.34, 0.7, 0); pts[P.shR] = T(0.34, 0.7, 0); pts[P.hipL] = V3().set(-0.17, 0, 0); pts[P.hipR] = V3().set(0.17, 0, 0);
     pts[P.front] = T(0, 0.3, 0.45);
-    SURF.forEach(([x, y, z], k) => { pts[21 + k] = T(x, y, z); });
+    surface(r.girths).forEach(([x, y, z], k) => { pts[21 + k] = T(x, y, z); });
     pts[P.head] = headAt.clone().add(T(0, 0.22, 0.04)); pts[P.nose] = headAt.clone().add(T(0, 0.2, 0.37));
     const c = V3(); let m = 0; for (const i of TORSO) { c.addScaledVector(pts[i], MASS[i]); m += MASS[i]; } c.multiplyScalar(1 / m);
     this.headRest = { neck: pts[P.neck], head: pts[P.head], nose: pts[P.nose] };
-    void r;
     return { pts, c, local: TORSO.map((i) => pts[i].clone().sub(c)) };
   }
 

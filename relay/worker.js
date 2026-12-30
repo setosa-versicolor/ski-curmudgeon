@@ -3,12 +3,12 @@
 // when they're off, passes on where each of them is, and writes down when they're home. src/friends.js is the
 // other end of it.
 //
-// What's said (JSON), to it:   { t: 'name', name } · { t: 'start' } · { t: 'home', n, time } · { t: 'out', n } · { t: 'clock', c }
+// What's said (JSON), to it:   { t: 'name', name } · { t: 'who', who } · { t: 'start' } · { t: 'home', n, time } · { t: 'out', n } · { t: 'clock', c }
 // and by it:                   { t: 'hi', slot } · { t: 'who', … } (room(), below: all there is to know, whenever any of it
 //                              changes) · { t: 'clock', c, now }
 // Anything in bytes is where somebody is: passed on to the others as it is, but for the first byte, whose it is.
 import { DurableObject } from 'cloudflare:workers';
-import { ROOM, LEAD, tidy, newRace, seat, over, view } from './rules.js';
+import { ROOM, LEAD, tidy, cast, newRace, seat, over, view } from './rules.js';
 
 const HOMES = [/^https:\/\/setosa-versicolor\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const BYTES = 128, WORDS = 400, RATE = 50;   // (the longest it'll pass on, or read; and how many a second from any one of them)
@@ -33,7 +33,7 @@ export class Room extends DurableObject {
 
   // key: which page it is. Only that page knows its own, so it can have its place back if its connection drops.
   async fetch(req) {
-    const url = new URL(req.url), key = url.searchParams.get('key') ?? '', name = tidy(url.searchParams.get('name'));
+    const url = new URL(req.url), key = url.searchParams.get('key') ?? '', name = tidy(url.searchParams.get('name')), who = cast(url.searchParams.get('who'));
     if (!/^[a-z0-9]{16,40}$/.test(key)) return new Response('Who?', { status: 400 });
     const now = Date.now(); this.sweep(now);
     let slot = null;
@@ -42,7 +42,7 @@ export class Room extends DurableObject {
     const { 0: theirs, 1: mine } = new WebSocketPair(); this.ctx.acceptWebSocket(mine);
     // (Said to them, not refused: a page can't see why it's been refused.)
     if (slot === null) { mine.close(4001, 'Full'); return new Response(null, { status: 101, webSocket: theirs }); }
-    mine.serializeAttachment({ key, slot, name, seen: now });
+    mine.serializeAttachment({ key, slot, name, who, seen: now });
     mine.send(JSON.stringify({ t: 'hi', slot })); this.tell();
     return new Response(null, { status: 101, webSocket: theirs });
   }
@@ -67,6 +67,7 @@ export class Room extends DurableObject {
     const race = this.race, him = race?.racers.find((r) => r.key === me.key);
     if (m.t === 'clock') { ws.serializeAttachment({ ...me, seen: now }); ws.send(JSON.stringify({ t: 'clock', c: Number(m.c) || 0, now })); if (this.sweep(now)) this.tell(); return; }
     if (m.t === 'name') { ws.serializeAttachment({ ...me, seen: now, name: tidy(m.name) }); this.tell(); return; }
+    if (m.t === 'who') { ws.serializeAttachment({ ...me, seen: now, who: cast(m.who) }); this.tell(); return; }
     if (m.t === 'start') {
       this.sweep(now); const all = this.here().map(([, o]) => o); if (all.length < 2 || !over(race, all, now)) { this.tell(); return; }
       await this.keep(newRace(all, (race?.n ?? 0) + 1, now + LEAD)); this.tell(); return;

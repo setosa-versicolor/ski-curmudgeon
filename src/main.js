@@ -30,6 +30,7 @@ import { makeToast, makePlate } from './hud.js';
 import { poster, dark, medal } from './posters.js';
 import { medalFor, MEDALS } from './story.js';
 import { RunMap } from './runmap.js';
+import { castOf, chosen as saidWho, choose, rigFor, riders, dressPage } from './cast.js';
 import { Results } from './results.js';
 import { startFlyover } from './flyover.js';
 import { Confetti } from './confetti.js';
@@ -59,7 +60,8 @@ const renderer = await makeGpuRenderer(canvas, { lite });
 // runs, phones too; where the browser has none and the renderer falls back to WebGL 2, his simpler
 // model. ?chuck=game for the simpler one anywhere, ?chuck=real for the realistic one even there.
 const realMod = params.get('chuck') === 'real' || (params.get('chuck') !== 'game' && (renderer.backend?.isWebGPUBackend || (L.run.pipe && !lite))) ? await import('./chuckrealize.js') : null;
-const sculpted = realMod?.startSculpting();   // (a second or two of sums, done off to one side meanwhile: sdf.js)
+let me = castOf(params.get('who') ?? saidWho());   // (who he is. Changed: become(), below)
+const sculpted = realMod?.startSculpting(me.id);   // (a second or two of sums, done off to one side meanwhile: sdf.js)
 renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -138,14 +140,14 @@ const confetti = new Confetti(L, scene, { lite });   // (for the finish)
 
 // ---------- Chuck ----------
 await loadStep('Waking the curmudgeon…', 0.5);
-const player = new Player(L, camera, canvas, { lite, fur: realMod ? realMod.REAL_FUR : null });
+const rigNow = () => rigFor(me, { lite, fur: realMod ? realMod.REAL_FUR : null }), player = new Player(L, camera, canvas, await rigNow());
 player.wind = wind;
 scene.add(player.model, player.rig.clothGroup);
 
 const sound = new Sound();   // (starts on the first tap or key press)
 sound.hush = !!course.night;
 const music = sound.music = new Music(sound, course.music);
-const contact = new BodyContact(player.rig, L, trail);
+let contact = new BodyContact(player.rig, L, trail);
 const rnd = Math.random;
 player.onJump = () => sound.jump();
 // Footprints, and snow kicked up as he goes.
@@ -198,7 +200,7 @@ player.onTumbleRest = (x, y, z, heading) => {
   for (const s of [-1, 1]) trail.stamp(...at(2.35, s * 0.55), heading + s * 0.75, 1.1, 0.35, 1, 0.5);
 };
 // Chuck's quirks (character.js): the sneeze's spray, the powder he flings up, snow dusted off.
-player.rig.onQuirk = (name) => {
+const onQuirk = player.rig.onQuirk = (name) => {
   const r = player.rig;
   if (name === 'sneezeIn') sound.sneezeIn();
   if (name === 'yawn') sound.yawn();
@@ -226,7 +228,7 @@ player.rig.onQuirk = (name) => {
   }
 };
 // Clumps of snow dropping off him as his coat fades.
-player.rig.onClumpFall = (p) => {
+const onClumpFall = player.rig.onClumpFall = (p) => {
   puffs.spawn(p.x, p.y, p.z, (rnd() - 0.5) * 0.6, 0.3, (rnd() - 0.5) * 0.6, 3, 0.18 + rnd() * 0.1, 0.95, 9.8, 0.2, 0);
   puffs.burst(p.x, p.z, p.y, 6, 0.25);
 };
@@ -245,7 +247,7 @@ const goalsOf = (id) => courses.find((c) => c.id === id)?.medals;
 // (The Hoos he races, on a course with a race.)
 let hooGear = null, makeHoo = null;
 if (L.course.race) { const { Hoo, HooGear } = await import('./hoo.js'); hooGear = new HooGear(scene, L.course.race.field); makeHoo = (spec, i) => new Hoo(i, scene, hooGear); }
-const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, goals: goalsOf(course.id), onHome: (end) => { home(end); lobby?.home(end); }, onResults: (end) => { lobby?.done(); show('results'); results.show(end); }, onRail: (on, r) => sound.rail(on, r?.box) });
+const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, me, goals: goalsOf(course.id), onHome: (end) => { home(end); lobby?.home(end); }, onResults: (end) => { lobby?.done(); show('results'); results.show(end); }, onRail: (on, r) => sound.rail(on, r?.box) });
 // (In the dark, by his lamp: before any material's made, so each knows what light there is.)
 const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.lamp, { scene, player, hemi, sun, sky: scenery.sky, lite }) : null;
 
@@ -302,8 +304,29 @@ function updateGrab(dt) {
   setText('grabBonus', flying ? [chain.highlight, chain.names.size > 1 ? chain.names.size + ' moves' : ''].filter(Boolean).join(' · ') : '');
   document.body.classList.toggle('grabbing', !!callout.textContent || !!$('grabBonus').textContent);
 }
+// Somebody else, from now on (cast.js): dressed behind the card, and swapped for whoever he was. (Asked for another meanwhile: them, after.)
+let changing = null, whoFrom = null;
+const openWho = (from = null) => { whoFrom = from; show('who'); };
+function become(id) {
+  if (lobby?.racing) { toast('Finish the race first.'); return; }
+  me = castOf(id); choose(me.id); dressPage(me);
+  changing ??= dressed().catch((e) => { console.warn('no change of character:', e); location.reload(); }).finally(() => { changing = null; });   // (remembered, so it'll be them when it's loaded again)
+}
+async function dressed() {
+  for (let who = run.ctx.me; who !== me;) {
+    who = me; const old = player.rig; document.body.classList.add('dressing'); await new Promise((r) => setTimeout(r, 60));   // (the card first)
+    await realMod?.startSculpting(who.id); const rig = await rigNow(); await realMod?.realize(rig); for (const g of [rig.root, rig.clothGroup]) await convertMaterials(g);
+    if (who !== me) continue;   // (changed his mind)
+    if (player.tumble) run.toTop(true);
+    Object.assign(rig, { onQuirk, onClumpFall }); rig.root.position.copy(old.root.position); rig.root.quaternion.copy(old.root.quaternion);
+    player.be(rig); scene.remove(old.root, old.clothGroup); scene.add(rig.root, rig.clothGroup); lampLook?.worn(rig); contact = new BodyContact(rig, L, trail); rig.setNight(night); if (lite) for (const g of [rig.root, rig.clothGroup]) lightenShadows(g, sun);
+    run.be(who); lobby?.be(who); forget(old); shadowAt = -1e9; document.body.classList.remove('dressing');
+  }
+}
+// (What the one before was made of. Not what's shared: a texture may be.)
+function forget(rig) { const gone = new Set(); for (const g of [rig.root, rig.clothGroup]) g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) gone.add(o.geometry); for (const m of [o.material].flat()) if (m) gone.add(m); }); for (const q of gone) q.dispose(); }
 let paused = false, carded = false, lobby = null;   // (lobby: racing friends, lobby.js)
-const cards = ['settings', 'intro', 'courses', 'results', 'lobby'];
+const cards = ['settings', 'intro', 'courses', 'results', 'lobby', 'who'];
 let covered = 0;   // (when a card that hides the whole game came up. carded: there's one up; paused: and the game's stopped for it. A race against friends stops for nobody.)
 const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); carded = !!id; paused = carded && !lobby?.racing; covered = paused && (id === 'courses' || id === 'results') ? performance.now() : 0; };
 function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
@@ -359,6 +382,7 @@ addEventListener('keydown', (e) => {
     const open = $('courses').classList.contains('on'), across = open && /^Arrow/.test(e.key) ? getComputedStyle($('courseList')).gridTemplateColumns.split(' ').length : 0;
     const step = across && { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key];
     if (step) { e.preventDefault(); const to = courses[courses.findIndex((c) => c.id === picked) + step]; if (to) { pick(to.id); $('courseList').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); } }
+    else if (across === 0 && /^Arrow(Left|Right)$/.test(e.key) && $('who').classList.contains('on')) { const all = [...$('whoList').children], i = all.findIndex((b) => b.dataset.who === me.id); become(all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].dataset.who); }
     else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (open && e.key === 'Enter') ski(); else closeCard(); }
     return;
   }
@@ -389,7 +413,12 @@ function tapScroll(el, fn) {
 }
 const INTRO = 'skicurmudgeon.intro';
 const INTRO_V = '7';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
-const closeCard = () => { if ($('intro').classList.contains('on')) try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } if (asked) { const to = asked; asked = null; lobby.open(to); } else show(lobby?.on && !lobby.racing ? 'lobby' : null); };
+const closeCard = () => {
+  const up = (id) => $(id).classList.contains('on');
+  if (up('who')) { choose(me.id); const to = whoFrom; whoFrom = null; if (to) { show(to); return; } }
+  if (up('intro')) { try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } if (!saidWho() && !asked) { openWho(); return; } }
+  if (asked) { const to = asked; asked = null; lobby.open(to); } else show(lobby?.on && !lobby.racing ? 'lobby' : null);
+};
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
 tap($('tbCourses'), () => openCourses());
@@ -397,7 +426,7 @@ tapScroll($('coursesDone'), closeCard);
 tapScroll($('pickGo'), ski);
 // Racing friends (lobby.js): on the one course, so far. (?room=…: he's been asked to one. 'new': he's just asked for one.)
 const PALS = 'the-hootenanny'; let asked = params.get('room');
-if (course.id === PALS) lobby = new (await import('./lobby.js')).Lobby({ run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined });
+if (course.id === PALS) lobby = new (await import('./lobby.js')).Lobby({ run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), dress: (await import('./pals.js')).dresser(scene), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined });
 else asked = null;
 tapScroll($('pickPals'), () => { if (lobby) lobby.open(); else goTo(PALS, 'new'); });
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
@@ -408,6 +437,11 @@ $('setMusic').setAttribute('aria-checked', music.on);
 document.addEventListener('visibilitychange', () => sound.sleep(document.hidden));
 tapScroll($('setCool'), () => setCool(!coolMode));
 tapScroll($('setHelp'), openIntro);
+tapScroll($('setWho'), () => openWho('settings'));
+tapScroll($('wallWho'), () => openWho('courses'));
+tapScroll($('whoDone'), closeCard);
+for (const el of document.querySelectorAll('.riders')) riders(el, tapScroll, become);
+dressPage(me);
 tapScroll($('setDone'), closeCard);
 tapScroll($('introOk'), closeCard);
 tapScroll($('crashBtn'), () => window.__crashes?.show());
@@ -419,7 +453,7 @@ window.__flightMenu();
 await loadStep('Grooming the run…', 0.6);
 const post = makeGpuPost(renderer, scene, camera, { lite });
 chunkStatic(scene);                       // (big meshes cut into tiles, so the parts out of view aren't drawn)
-await sculpted; realMod?.realizeChuck(player.rig, {});
+await sculpted; await realMod?.realize(player.rig);
 (await import('./grain.js')).drawGrain(renderer, { lite, rock: !!L.ravine });
 await convertMaterials(scene);
 await loadStep('Letting it snow…', 0.75);
@@ -639,9 +673,10 @@ else if (course.id === 'apex-line' && !params.has('play')) {
 }
 else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the card)
 else if (asked) closeCard();
+else if (!saidWho() && !params.has('play') && !params.has('who')) openWho();   // (somebody new to be: once)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (see Settings).');
 playing = true;
-window.__game = { get flyover() { return flyover; }, post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, slideLook, wildLook, iceLook, ballsLook, lampLook, lobby };
+window.__game = { get flyover() { return flyover; }, post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, become, get me() { return me; }, get changing() { return changing; }, slideLook, wildLook, iceLook, ballsLook, lampLook, lobby };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

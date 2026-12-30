@@ -17,8 +17,8 @@ export const isRoom = (code) => /^[a-z]{6}$/.test(code ?? '');
 
 export class Friends {
   // on: { who(room): who's there and what's going on, whenever it changes; at(bytes): where somebody is; line(how): 'on', 'off' (trying again), 'full' }
-  constructor(code, name, on, relay = RELAY) {
-    Object.assign(this, { code, name, on, relay }); this.key = any(24, LETTERS); this.slot = null; this.room = null; this.asked = []; this.skew = null; this.tries = 0; this.shut = false; this.steady = false;
+  constructor(code, name, who, on, relay = RELAY) {
+    Object.assign(this, { code, name, who, on, relay }); this.key = any(24, LETTERS); this.slot = null; this.room = null; this.asked = []; this.skew = null; this.tries = 0; this.shut = false; this.steady = false;
     this.seen = () => { if (!document.hidden && !this.shut) { if (!this.open) this.join(); else this.ask(); } };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.seen);
     this.asking = setInterval(() => { if (!globalThis.document?.hidden) this.ask(); }, ASK); this.join();
@@ -29,7 +29,7 @@ export class Friends {
 
   join() {
     clearTimeout(this.wait); if (this.shut || this.ws?.readyState === 0 || this.open) return;
-    const ws = this.ws = new WebSocket(`${this.relay}/room/${this.code}?key=${this.key}&name=${encodeURIComponent(this.name)}`); ws.binaryType = 'arraybuffer';
+    const ws = this.ws = new WebSocket(`${this.relay}/room/${this.code}?key=${this.key}&name=${encodeURIComponent(this.name)}&who=${this.who}`); ws.binaryType = 'arraybuffer';
     ws.onopen = () => { if (ws !== this.ws) return; for (let i = 0; i < 6; i++) setTimeout(() => { if (ws === this.ws) this.ask(); }, i * 180); };
     ws.onmessage = ({ data }) => { if (ws === this.ws) this.hear(data); };
     ws.onclose = (e) => {
@@ -54,6 +54,7 @@ export class Friends {
   say(m) { if (this.open) this.ws.send(typeof m === 'string' || m instanceof ArrayBuffer ? m : JSON.stringify(m)); }
   ask() { this.say({ t: 'clock', c: Date.now() }); }
   call(name) { this.name = name; this.say({ t: 'name', name }); }
+  be(who) { this.who = who; this.say({ t: 'who', who }); }
   start() { this.say({ t: 'start' }); }
   home(n, time) { this.say({ t: 'home', n, time }); }
   out(n) { this.say({ t: 'out', n }); }

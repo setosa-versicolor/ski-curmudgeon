@@ -22,12 +22,13 @@ import { levels, toGeometry } from './lod.js';
 // ---------- materials ----------
 // His skin: velvet (a sheen at grazing angles), the nose glossier with pores. Colours are baked
 // into the mesh; aNose says how much of the nose each point is.
-function headMaterial() {
+// sheen: the velvet's.
+export function headMaterial(sheen = [0.22, 0.28, 0.15]) {
   const m = new THREE.MeshPhysicalNodeMaterial();
   const aNose = attribute('aNose', 'float');
   m.colorNode = vertexColor();
   m.roughnessNode = mix(float(0.82), float(0.4), aNose);
-  m.sheenNode = vec3(0.22, 0.28, 0.15).mul(float(1).sub(aNose));
+  m.sheenNode = vec3(...sheen).mul(float(1).sub(aNose));
   m.sheenRoughnessNode = float(0.5);
   m.clearcoatNode = aNose.mul(0.3); m.clearcoatRoughnessNode = float(0.35);
   const pores = mx_noise_float(positionLocal.mul(420)).mul(0.6).add(mx_noise_float(positionLocal.mul(90)).mul(0.4));
@@ -37,14 +38,15 @@ function headMaterial() {
 
 // A glassy eyeball (z out of the eye): white with a faint warm edge, an amber iris with fibres
 // and a dark ring round it, a large pupil, under a wet clear coat.
-function eyeMaterial() {
+// iris: its colour toward the pupil, and away from it.
+export function eyeMaterial(iris0 = [0.62, 0.27, 0.05], iris1 = [0.24, 0.09, 0.015]) {
   const m = new THREE.MeshPhysicalNodeMaterial();
   const d = normalize(positionLocal), front = step(0, d.z);
   const rho = mix(float(1), length(d.xy), front);
   const irisR = 0.56, pupilR = 0.3;
   const ang = atan(d.y, d.x);
   const fib = sin(ang.mul(73)).mul(0.5).add(0.5).mul(0.5).add(mx_noise_float(vec3(ang.mul(9), rho.mul(14), 0)).mul(0.35).add(0.5));
-  let iris = mix(vec3(0.62, 0.27, 0.05), vec3(0.24, 0.09, 0.015), smoothstep(pupilR + 0.05, irisR, rho));   // (brighter toward the pupil)
+  let iris = mix(vec3(...iris0), vec3(...iris1), smoothstep(pupilR + 0.05, irisR, rho));   // (brighter toward the pupil)
   iris = iris.mul(fib.mul(0.6).add(0.6));
   iris = mix(iris, vec3(0.05, 0.025, 0.01), smoothstep(irisR - 0.12, irisR, rho));                  // limbal ring
   const sclera = mix(vec3(0.86, 0.84, 0.78), vec3(0.7, 0.55, 0.5), smoothstep(0.45, 0.95, float(1).sub(d.z)));

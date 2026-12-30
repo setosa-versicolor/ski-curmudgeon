@@ -75,13 +75,13 @@ const QUIET = { burst() {}, spawn() {} };
 export class Race {
   // ctx: run.js's. skis: Chuck's. make(spec, i): a Hoo to be seen (hoo.js), or nothing (in tests).
   constructor(ctx, skis, make = null) {
-    this.ctx = ctx; this.chuck = { chuck: true, name: 'Chuck', skis, mass: CHUCK_MASS, wobble: 0, s: 0, finished: null };
+    this.ctx = ctx; this.chuck = { chuck: true, name: ctx.me?.name ?? 'Chuck', skis, mass: CHUCK_MASS, wobble: 0, s: 0, finished: null };
     // (The snow as it lay: what's under them isn't on the graphics card's patch round Chuck.)
     const L = this.L = Object.create(ctx.L); L.pack = null; if (L.layers) L.snowAt = (x, y) => L.layers.at(x, y);
     this.racers = FIELD.slice(0, ctx.L.course.race.field).map((spec, i) => {
       const hoo = make?.(spec, i) ?? null, r = { ...spec, i, hoo, mass: hoo ? 0.75 + 0.35 * hoo.girth : 1, state: 'ski' };
       const gear = hoo?.gear ?? { skis: [thing(), thing()], poles: [thing(), thing()] };
-      const player = { keys: new Set(), stick: { x: 0, y: 0 }, pos: { x: 0, y: 0, z: 0 }, hv: {}, model: { quaternion: { set() {} } }, rig: { land: (v) => hoo?.land(v) }, surf: (x, y) => L.surfaces(x, y), stumble: () => this.fall(r) };
+      const player = { keys: new Set(), stick: { x: 0, y: 0 }, pos: { x: 0, y: 0, z: 0 }, hv: {}, model: { quaternion: { set() {} } }, rig: { land: (v) => r.hoo?.land(v) }, surf: (x, y) => L.surfaces(x, y), stumble: () => this.fall(r) };
       r.player = player; r.skis = new HooSkis({ L, scene: null, player, puffs: QUIET, trail: null, sound: null }, gear, r);
       r.rag = new HooRag(hoo?.m ?? BODY, hoo?.scale ?? 1.35);
       return r;

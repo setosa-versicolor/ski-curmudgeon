@@ -152,11 +152,13 @@ export class LampLook {
   }
 
   // The lamp itself, on a band round his head.
+  // Somebody else's head to go on.
+  worn(rig) { this.gear.scale.setScalar(rig.lampSize ?? 1); this.gear.position.set(...(rig.lampAt ?? [0, 0.37, 0])); rig.head.add(this.gear); }
   onHead() {
     const g = this.gear = new THREE.Group(), dark = new THREE.MeshStandardMaterial({ color: '#2a2320', roughness: 0.6 }), brass = new THREE.MeshStandardMaterial({ color: '#c08a3a', roughness: 0.35, metalness: 0.6 });
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.022, 6, 28).rotateX(Math.PI / 2), dark), box = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.11, 14).rotateX(Math.PI / 2), brass);
     this.glass = new THREE.Mesh(new THREE.CircleGeometry(0.062, 16), new THREE.MeshBasicMaterial({ color: '#fff2cf' })); box.position.set(0, 0, 0.32); this.glass.position.set(0, 0, 0.378);
-    g.add(band, box, this.glass); g.position.set(0, 0.37, 0.0); g.rotation.x = -0.12; this.player.rig.head.add(g);
+    g.add(band, box, this.glass); g.rotation.x = -0.12; this.worn(this.player.rig);
   }
 
   // Once the scene's all there: what stands on the mountain throws shadows in his lamp.

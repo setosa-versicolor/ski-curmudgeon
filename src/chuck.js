@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { clamp, V } from './util3d.js';
-import { CharacterRig } from './character.js';
 import { Ragdoll } from './ragdoll.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -10,11 +9,9 @@ const SPIN = 10;    // how fast that sends him head over heels, at most (rad/s)
 // Third-person controller: Chuck on foot (between crashing and clipping back in), his tumbles, and
 // the camera. On skis, `ride` (skis.js) moves and poses him instead.
 export class Player {
-  // fur: his coat's density (see CharacterRig; the realistic look's is denser).
-  constructor(L, camera, dom, { lite = false, fur = null } = {}) {
+  // rig: whoever he is (cast.js).
+  constructor(L, camera, dom, rig) {
     Object.assign(this, { L, camera, dom });
-    this.rig = new CharacterRig({ lite, fur });
-    this.model = this.rig.root;
     this.wind = null;               // set by main: drives fur and scarf
     this.vel = new THREE.Vector3();  // three.js m/s, for the scarf's apparent wind
     this.pos = { x: 0, y: 0, z: 0 };
@@ -44,11 +41,16 @@ export class Player {
     };               // winding up a jump
     this.turnLook = 0;              // how far the way he wants to go is from where he faces (look() is the camera)
     this.prevHv = { x: 0, y: 0 }; this.acc = { f: 0, l: 0 };
+    this.be(rig);
+    this.bindInput();
+  }
+  // Him from now on. (Not in the middle of a tumble.)
+  be(rig) {
+    this.rig = rig; this.model = rig.root; this.rag = null;
     // Footprints come from the gait, where each foot actually lands.
-    this.rig.gait.onFootDown = (x, y, z, heading, side, run) => {
+    rig.gait.onFootDown = (x, y, z, heading, side, run) => {
       if (!this.tumble && !this.sliding) this.onStep?.(x + Math.cos(heading) * 0.12, y + Math.sin(heading) * 0.12, z, heading, side, run);
     };
-    this.bindInput();
   }
 
   spawn(x, y, facingDeg) {

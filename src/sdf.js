@@ -118,6 +118,42 @@ export function headField(eyes, brows) {
   return { f: (x, y, z) => parts(x, y, z).d, parts, nose };
 }
 
+// ---------- Gert's head (gert.js) ----------
+// As broad as it's high, like a toad's: jowls out past her ears, apple cheeks, a snub of a nose, small eyes set in deep
+// behind her glasses, and a mouth turned down right across it, with a tusk at either end.
+export const GERT = {
+  eyes: [-1, 1].map((side) => ({ c: [side * 0.12, 0.268, 0.218], r: 0.062, side })),
+  tusks: [-1, 1].map((side) => [side * 0.118, 0.066, 0.298]),
+};
+export function gertField() {
+  const nose = { c: [0, 0.196, 0.318], r: [0.052, 0.04, 0.046] }, { eyes } = GERT;
+  const mouth = [[-0.215, 0.012, 0.2], [-0.16, 0.058, 0.262], [-0.08, 0.09, 0.304], [0, 0.1, 0.318], [0.08, 0.09, 0.304], [0.16, 0.058, 0.262], [0.215, 0.012, 0.2]];
+  const parts = (x, y, z) => {
+    let d = ellipsoid(x, y, z, [0, 0.235, -0.02], [0.29, 0.255, 0.262]);                            // skull
+    d = smin(d, ellipsoid(x, y, z, [0, 0.075, 0.03], [0.345, 0.165, 0.25]), 0.11);                   // jowls
+    d = smin(d, ellipsoid(x, y, z, [0, 0.1, 0.17], [0.215, 0.1, 0.142]), 0.07);                      // muzzle
+    d = smin(d, ellipsoid(x, y, z, [0, -0.1, -0.02], [0.23, 0.14, 0.2]), 0.1);                       // what neck there is
+    for (const e of eyes) {
+      const s = e.side;
+      d = smin(d, sphere(x, y, z, [s * 0.205, 0.16, 0.172], 0.078), 0.05);                           // apple cheeks
+      d = smin(d, segment(x, y, z, [s * 0.03, 0.325, 0.235], [s * 0.2, 0.352, 0.165], 0.04), 0.05);   // brow ridge
+      d = smin(d, ellipsoid(x, y, z, [s * 0.122, 0.212, 0.235], [0.06, 0.022, 0.032]), 0.03);          // bags under her eyes
+      d = smin(d, sphere(x, y, z, [s * 0.036, 0.188, 0.312], 0.026), 0.018);                          // nostrils
+    }
+    for (const e of eyes) d = smax(d, -(sphere(x, y, z, e.c, e.r + 0.004)), 0.016);                    // sockets
+    d = smin(d, ellipsoid(x, y, z, [0, 0.055, 0.28], [0.125, 0.03, 0.045]), 0.03);                     // lower lip
+    d = smin(d, ellipsoid(x, y, z, [0, -0.02, 0.225], [0.09, 0.055, 0.06]), 0.05);                     // chin
+    let dm = 1e9;
+    for (let i = 0; i < mouth.length - 1; i++) dm = Math.min(dm, segment(x, y, z, mouth[i], mouth[i + 1], 0));
+    d = smax(d, -(dm - 0.009), 0.012);
+    const dn = ellipsoid(x, y, z, nose.c, nose.r);
+    d = smin(d, dn, 0.02);
+    d = smin(d, sphere(x, y, z, [0.17, 0.02, 0.232], 0.015), 0.008);                                   // a mole
+    return { d, dn, dm };
+  };
+  return { f: (x, y, z) => parts(x, y, z).d, parts, nose };
+}
+
 // ---------- his hands and feet (each part in its joint's own space) ----------
 // Three toes (toes space: hinged at the ball), each chubby with a pad beneath.
 export const TOES = [-1, 0, 1].map((t) => [t * 0.056, -0.002, 0.066 - Math.abs(t) * 0.028]);
@@ -179,6 +215,7 @@ export const FACE = {
 };
 const PARTS = {
   head: (face = FACE) => [headField(face.eyes, face.brows).f, [-0.32, -0.17, -0.3], [0.32, 0.58, 0.46], 0.0055],
+  gert: () => [gertField().f, [-0.4, -0.26, -0.33], [0.4, 0.54, 0.42], 0.0065],
   palm: palmField, finger: () => fingerField(true), fingertip: () => fingerField(false), foot: footField, toes: toesField,
 };
 // Each comes in three sizes of grain: as fine as it gets, then coarser, for when he's a few metres off (lod.js); and how
@@ -188,13 +225,13 @@ export const strays = (part) => { const h = PARTS[part]()[3]; return SIZES.map((
 const make = (part, size, face) => { const [f, min, max, h] = PARTS[part](face); return surfaceNets(f, min, max, h * size); };
 
 // (Shared out so that each worker has about as much to do: the head at its finest is half of it.)
-const JOBS = { head: [['head', 1]], hands: [['palm', 1], ['finger', 1], ['fingertip', 1], ['head', 2]], feet: [['foot', 1], ['toes', 1], ...['palm', 'finger', 'fingertip', 'foot', 'toes'].flatMap((p) => [[p, 2], [p, 4]])] };
+const JOBS = { gert: [['gert', 1], ['gert', 2]], head: [['head', 1]], hands: [['palm', 1], ['finger', 1], ['fingertip', 1], ['head', 2]], feet: [['foot', 1], ['toes', 1], ...['palm', 'finger', 'fingertip', 'foot', 'toes'].flatMap((p) => [[p, 2], [p, 4]])] };
 const inWorker = 'WorkerGlobalScope' in globalThis && typeof document === 'undefined', ready = new Map();
 if (inWorker) { for (const [part, size] of JOBS[self.name]) { const g = make(part, size); postMessage({ part, size, g }, [g.pos.buffer, g.nrm.buffer, g.idx.buffer]); } postMessage(null); }
 
-// Begin, off to one side. Resolves when it's all done, or when it's clear that it won't be.
-export function startSculpting() {
-  return Promise.all(Object.keys(JOBS).map((name) => new Promise((done) => {
+// Begin, off to one side. Resolves when it's all done, or when it's clear that it won't be. (who: whose; cast.js.)
+export function startSculpting(who = 'chuck') {
+  return Promise.all(Object.keys(JOBS).filter((name) => (name === 'gert') === (who === 'gert')).map((name) => new Promise((done) => {
     let w; const end = () => { clearTimeout(t); w?.terminate(); done(); }, t = setTimeout(end, 8000);
     try { w = new Worker(import.meta.url, { type: 'module', name }); } catch { end(); return; }
     w.onmessage = ({ data: d }) => { if (d) ready.set(d.part + d.size, d.g); else end(); };
