@@ -203,6 +203,29 @@ export function mortField() {
   };
   return { f: (x, y, z) => parts(x, y, z).d, parts, nose };
 }
+// ---------- Pip's head (pip.js) ----------
+// A pudding: round, and most of it cheek. Eyes too big for it, a button of a nose gone red, and a bottom lip that's been stuck out for
+// the better part of three hundred years. One tusk's come through. (Everything above her eyes is hat.)
+export const PIP = { eyes: [-1, 1].map((side) => ({ c: [side * 0.128, 0.222, 0.226], r: 0.09, side })), tusks: [[-0.062, 0.066, 0.302], [0.058, 0.06, 0.303]] };
+export function pipField() {
+  const nose = { c: [0, 0.158, 0.336], r: [0.043, 0.036, 0.038] }, { eyes } = PIP, mouth = [[-0.135, -0.008, 0.262], [-0.105, 0.03, 0.28], [-0.055, 0.062, 0.288], [0, 0.071, 0.292], [0.055, 0.062, 0.288], [0.105, 0.03, 0.28], [0.135, -0.008, 0.262]];
+  const parts = (x, y, z) => {
+    let d = ellipsoid(x, y, z, [0, 0.25, -0.02], [0.325, 0.29, 0.3]);                                                        // skull
+    d = smin(d, ellipsoid(x, y, z, [0, 0.045, 0.085], [0.25, 0.15, 0.205]), 0.09);                                             // jaw, such as it is
+    for (const e of eyes) {
+      const s = e.side; d = smin(d, sphere(x, y, z, [s * 0.205, 0.092, 0.155], 0.118), 0.05);                                // cheeks
+      d = smin(d, segment(x, y, z, [s * 0.03, 0.29, 0.285], [s * 0.21, 0.35, 0.2], 0.04), 0.04);                             // a frown, going up under the hat
+      d = smin(d, ellipsoid(x, y, z, [s * 0.125, 0.132, 0.255], [0.075, 0.02, 0.035]), 0.03);
+    }
+    d = smin(d, ellipsoid(x, y, z, [0, -0.12, -0.02], [0.18, 0.13, 0.17]), 0.08);
+    for (const e of eyes) d = smax(d, -(sphere(x, y, z, e.c, e.r + 0.004)), 0.014);
+    d = smin(d, ellipsoid(x, y, z, [0, 0.011, 0.284], [0.09, 0.027, 0.045]), 0.024); d = smin(d, ellipsoid(x, y, z, [0, -0.05, 0.22], [0.085, 0.045, 0.055]), 0.05);   // the lip; a chin, all puckered
+    const dm = along(x, y, z, mouth); d = smax(d, -(dm - 0.0115), 0.009);
+    const dn = ellipsoid(x, y, z, nose.c, nose.r); d = smin(d, dn, 0.02);
+    return { d, dn, dm };
+  };
+  return { f: (x, y, z) => parts(x, y, z).d, parts, nose };
+}
 
 // ---------- his hands and feet (each part in its joint's own space) ----------
 // Three toes (toes space: hinged at the ball), each chubby with a pad beneath.
@@ -266,7 +289,7 @@ export const FACE = {
 const PARTS = {
   head: (face = FACE) => [headField(face.eyes, face.brows).f, [-0.32, -0.17, -0.3], [0.32, 0.58, 0.46], 0.0055],
   gert: () => [gertField().f, [-0.4, -0.26, -0.33], [0.4, 0.54, 0.42], 0.0065],
-  duke: () => [dukeField().f, [-0.27, -0.24, -0.29], [0.27, 0.6, 0.32], 0.0055], mort: () => [mortField().f, [-0.2, -0.24, -0.24], [0.2, 0.7, 0.3], 0.005],
+  duke: () => [dukeField().f, [-0.27, -0.24, -0.29], [0.27, 0.6, 0.32], 0.0055], mort: () => [mortField().f, [-0.2, -0.24, -0.24], [0.2, 0.7, 0.3], 0.005], pip: () => [pipField().f, [-0.37, -0.29, -0.36], [0.37, 0.58, 0.41], 0.0065],
   palm: palmField, finger: () => fingerField(true), fingertip: () => fingerField(false), foot: footField, toes: toesField,
 };
 // Each comes in three sizes of grain: as fine as it gets, then coarser, for when he's a few metres off (lod.js); and how
@@ -276,7 +299,7 @@ export const strays = (part) => { const h = PARTS[part]()[3]; return SIZES.map((
 const make = (part, size, face) => { const [f, min, max, h] = PARTS[part](face); return surfaceNets(f, min, max, h * size); };
 
 // (Shared out so that each worker has about as much to do: the head at its finest is half of it.)
-const JOBS = { ...Object.fromEntries(['gert', 'duke', 'mort'].map((who) => [who, [[who, 1], [who, 2]]])), head: [['head', 1]], hands: [['palm', 1], ['finger', 1], ['fingertip', 1], ['head', 2]], feet: [['foot', 1], ['toes', 1], ...['palm', 'finger', 'fingertip', 'foot', 'toes'].flatMap((p) => [[p, 2], [p, 4]])] };
+const JOBS = { ...Object.fromEntries(['gert', 'duke', 'mort', 'pip'].map((who) => [who, [[who, 1], [who, 2]]])), head: [['head', 1]], hands: [['palm', 1], ['finger', 1], ['fingertip', 1], ['head', 2]], feet: [['foot', 1], ['toes', 1], ...['palm', 'finger', 'fingertip', 'foot', 'toes'].flatMap((p) => [[p, 2], [p, 4]])] };
 const inWorker = 'WorkerGlobalScope' in globalThis && typeof document === 'undefined', ready = new Map();
 if (inWorker) { for (const [part, size] of JOBS[self.name]) { const g = make(part, size); postMessage({ part, size, g }, [g.pos.buffer, g.nrm.buffer, g.idx.buffer]); } postMessage(null); }
 

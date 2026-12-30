@@ -1,4 +1,4 @@
-// What the other curmudgeons are made with (gert.js, duke.js, mort.js): knitting and cloth by the metre, bodies of any shape, hands, eyes.
+// What the other curmudgeons are made with (gert.js, duke.js, mort.js, pip.js): knitting and cloth by the metre, bodies of any shape, hands, eyes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat, capsule } from './character.js';

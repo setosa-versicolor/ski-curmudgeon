@@ -35,7 +35,7 @@ export class HooGear {
     this.sets = [];
     this.skis = new THREE.InstancedMesh(skiGeometry('#ffffff', '#ffffff'), mat, n * 2); this.poles = new THREE.InstancedMesh(poleGeometry(), mat, n * 2);
     for (const m of [this.skis, this.poles]) { m.castShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
-    this.m4 = new THREE.Matrix4(); this.one = new THREE.Vector3(1, 1, 1); this.none = new THREE.Matrix4().makeScale(0, 0, 0);
+    this.m4 = new THREE.Matrix4(); this.none = new THREE.Matrix4().makeScale(0, 0, 0);
   }
   add(colour) {
     const k = this.sets.length, two = () => [0, 1].map(() => { const o = new THREE.Object3D(); o.visible = false; return o; }), set = { skis: two(), poles: two() }, c = new THREE.Color(colour), w = new THREE.Color('#ffffff');
@@ -44,7 +44,7 @@ export class HooGear {
   }
   sync() {
     for (const [name, mesh] of [['skis', this.skis], ['poles', this.poles]]) {
-      this.sets.forEach((s, k) => s[name].forEach((o, i) => mesh.setMatrixAt(k * 2 + i, o.visible ? this.m4.compose(o.position, o.quaternion, this.one) : this.none)));
+      this.sets.forEach((s, k) => s[name].forEach((o, i) => mesh.setMatrixAt(k * 2 + i, o.visible ? this.m4.compose(o.position, o.quaternion, o.scale) : this.none)));
       mesh.instanceMatrix.needsUpdate = true;
     }
   }
@@ -129,7 +129,7 @@ export class Hoo extends HooBody {
   placeGear(sk, s) {
     this.root.updateMatrixWorld(true);
     [this.legs, this.arms].forEach((limbs, which) => limbs.forEach((l, i) => {
-      const o = (which ? sk.poles : sk.skis)[i];
+      const o = (which ? sk.poles : sk.skis)[i]; o.scale.setScalar(this.gearK ?? 1);   // (gearK: somebody small's are shorter)
       if (!which) { l.ankle.matrixWorld.decompose(v1, o.quaternion, v2); o.position.copy(v1).addScaledVector(v2.set(0, 1, 0).applyQuaternion(o.quaternion), -this.m.foot * SCALE - 0.05); return; }
       l.hand.getWorldPosition(o.position); this.root.getWorldQuaternion(q1);
       const out = (i ? 1 : -1) * (s?.air ? 0.45 : 0.16); o.quaternion.setFromUnitVectors(v2.set(0, -1, 0), v1.set(out, -1, s?.pole?.k ? -0.5 : s?.air ? -0.2 : -0.5 - 0.7 * (s?.tuck ?? 0)).normalize().applyQuaternion(q1));
@@ -169,7 +169,7 @@ export class Hoo extends HooBody {
   pose(dt, P, rate = 4) {
     const S = this.S, st = (k) => S[k].step(P[k], dt), m = this.m;
     this.hips.rotation.set(0, 0, st('hipZ')); this.torso.rotation.set(st('torsoX'), st('torsoY'), st('torsoZ')); this.head.rotation.set(st('headX'), st('headY'), st('headZ'));
-    for (const a of this.arms) { const s = a.s < 0 ? 'L' : 'R'; a.shoulder.rotation.set(st('shX' + s), st('shY' + s), st('shZ' + s)); a.elbow.rotation.set(st('el' + s), 0, 0); a.hand.rotation.set(st('wr' + s), 0, 0); }
+    for (const a of this.arms) { const s = a.s < 0 ? 'L' : 'R'; const z = st('shZ' + s); a.shoulder.rotation.set(st('shX' + s), st('shY' + s), z + (this.armOut ? a.s * this.armOut * Math.max(0, 1 - Math.abs(z) / 1.4) : 0)); a.elbow.rotation.set(st('el' + s), 0, 0); a.hand.rotation.set(st('wr' + s), 0, 0); }
     // (Feet flat on the skis; the hips as high as the longer leg holds them.)
     let high = 0;
     for (const l of this.legs) { const s = l.s < 0 ? 'L' : 'R', h = st('thX' + s), z = st('thZ' + s), k = Math.max(0, st('kn' + s)); l.hip.rotation.set(h, 0, z); l.knee.rotation.set(k, 0, 0); l.ankle.rotation.set(clamp(-(h + k), -0.9, 0.7), 0, -z); high = Math.max(high, (m.thigh * Math.cos(h) + m.shin * Math.cos(h + k)) * Math.cos(z)); }

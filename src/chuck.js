@@ -48,8 +48,9 @@ export class Player {
   be(rig) {
     this.rig = rig; this.model = rig.root; this.rag = null;
     // Footprints come from the gait, where each foot actually lands.
+    const Z = rig.size;   // (the gait's worked out at Chuck's size: character.js, animate)
     rig.gait.onFootDown = (x, y, z, heading, side, run) => {
-      if (!this.tumble && !this.sliding) this.onStep?.(x + Math.cos(heading) * 0.12, y + Math.sin(heading) * 0.12, z, heading, side, run);
+      if (!this.tumble && !this.sliding) this.onStep?.((x + Math.cos(heading) * 0.12) * Z, (y + Math.sin(heading) * 0.12) * Z, z * Z, heading, side, run);
     };
   }
 
@@ -199,8 +200,8 @@ export class Player {
   // Belly-sliding: his body (tipped forward about his feet, which ride at the snow) on the ground.
   // (Relative to where the model stands: his feet sink a little into powder, see rootZ.)
   bellyLay(dt, speed, depth) {
-    const L = this.lieOnGround(dt, 1.25, 0.24, speed);
-    return { q: L.q, n: L.n, up: L.up - depth * 0.15 };
+    const L = this.lieOnGround(dt, 1.25 * this.rig.size, 0.24 * this.rig.size, speed);
+    return { q: L.q, n: L.n, up: L.up - depth * 0.15 + (1 - this.rig.size) * Math.min(depth, 0.7) * 0.6 };   // (somebody small hardly sinks, or you'd lose them)
   }
 
   update(dt) {
@@ -516,8 +517,9 @@ export class Player {
     cs.tilt += ((T && T * Math.max(0, Math.atan((down(-3) - down(9)) / 12))) - cs.tilt) * k;
     // Frame the tucked body instead of the space above the skier.
     cs.focus = (cs.focus ?? 0) + ((this.ride && this.grabFocus ? 1 : 0) - (cs.focus ?? 0)) * (1 - Math.exp(-8 * dt));
-    const lookH = 2.2 - 0.64 * cs.focus - 0.3 * cs.rest, baseDist = this.dist, basePitch = this.pitch;
-    this.dist = baseDist * (1 + 0.15 * cs.rest - 0.38 * cs.ski);
+    // (Somebody small: lower, and nearer.)
+    const wee = 1 - this.rig.size, lookH = (2.2 - 0.64 * cs.focus - 0.3 * cs.rest) * (1 - 0.5 * wee), baseDist = this.dist, basePitch = this.pitch;
+    this.dist = baseDist * (1 - 0.45 * wee) * (1 + 0.15 * cs.rest - 0.38 * cs.ski);
     // (lookUp: something to see in the sky.)
     cs.up = this.snapCamera ? this.lookUp ?? 0 : (cs.up ?? 0) + ((this.lookUp ?? 0) - (cs.up ?? 0)) * Math.min(1, dt * 2.2);
     this.pitch = basePitch - 0.08 * cs.rest - 0.1 * cs.ski + cs.tilt - 0.3 * cs.up;

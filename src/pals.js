@@ -1,5 +1,5 @@
 // The curmudgeons as friends see them: built like the Hoos (hoobody.js), one light mesh each, so seven of them racing cost no more than
-// the Hoos did, and ski, hop, sit and fall as they do. In shape and colours, the same as they are close to (character.js, gert.js, duke.js, mort.js).
+// the Hoos did, and ski, hop, sit and fall as they do. In shape and colours, the same as they are close to (character.js, gert.js, duke.js, mort.js, pip.js).
 // Two of the same? Their skis and their numbers tell them apart.
 import * as THREE from 'three/webgpu';
 import { Hoo } from './hoo.js';
@@ -91,6 +91,44 @@ const LOOKS = {
         }
         const lock = [-0.9, -0.45, 0, 0.45, 0.85].map((x) => V(x * R * 0.9, R * (1.4 + 1.17 * Math.sqrt(1 - x * x * 0.86)), R * 0.2)); for (const dz of [-0.16, 0, 0.16]) c.mesh(taperTube(lock.map((p) => p.clone().add(V(0, 0, dz * R))), 0.014, 0.005, 5), hair, H);
         for (const e of c.person.eyes) { e.brow.scale.set(1.7, 1.2, 1.6); e.browY = R * 1.34; } c.person.browMax = 0.3;
+      }],
+    },
+  },
+  pip: {
+    body: { height: 0.5, girth: 0.94, shape: 'round', head: 0.98, arm: 1.6, leg: 1.6 }, skin: '#9fdc2c', eyes: '#ee7414', brow: '#5f9a14', cheek: '#f0704e', grump: true, pitch: 1.75,
+    outfit: {
+      top: [(c) => {
+        const { m, rig, person } = c, suit = c.mat({ color: '#e8407f', roughness: 0.5 }), seam = c.mat({ color: '#a3205a', roughness: 0.8 }), teal = c.mat({ color: '#12a9ad', roughness: 0.8 }), strap = c.mat({ color: '#ffcb2b', roughness: 0.8 }), fluff = c.mat({ map: fuzzTex('#ffc2d8'), roughness: 1 });
+        person.armOut = 0.95; person.gearK = 0.6; rig.belly = c.outline(0.004, seam); c.sleeves(seam, fluff);
+        // Puffs: a roll of it, and a roll, and a roll.
+        const roll = (R, r, parent, y, mt = suit, tall = 1) => { const o = c.mesh(new THREE.TorusGeometry(R, r, 6, R > 0.1 ? 22 : 12), mt, parent); o.rotation.x = Math.PI / 2; o.scale.z = tall; o.position.y = y; return o; };
+        for (let i = 0; i < 6; i++) { const y = m.T * (0.02 + 0.155 * i), r = 0.038; roll(Math.max(0.05, m.rAt(y) - 0.012), r, rig.torso, y, suit, 0.92); }
+        for (const a of person.arms) { for (let i = 0; i < 3; i++) roll(m.armR * 0.72, m.armR * 0.62, a.shoulder, -m.upperArm * (0.06 + 0.36 * i)); for (let i = 0; i < 2; i++) roll(m.armR * 0.66, m.armR * 0.58, a.elbow, -m.foreArm * (0.2 + 0.36 * i)); roll(m.armR * 0.95, 0.024, a.elbow, -m.foreArm + 0.012, fluff); }
+        roll(m.rAt(m.T * 0.86) * 0.96, 0.042, rig.torso, m.T * 0.94, fluff);
+        // The zip; the reins, and the end of them, which flaps.
+        const front = [0.02, 0.25, 0.5, 0.72, 0.88].map((v) => V(0, m.T * v, m.rAt(m.T * v) + 0.03)); c.mesh(taperTube(front, 0.012, 0.012, 5), teal, rig.torso); roll(m.rAt(m.T * 0.6) + 0.026, 0.012, rig.torso, m.T * 0.6, strap, 1.7);
+        for (const s of [-1, 1]) for (const back of [0, Math.PI]) c.mesh(taperTube([0.6, 0.76, 0.92].map((v) => { const r = m.rAt(m.T * v) + 0.034, a = back + s * 0.5; return V(Math.sin(a) * r, m.T * v, Math.cos(a) * r); }), 0.011, 0.011, 5), strap, rig.torso);
+        const link = new THREE.Group(); link.position.set(0, m.T * 0.6, -m.rAt(m.T * 0.6) - 0.035); link.rotation.x = 0.35; rig.torso.add(link); person.wobble(link); c.mesh(taperTube([V(0, 0, 0), V(0.01, -0.1, -0.07), V(-0.01, -0.2, -0.09), V(0.012, -0.3, -0.13)], 0.016, 0.013, 5), strap, link);
+        c.mesh(new THREE.SphereGeometry(0.022, 9, 7), c.mat({ color: '#d59a26', roughness: 0.3 }), rig.torso).position.set(0, m.T * 0.55, m.rAt(m.T * 0.55) + 0.05);
+      }],
+      legs: [(c) => { const { m, person } = c, suit = c.mat({ color: '#e8407f', roughness: 0.5 }), teal = c.mat({ color: '#12a9ad', roughness: 0.6 }), fluff = c.mat({ map: fuzzTex('#ffc2d8'), roughness: 1 }); c.legSleeves(c.mat({ color: '#a3205a', roughness: 0.8 }), 1.1); for (const l of person.legs) { for (const y of [0.1, 0.62]) { const o = c.mesh(new THREE.TorusGeometry(m.legR * 0.8, m.legR * 0.62, 7, 16), suit, l.hip); o.rotation.x = Math.PI / 2; o.position.y = -m.thigh * y; } const b = c.mesh(new THREE.CylinderGeometry(m.legR * 1.4, m.legR * 1.5, m.shin * 0.75, 14), teal, l.knee); b.position.y = -m.shin * 0.72; const f = c.mesh(new THREE.TorusGeometry(m.legR * 1.28, 0.024, 6, 16), fluff, l.knee); f.rotation.x = Math.PI / 2; f.position.y = -m.shin * 0.32; } }],
+      feet: ['shiny', { color: '#12a9ad' }], hands: ['mittens', { color: '#12a9ad' }],
+      hair: [(c) => {
+        const { rig, m, person } = c, R = m.headR, H = rig.head, knit = c.mat({ map: stripeTex('#ffcb2b', '#fff3d6', 4), roughness: 1 }), brim = c.mat({ map: knitTex('#ffcb2b'), roughness: 1 }), yarn = c.mat({ map: fuzzTex('#17b3b4'), roughness: 1 }), dark = c.mat({ map: fuzzTex('#0d8c92'), roughness: 1 });
+        // The hat, down to her eyes. The bobble's on a wobble.
+        const hat = new THREE.Group(); hat.position.set(0, R * 0.98, -R * 0.02); hat.rotation.x = -0.2; H.add(hat); const pts = [[1.13, 0], [1.14, 0.25], [1.08, 0.6], [0.93, 0.95], [0.66, 1.24], [0.34, 1.4], [0, 1.45]].map(([r, y]) => new THREE.Vector2(r * R, y * R)); c.mesh(new THREE.LatheGeometry(pts, 26), knit, hat);
+        const b = c.mesh(new THREE.TorusGeometry(R * 1.1, R * 0.17, 8, 28), brim, hat); b.rotation.x = Math.PI / 2; b.scale.z = 1.5; b.position.y = R * 0.1;
+        const link = new THREE.Group(); link.position.y = R * 1.36; hat.add(link); person.wobble(link); c.mesh(new THREE.SphereGeometry(R * 0.44, 12, 9), dark, link).position.y = R * 0.36; for (let i = 0; i < 28; i++) { const y = 1 - (2 * (i + 0.5)) / 28, a = i * 2.39996, q = Math.sqrt(1 - y * y), d = V(Math.sin(a) * q, y, Math.cos(a) * q), o = c.mesh(new THREE.ConeGeometry(R * 0.13, R * 0.3, 5), i % 3 ? yarn : dark, link); o.position.copy(d).multiplyScalar(R * 0.5).add(V(0, R * 0.36, 0)); o.quaternion.setFromUnitVectors(V(0, 1, 0), d); }
+      }],
+      face: [(c) => {
+        const { rig, m } = c, R = m.headR, H = rig.head, skin = c.mat({ map: fuzzTex('#9fdc2c'), roughness: 1 }), pink = c.mat({ color: '#e88a78', roughness: 0.7 });
+        const jaw = c.mesh(new THREE.SphereGeometry(R, 16, 10), skin, H); jaw.scale.set(1.06, 0.62, 0.95); jaw.position.y = R * 0.46;
+        for (const s of [-1, 1]) {
+          const ch = c.mesh(new THREE.SphereGeometry(R * 0.36, 10, 8), skin, H); ch.position.set(s * R * 0.62, R * 0.5, R * 0.62);
+          const e = new THREE.Group(); e.position.set(s * R * 0.92, R * 0.68, -0.02); e.rotation.set(-0.1, 0, -s * 1.62); H.add(e); const o = c.mesh(new THREE.ConeGeometry(0.066, 0.24, 10), skin, e); o.scale.z = 0.4; o.position.y = 0.1; const q = c.mesh(new THREE.ConeGeometry(0.04, 0.17, 8), pink, e); q.scale.z = 0.3; q.position.set(0, 0.085, 0.02);
+        }
+        tusk(c, -R * 0.2, R * 0.46, R * 1.02, 0.046); tusk(c, R * 0.2, R * 0.43, R * 1.02, 0.028); c.mesh(new THREE.SphereGeometry(R * 0.15, 10, 7), c.mat({ color: '#f0603f', roughness: 0.45 }), H).position.set(0, R * 0.74, R * 1.02);
+        for (const e of c.person.eyes) { e.brow.scale.set(1.9, 1.3, 1.6); e.browY = R * 1.16; } c.person.browMax = -0.2;
       }],
     },
   },

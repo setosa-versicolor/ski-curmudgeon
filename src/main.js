@@ -155,7 +155,7 @@ player.onStep = (x, y, z, heading, side, run) => {
   const d = L.snowDepthAt(x, y), j = () => rnd() - 0.5;
   sound.step(run, d);
   // No two prints alike: a little turn of the foot, size and depth; a toed-out stance.
-  trail.stamp(x, -y, heading + j() * 0.2 + side * 0.12, (run ? 0.62 : 0.5) * (1 + j() * 0.16), 0.26 * (1 + j() * 0.2), 0.9 + j() * 0.2, (0.3 + d * 0.6) * (1 + j() * 0.3), { side, kick: run ? 1 : 0.2 });
+  const Z = player.rig.size; trail.stamp(x, -y, heading + j() * 0.2 + side * 0.12, (run ? 0.62 : 0.5) * Z * (1 + j() * 0.16), 0.26 * Z * (1 + j() * 0.2), 0.9 + j() * 0.2, (0.3 + d * 0.6) * (1 + j() * 0.3), { side, kick: run ? 1 : 0.2 });
   puffs.kick(x, -y, z + d * 0.6, heading, run, Math.round((run ? 12 : 6) * Math.min(2.6, d / 0.25)));   // more spray the deeper it is
 };
 // Wading: the snow he moves is wherever his body touches it (snow/contact.js), not a set trench.
@@ -170,13 +170,13 @@ player.onMove = (x, y, z, heading, dist) => {
 player.onLand = (x, y, z, impact) => {
   sound.land(impact);
   const s = Math.min(1, impact / 12);
-  trail.stamp(x, -y, player.heading, 0.9 + s * 0.5, 0.8 + s * 0.4, 1, 0.6);
+  const Z = player.rig.size; trail.stamp(x, -y, player.heading, (0.9 + s * 0.5) * Z, (0.8 + s * 0.4) * Z, 1, 0.6);
   puffs.burst(x, -y, z + L.snowDepthAt(x, y) * 0.6, Math.round(20 + 40 * s), 0.6 + s);
 };
 // Skidding: a spray of snow and marks behind his feet. Belly-sliding leaves a body-wide groove.
 player.onSlide = (x, y, z, dir, speed) => {
-  const d = L.snowDepthAt(x, y);
-  if (player.belly) trail.furrow(x - Math.cos(dir) * 0.4, -(y - Math.sin(dir) * 0.4), x, -y, 0.95, 0.8, 0.35 + d * 0.6); else trail.stamp(x, -y, dir, 0.9, 0.55, 0.75, 0.3 + d * 0.6);
+  const d = L.snowDepthAt(x, y), Z = player.rig.size;
+  if (player.belly) trail.furrow(x - Math.cos(dir) * 0.4, -(y - Math.sin(dir) * 0.4), x, -y, 0.95 * Z, 0.8, 0.35 + d * 0.6); else trail.stamp(x, -y, dir, 0.9 * Z, 0.55 * Z, 0.75, 0.3 + d * 0.6);
   puffs.kick(x, -y, z + d * 0.5, dir, true, Math.round(4 + speed * 0.8));
 };
 player.onShake = (x, y, z, amount) => puffs.shakeOff(x, -y, z, amount);
@@ -184,20 +184,20 @@ player.onBreath = (mouth, heading) => puffs.breath(mouth, heading, night);
 player.onTumble = () => sound.tumble();
 player.onTumbleImpact = (x, y, z) => {
   // A belly flop: a big crater and a burst of powder, and he ends up caked in snow.
-  trail.stamp(x + Math.cos(player.heading) * 0.8, -(y + Math.sin(player.heading) * 0.8), player.heading, 2.2, 1.1, 1, 1.2);
+  const Z = player.rig.size; trail.stamp(x + Math.cos(player.heading) * 0.8 * Z, -(y + Math.sin(player.heading) * 0.8 * Z), player.heading, 2.2 * Z, 1.1 * Z, 1, 1.2);
   puffs.burst(x, -y, z + 0.3, 80, 1.5);
 };
 // While he slides, his whole body ploughs a groove, centred on his torso, as long as he is.
 player.onTumbleSlide = (x, y, z, heading, speed) => {
-  const cx = x + Math.cos(heading) * 1.1, cy = y + Math.sin(heading) * 1.1;
-  trail.stamp(cx, -cy, heading, 2.3, 0.9, 0.85, 0.55);
+  const Z = player.rig.size, cx = x + Math.cos(heading) * 1.1 * Z, cy = y + Math.sin(heading) * 1.1 * Z;
+  trail.stamp(cx, -cy, heading, 2.3 * Z, 0.9 * Z, 0.85, 0.55);
   if (speed > 0.6 && rnd() < 0.5) puffs.kick(cx + Math.cos(heading) * 1.1, -(cy + Math.sin(heading) * 1.1), z + 0.2, heading, true, 4);
 };
 // Where he comes to rest: a full body print, a little deeper, with the arms' V ahead.
 player.onTumbleRest = (x, y, z, heading) => {
-  const at = (d, side = 0) => [x + Math.cos(heading) * d - Math.sin(heading) * side, -(y + Math.sin(heading) * d + Math.cos(heading) * side)];
-  trail.stamp(...at(1.1), heading, 2.4, 1.0, 1, 0.7);
-  for (const s of [-1, 1]) trail.stamp(...at(2.35, s * 0.55), heading + s * 0.75, 1.1, 0.35, 1, 0.5);
+  const Z = player.rig.size, at = (d, side = 0) => [x + (Math.cos(heading) * d - Math.sin(heading) * side) * Z, -(y + (Math.sin(heading) * d + Math.cos(heading) * side) * Z)];
+  trail.stamp(...at(1.1), heading, 2.4 * Z, Z, 1, 0.7);
+  for (const s of [-1, 1]) trail.stamp(...at(2.35, s * 0.55), heading + s * 0.75, 1.1 * Z, 0.35 * Z, 1, 0.5);
 };
 // Chuck's quirks (character.js): the sneeze's spray, the powder he flings up, snow dusted off.
 const onQuirk = player.rig.onQuirk = (name) => {

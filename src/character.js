@@ -415,8 +415,10 @@ export class CharacterRig {
     this.coverU = { value: 0 }; this.cover = 0;
     this.snow = 0; this.shakeT = 0;
     this.root = new THREE.Group(); this.clothGroup = new THREE.Group(); this.tails = []; this.anchors = [];
-    this.headAt = [0, 0.93, 0.05]; this.girths = null; this.armOut = 0; this.quirks = QUIRKS;   // (as Chuck is. girths: ragdoll.js; armOut: how far from the body the arms hang, rad)
+    this.headAt = [0, 0.93, 0.05]; this.girths = null; this.armOut = 0; this.size = 1; this.quirks = QUIRKS;   // (as Chuck is. size: how big all of them is, next to him; girths: ragdoll.js; armOut: how far from the body the arms hang, rad)
     this.build(furScale);
+    // (Somebody smaller: built his size and shrunk, all but the root, which stands on the snow with the rest of the world.)
+    if (this.size !== 1) { const all = [...this.root.children]; this.shrunk = new THREE.Group(); this.shrunk.scale.setScalar(this.size); this.root.add(this.shrunk); this.shrunk.add(...all); }
 
     this.root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
     // Snow coat on skin (face, hands, feet): patches of white that fade with the fur's.
@@ -832,6 +834,12 @@ export class CharacterRig {
   //      rail) and tip (-1..1, how far he's going over); pole: { k, sweep: 0 hands up in front .. 1 right back }, pushing
   //      himself along with his ski poles; lean (0..1): chest down over his skis, going for speed }
   animate(dt, c) {
+    // (Somebody small is a big somebody in a bigger world, going faster: everything's worked out at Chuck's size.)
+    const Z = this.size, lowZ = c.pos.z;
+    if (Z !== 1) {
+      const { ground, mood, skiFeet, pos } = c, to = (p) => ({ ...p, x: p.x / Z, y: p.y / Z, z: (p.z ?? 0) / Z });
+      c = { ...c, pos: to(pos), rootZ: c.rootZ / Z, speed: c.speed / Z, vx: c.vx / Z, vy: c.vy / Z, depth: c.depth / Z, ground: (x, y) => ground(x * Z, y * Z) / Z, skiFeet: skiFeet?.map(to), mood: mood?.gaze ? { ...mood, gaze: to(mood.gaze) } : mood };
+    }
     this.t += dt;
     this.uniforms.uSnow.value = this.snow;
     if (this.shakeT > 0) this.shakeT = Math.max(0, this.shakeT - dt);
@@ -875,10 +883,10 @@ export class CharacterRig {
     this.root.rotation.x = (c.lay ? 1.5 : 1.35) * belly + (c.bodyPitch ?? 0);   // (on a toboggan, a little head-up: hands on its rails; on skis, flipping)
     // ...and the ground under him tilts him to lie along it, resting on it (c.lay, from the game).
     if (c.lay && belly > 0.001) { this.root.quaternion.premultiply(TILT_Q.identity().slerp(c.lay.q, belly)); this.root.position.addScaledVector(c.lay.n, c.lay.up * belly); }
-    else this.root.position.y += 0.3 * belly;
+    else this.root.position.y += 0.3 * belly * Z;
     // Snow on his feet, and the wet in his fur.
     for (const leg of this.legs) leg.clumps.scale.setScalar(Math.max(0.001, (this.footSnow ?? 0) * (leg.side > 0 ? 1 : 0.85)));
-    if (this.uniforms.uWet) { this.uniforms.uWet.value = this.wet ?? 0; this.uniforms.uFeetY.value = c.pos.z; }
+    if (this.uniforms.uWet) { this.uniforms.uWet.value = this.wet ?? 0; this.uniforms.uFeetY.value = lowZ; }
 
     // Pelvis: leans into accelerations and turns, twists with the stride.
     const leanX = S.leanX.step(clamp(c.accF * 0.02, -0.28, 0.32) + (run ? 0.06 + 0.08 * G.runW * kS : 0), dt);
@@ -1033,7 +1041,7 @@ export class CharacterRig {
       let kn = lead ? 1.5 - 1.0 * fall : 0.9 - 0.4 * fall, an = lead ? -0.25 : 0.35 - 0.3 * fall;
       if (ik > 0.01) {
         // (Up on the ball of the foot, the ankle stands higher: by as much as the heel is raised.)
-        t.set(f.p.x, f.p.z + ANKLE_H + 0.27 * Math.sin(Math.max(0, f.heel ?? 0)), -f.p.y);
+        t.set(f.p.x, f.p.z + ANKLE_H + 0.27 * Math.sin(Math.max(0, f.heel ?? 0)), -f.p.y).multiplyScalar(Z);
         this.hips.worldToLocal(t).sub(leg.hip.position);
         t.y = Math.min(t.y, -0.3 + 0.06 * rw);          // never ask a foot to go above the hip (the leg would fold through him)
         const sol = solveLeg(t, 0.46, 0.45);

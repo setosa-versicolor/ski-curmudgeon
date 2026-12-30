@@ -739,7 +739,8 @@ export class Skis {
 
   // Skis, Chuck and his poles, posed for this frame; then the camera.
   pose(dt) {
-    const s = this.s, { player } = this.ctx, m = player.model, E = this.tmpE;
+    const s = this.s, { player } = this.ctx, m = player.model, E = this.tmpE, Z = player.rig.size;
+    for (const o of [...this.skis, ...this.poles]) o.scale.setScalar(Z);   // (as long as they are tall)
     const sp = Math.hypot(s.vx, s.vy);
     const spots = this.skiSpots(), feet = [];
     // His body: over the skis, tipped down the slope (a skier stands square to the hill) and into
@@ -764,7 +765,7 @@ export class Skis {
     // (Turning about his middle, as a body in the air does, not about his boots: the model's origin
     // is at his feet, so it's swung round the point PIVOT above them. On the snow, as it was.)
     if (Math.abs(bodyPitch) > 1e-4 || (s.air && Math.abs(s.roll) > 1e-4)) {
-      const k = Math.min(1, Math.max(this.airK, Math.abs(s.flip))), up = this.tmpV.set(0, 0.9 * k, 0);
+      const k = Math.min(1, Math.max(this.airK, Math.abs(s.flip))), up = this.tmpV.set(0, 0.9 * k * Z, 0);
       m.position.add(up).sub(up.clone().applyEuler(m.rotation));
     }
     m.updateMatrixWorld(true);
@@ -824,12 +825,12 @@ export class Skis {
       if (this.poleK > 0.01) {
         // Planted, a pole leans back just as far as keeps its basket on the snow as he goes by; swung forward again after.
         const fx = Math.cos(s.h), fy = Math.sin(s.h); let lean = 0.9;
-        for (let i = 0; i < 2; i++) { const d = Math.sin(lean), g = (this.surface(hand.x - fx * d, -hand.z - fy * d, s.z) ?? s.z) + (s.heap ?? 0); lean = Math.acos(clamp(hand.y - g, 0.15, 0.995)); }
+        for (let i = 0; i < 2; i++) { const d = Math.sin(lean) * Z, g = (this.surface(hand.x - fx * d, -hand.z - fy * d, s.z) ?? s.z) + (s.heap ?? 0); lean = Math.acos(clamp((hand.y - g) / Z, 0.15, 0.995)); }
         const to = planted ? lean : 0.35 + 0.9 * (this.sweep ?? 0.5), w = this.poleK;
         dirL.multiplyScalar(1 - w).add(new THREE.Vector3(-fx * Math.sin(to), -Math.cos(to), fy * Math.sin(to)).multiplyScalar(w)).normalize();
         if (st && st.t >= REACH && !st.planted) {
           if (arm === player.rig.arms.at(-1)) { st.planted = true; if (st.k) this.ctx.sound?.pole(s.ice ?? 0, st.k); }
-          const at = dirL.clone().add(hand);
+          const at = dirL.clone().multiplyScalar(Z).add(hand);
           this.ctx.trail?.stamp(at.x, at.z, s.h, 0.17, 0.15, 0.7 * (1 - 0.6 * (s.ice ?? 0)), 0.15, { boot: true });
           for (let i = 0; i < 5; i++) this.ctx.puffs.spawn(at.x, at.y + 0.04, at.z, s.vx * 0.3 + (Math.random() - 0.5) * 1.4, 0.7 + Math.random() * 1.2, -s.vy * 0.3 + (Math.random() - 0.5) * 1.4, 0.4 + Math.random() * 0.4, 0.04 + Math.random() * 0.07, 0.7, 5, 1);
         }

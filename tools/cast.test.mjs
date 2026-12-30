@@ -16,7 +16,7 @@ test('each has a name, a portrait, skis and a look of their own', () => {
 });
 test('they’re all on Chuck’s joints', () => {
   const at = (r) => { r.root.updateMatrixWorld(true); return [...JOINTS.map((j) => r[j]).filter(Boolean), ...r.legs.flatMap((l) => [l.hip, l.knee, l.ankle]), ...r.arms.flatMap((a) => [a.shoulder, a.elbow])].filter(Boolean).map((o) => o.getWorldPosition(new THREE.Vector3())); };
-  const him = at(rigs[0]); assert.ok(him.length >= 12, `${him.length} joints`); for (const [i, r] of rigs.entries()) at(r).forEach((p, j) => assert.ok(p.distanceTo(him[j]) < 0.06, `${CAST[i].name}'s joint ${j} is ${p.distanceTo(him[j]).toFixed(2)} m out`));
+  const him = at(rigs[0]); assert.ok(him.length >= 12, `${him.length} joints`); for (const [i, r] of rigs.entries()) at(r).forEach((p, j) => assert.ok(p.divideScalar(r.size).distanceTo(him[j]) < 0.06, `${CAST[i].name}'s joint ${j} is ${p.distanceTo(him[j]).toFixed(2)} m out`));
 });
 test('they fall over, and stay on the snow and in one piece', () => {
   for (const [i, r] of rigs.entries()) {
@@ -24,7 +24,16 @@ test('they fall over, and stay on the snow and in one piece', () => {
     // (Point 8's not part of him: it's out in front of his belly, to say which way that faces.)
     rag.start({ vel: new THREE.Vector3(6, 2, 1), ground: () => 0, spin: new THREE.Vector3(1, 2, 3) });
     for (let f = 0; f < 60 * 12 && rag.active; f++) { rag.step(1 / 60); rag.p.forEach((p, k) => assert.ok(Number.isFinite(p.x + p.y + p.z) && (p.y > -0.06 || k === 8), `${CAST[i].name}'s point ${k} at ${p.y}, ${f}`)); r.root.updateMatrixWorld(true); }
-    assert.ok(!rag.active, `${CAST[i].name} got up`); for (const l of r.legs) assert.ok(Math.abs(l.knee.getWorldPosition(new THREE.Vector3()).distanceTo(l.ankle.getWorldPosition(new THREE.Vector3())) - 0.45) < 0.02);
+    assert.ok(!rag.active, `${CAST[i].name} got up`); for (const l of r.legs) assert.ok(Math.abs(l.knee.getWorldPosition(new THREE.Vector3()).distanceTo(l.ankle.getWorldPosition(new THREE.Vector3())) - 0.45 * r.size) < 0.02);
   }
+});
+test('somebody small stands on the snow, keeps her feet where she put them, and falls no bigger than she is', () => {
+  const r = rigs[CAST.findIndex((c) => c.id === 'pip')], v = new THREE.Vector3(); assert.ok(r.size < 0.7); r.root.position.set(0, 0, 0); r.root.quaternion.identity(); r.gait.ready = false;
+  let x = 0, was = null, slip = 0, n = 0; const go = (moving) => { x += moving ? 2 / 60 : 0; r.root.position.set(x, 0, 0); r.root.rotation.set(0, Math.PI / 2, 0); r.animate(1 / 60, { moving, run: false, onGround: true, slide: 0, speed: moving ? 2 : 0, vx: moving ? 2 : 0, vy: 0, vz: 0, heading: 0, pos: { x, y: 0, z: 0 }, rootZ: 0, depth: 0, look: 0, accF: 0, accL: 0, ground: () => 0, mood: {}, belly: 0, quirks: false, throwT: -1 }); r.root.updateMatrixWorld(true); };
+  for (let i = 0; i < 90; i++) go(false); for (const l of r.legs) { const y = l.ankle.getWorldPosition(v).y; assert.ok(y > 0.03 && y < 0.09, `ankle at ${y}`); }
+  for (let i = 0; i < 240; i++) { go(true); r.gait.feet.forEach((f, k) => { const at = r.legs[k].ankle.getWorldPosition(new THREE.Vector3()); if (f.planted && f.heel < 0.05 && was?.[k] && i > 60) { slip = Math.max(slip, Math.abs(at.x - was[k].x)); n++; } (was ??= [])[k] = f.planted && f.heel < 0.05 ? at : null; }); } assert.ok(n > 40 && slip < 0.02, `slid ${slip.toFixed(3)} in ${n}`);
+  // (Let go upside down, high up: she's where she was, then comes down and lies on the snow, not in it or over it.)
+  const rag = new Ragdoll(r); r.root.position.set(0, 3, 0); r.root.rotation.set(2.6, 0, 0); r.root.updateMatrixWorld(true); const from = r.hips.getWorldPosition(new THREE.Vector3()); rag.start({ vel: new THREE.Vector3(4, 0, 0), ground: () => 0, trip: false }); rag.step(1 / 60); rag.apply(); assert.ok(r.hips.getWorldPosition(v).distanceTo(from) < 0.2, `jumped ${v.distanceTo(from)}`);
+  let low = 9; for (let f = 0; f < 60 * 3; f++) { rag.step(1 / 60); rag.apply(); } low = r.hips.getWorldPosition(v).y; assert.ok(low > 0.08 && low < 0.45, `lies at ${low}`);
 });
 test('and friends see them, in one light mesh', () => { for (const c of CAST) { const h = new HooBody(lookOf(c.id), 1); assert.ok(h.mesh.isSkinnedMesh); assert.ok(h.tris > 3000 && h.tris < 16000, `${c.name}: ${h.tris}`); } });

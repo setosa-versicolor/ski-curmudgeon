@@ -91,7 +91,8 @@ export class Ragdoll {
   // or a jump off a ledge would hit like one off a four-storey building.
   start({ vel = V3(), ground = () => 0, trip = true, push = null, pose = 'brace', spin = null, fromGravity = null, give = null, onImpact = null } = {}) {
     if (fromGravity && vel.y < 0) { vel = vel.clone(); vel.y *= Math.sqrt(this.g / fromGravity); }
-    const r = this.rig; r.root.updateMatrixWorld(true);
+    // (Somebody small falls as Chuck would, being him while it's worked out, and is shrunk again to be looked at: apply.)
+    const r = this.rig, small = r.shrunk; r.root.updateMatrixWorld(true); if (small) { this.seen = r.hips.getWorldPosition(V3()); small.scale.setScalar(1); r.root.updateMatrixWorld(true); }
     const wp = (o, x = 0, y = 0, z = 0) => o.localToWorld(V3().set(x, y, z));
     const hipsQ = r.hips.getWorldQuaternion(new THREE.Quaternion()), hipsP = r.hips.getWorldPosition(V3());
     this.R.copy(hipsQ);
@@ -101,6 +102,7 @@ export class Ragdoll {
     this.p[P.head].copy(wp(r.head, 0, 0.22, 0.04)); this.p[P.nose].copy(wp(r.head, 0, 0.2, 0.37)); this.p[P.neck].copy(wp(r.head));
     for (const arm of r.arms) { const L = arm.side < 0; this.p[L ? P.elL : P.elR].copy(wp(arm.elbow)); this.p[L ? P.haL : P.haR].copy(wp(arm.hand)); }
     for (const leg of r.legs) { const L = leg.side < 0; this.p[L ? P.knL : P.knR].copy(wp(leg.knee)); this.p[L ? P.anL : P.anR].copy(wp(leg.ankle)); this.p[L ? P.toL : P.toR].copy(wp(leg.ankle, FOOT_TOE.x, FOOT_TOE.y, FOOT_TOE.z)); }
+    if (small) { small.scale.setScalar(r.size); r.root.updateMatrixWorld(true); }
     // Settle the points into a consistent body first (any mismatch with the bone lengths, solved
     // at the first step, would turn into a burst of speed).
     this.pin.fill(null); this.target.fill(null); this.driven = false;
@@ -548,7 +550,14 @@ export class Ragdoll {
     const hipsW = this.toWorld(V3());
     const q = this.R.clone();
     r.root.quaternion.copy(parentInv).multiply(q);
-    const rootW = hipsW.clone().sub(V3().set(0, 0.96, 0).applyQuaternion(q));
+    const Z = r.size ?? 1;
+    if (Z !== 1) {
+      // Shrunk toward the snow under his middle (or in the air, where it'd be if he were standing on it), from wherever he was seen last.
+      const low = Math.max(this.ground(hipsW.x, hipsW.z), hipsW.y - 0.96); hipsW.y = low + (hipsW.y - low) * Z;
+      if (this.seen) { this.slid = this.seen.sub(hipsW); this.seen = null; } else this.slid?.multiplyScalar(Math.exp(-9 * (this.dt ?? 1 / 60)));
+      if (this.slid) hipsW.add(this.slid);
+    }
+    const rootW = hipsW.clone().sub(V3().set(0, 0.96 * Z, 0).applyQuaternion(q));
     r.root.position.copy(r.root.parent ? r.root.parent.worldToLocal(rootW) : rootW);
     r.root.scale.set(1, 1, 1);
     r.hips.position.set(0, 0.96, 0); r.hips.rotation.set(0, 0, 0);

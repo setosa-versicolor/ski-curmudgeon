@@ -17,9 +17,10 @@ export class BodyContact {
   constructor(rig, L, trail) {
     this.L = L; this.trail = trail; this.rig = rig;
     const end = (obj, x = 0, y = 0, z = 0) => ({ obj, at: new THREE.Vector3(x, y, z) });
+    const Z = rig.size;   // (how big they are)
     // A tube from a to b, radius r0 at a and r1 at b, in n pieces (a sphere: b null, one piece).
     const part = (kind, limb, a, b, r0, r1, n) => {
-      const p = { kind, limb, a, b, r0, r1, n, pts: [], pieces: [] };
+      r0 *= Z; r1 *= Z; const p = { kind, limb, a, b, r0, r1, n, pts: [], pieces: [] };
       for (let k = 0; k <= n; k++) p.pts.push({ x: 0, y: 0, z: 0, r: r0 + ((r1 - r0) * k) / Math.max(1, n), pen: 0, d: 0 });
       for (let k = 0; k < n; k++) p.pieces.push({ p0: p.pts[k], p1: p.pts[k + 1], prev: null, on: false, high: 0 });
       return p;
