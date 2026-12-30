@@ -88,7 +88,7 @@ export class Grind {
     if (slipped) { const out = Math.sign(side) * (r.half + 0.3) - g.w; s.x -= r.hy * out; s.y += r.hx * out; }
     s.vx -= r.hy * side; s.vy += r.hx * side; s.vz += up;
     s.rail = null; s.noRail = slipped ? 0.5 : 0.12;
-    this.skis.takeOff(); s.held = s.fwd; s.turning = 0;
+    this.skis.takeOff(); s.railed = true; s.through = 0; s.held = s.fwd; s.turning = 0;
     // (Riding off, his skis come back round under him; losing it while he's turned across it, they don't.)
     s.square = !slipped || Math.abs(Math.sin(g.rel)) < 0.6; s.balancing = why !== 'hop';
     this.onLeave?.({ rail: r, t: g.t, dist: Math.abs(g.u - g.from), across: g.across, turned: g.turned, slipped });

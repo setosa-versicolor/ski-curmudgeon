@@ -51,7 +51,7 @@ export const FIELD = [
 
 // A Hoo's skis: Chuck's, but drawn by hoo.js, and leaving only light tracks.
 class HooSkis extends Skis {
-  constructor(ctx, gear, racer) { super(ctx, gear); this.racer = racer; this.steps = 3; }
+  constructor(ctx, gear, racer) { super(ctx, gear); this.racer = racer; this.steps = 3; this.easygoing = true; }   // (easygoing: come down crooked off a hop, they're let off it)
   pose(dt) { const s = this.s, P = this.ctx.player; P.pos = { x: s.x, y: s.y, z: s.z }; this.racer.hoo?.ski(dt, this); }
   effects() {
     const s = this.s, { trail, puffs } = this.ctx, sp = Math.hypot(s.vx, s.vy);
