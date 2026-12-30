@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { buildMountain } from './mountain.js';
 import { buildScenery } from './scenery.js';
 import { buildTown } from './town.js';
-import { makeGpuRenderer, makeGpuPost, convertMaterials, gpuSnow } from './gpu.js';
+import { makeGpuRenderer, makeGpuPost, sendOnce, convertMaterials, gpuSnow } from './gpu.js';
 import { portFx, breathFx } from './gpufx.js';
 import { warmUp, freeUploaded } from './gpumem.js';
 import { lightenShadows } from './shadowlod.js';
@@ -304,24 +304,46 @@ function updateGrab(dt) {
   setText('grabBonus', flying ? [chain.highlight, chain.names.size > 1 ? chain.names.size + ' moves' : ''].filter(Boolean).join(' · ') : '');
   document.body.classList.toggle('grabbing', !!callout.textContent || !!$('grabBonus').textContent);
 }
-// Somebody else, from now on (cast.js): dressed behind the card, and swapped for whoever he was. (Asked for another meanwhile: them, after.)
-let changing = null, whoFrom = null;
+// Somebody else, from now on (cast.js): made ready behind the card, and swapped for whoever he was. (Asked for another meanwhile: them, after.)
+let changing = null, whoFrom = null, closing = false, drawn = null;   // (closing: he's said that's him, and is waiting. drawn: told when the next frame's drawn.)
 const openWho = (from = null) => { whoFrom = from; show('who'); };
 function become(id) {
   if (lobby?.racing) { toast('Finish the race first.'); return; }
-  me = castOf(id); choose(me.id); dressPage(me);
-  changing ??= dressed().catch((e) => { console.warn('no change of character:', e); location.reload(); }).finally(() => { changing = null; });   // (remembered, so it'll be them when it's loaded again)
+  me = castOf(id); choose(me.id); dressPage(me); closing = false;
+  if (me !== run.ctx.me) changing ??= dressed().catch((e) => { console.warn('no change of character:', e); location.reload(); }).finally(() => { changing = null; document.body.classList.remove('dressing'); if (closing) { closing = false; closeCard(); } });   // (remembered, so it'll be them when it's loaded again)
 }
 async function dressed() {
-  for (let who = run.ctx.me; who !== me;) {
-    who = me; const old = player.rig; document.body.classList.add('dressing'); await new Promise((r) => setTimeout(r, 60));   // (the card first)
-    await realMod?.startSculpting(who.id); const rig = await rigNow(); await realMod?.realize(rig); for (const g of [rig.root, rig.clothGroup]) await convertMaterials(g);
-    if (who !== me) continue;   // (changed his mind)
-    if (player.tumble) run.toTop(true);
+  // (Seen to be getting on with it all along: how far he's got, and a frame between one bit and the next.)
+  const getting = (k) => { document.body.style.setProperty('--ready', k.toFixed(3)); return new Promise((r) => setTimeout(r, 34)); };
+  document.body.classList.add('dressing'); await getting(0.04); await getting(0.05);   // (the card first)
+  for (let who; (who = me) !== run.ctx.me;) {
+    await realMod?.startSculpting(who.id); await getting(0.2); if (who !== me) continue;
+    const rig = await rigNow(), its = [rig.root, rig.clothGroup]; await getting(0.3); await realMod?.realize(rig); await getting(0.36); for (const g of its) await convertMaterials(g);
+    rig.setNight(night); if (lite) for (const g of its) lightenShadows(g, sun);
+    await tryOn(rig, () => who === me, (k) => getting(0.36 + 0.64 * k));
+    if (who !== me) { scene.remove(...its); forget(rig); continue; }   // (changed his mind)
+    const old = player.rig; if (player.tumble) run.toTop(true);
     Object.assign(rig, { onQuirk, onClumpFall }); rig.root.position.copy(old.root.position); rig.root.quaternion.copy(old.root.quaternion);
-    player.be(rig); scene.remove(old.root, old.clothGroup); scene.add(rig.root, rig.clothGroup); lampLook?.worn(rig); contact = new BodyContact(rig, L, trail); rig.setNight(night); if (lite) for (const g of [rig.root, rig.clothGroup]) lightenShadows(g, sun);
-    run.be(who); lobby?.be(who); forget(old); shadowAt = -1e9; document.body.classList.remove('dressing');
+    player.be(rig); scene.remove(old.root, old.clothGroup); lampLook?.worn(rig); contact = new BodyContact(rig, L, trail); rig.setNight(night);
+    run.be(who); lobby?.be(who); forget(old); shadowAt = -1e9;
   }
+}
+// The first time anything's drawn, how to draw it has to be worked out, and all of somebody at once is seconds of nothing moving. So they're drawn a
+// few materials at a time, a frame each, down under the snow where nobody sees.
+async function tryOn(rig, still, step) {
+  const its = [rig.root, rig.clothGroup], kinds = new Map(), was = its.map((g) => g.position.clone());
+  for (const g of its) g.traverse((o) => { if (!o.material) return; const k = [o.material].flat().map((m) => m.uuid) + Object.keys(o.geometry.attributes).join() + !!o.isInstancedMesh + o.castShadow + o.receiveShadow; if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push([o, o.layers.mask, o.frustumCulled]); o.layers.mask = 0; });
+  rig.root.position.copy(player.rig.root.position); for (const g of its) { g.position.y -= 5; scene.add(g); }
+  // (As many at once as go by without a hitch: more each time, till one shows, by how much longer a frame took than the quickest has.)
+  const all = [...kinds.values()], frame = () => new Promise((r) => { drawn = () => r(performance.now()); }); let many = 1, quick = 1e9, t = await frame();
+  for (let n = 0; n < all.length;) {
+    if (!still()) return;
+    const some = all.slice(n, n += many).flat(); for (const [o, mask] of some) { o.layers.mask = mask; o.frustumCulled = false; }
+    shadowAt = -1e9; const at = await frame(), ms = at - t; for (const [o] of some) o.layers.mask = 0;
+    t = at; quick = Math.min(quick, ms); many = ms < quick + 60 ? Math.min(6, many * 2) : ms > quick + 150 ? Math.max(1, many >> 1) : many; step(Math.min(1, n / all.length));
+  }
+  for (const kind of kinds.values()) for (const [o, mask, culled] of kind) { o.layers.mask = mask; o.frustumCulled = culled; }
+  its.forEach((g, i) => g.position.copy(was[i]));
 }
 // (What the one before was made of. Not what's shared: a texture may be.)
 function forget(rig) { const gone = new Set(); for (const g of [rig.root, rig.clothGroup]) g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) gone.add(o.geometry); for (const m of [o.material].flat()) if (m) gone.add(m); }); for (const q of gone) q.dispose(); }
@@ -426,14 +448,13 @@ const INTRO = 'skicurmudgeon.intro';
 const INTRO_V = '7';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
 const closeCard = () => {
   const up = (id) => $(id).classList.contains('on');
-  if (up('who')) { choose(me.id); const to = whoFrom; whoFrom = null; if (to) { show(to); return; } }
+  if (up('who')) { if (changing) { closing = true; return; } choose(me.id); const to = whoFrom; whoFrom = null; if (to) { show(to); return; } }
   if (up('intro')) { try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } if (!saidWho() && !asked) { openWho(); return; } }
   if (asked) { const to = asked; asked = null; lobby.open(to); } else show(lobby?.on && !lobby.racing ? 'lobby' : null);
 };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
 tap($('tbCourses'), () => openCourses());
-tap($('tbPals'), () => { if (lobby?.on && !lobby.racing) lobby.gather(); else openCourses(null, true); });
 tapScroll($('wallPals'), () => openCourses(null, !withPals));
 tapScroll($('coursesDone'), closeCard);
 tapScroll($('pickGo'), ski);
@@ -464,7 +485,7 @@ window.__flightMenu();
 
 // ---------- ready the picture ----------
 await loadStep('Grooming the run…', 0.6);
-const post = makeGpuPost(renderer, scene, camera, { lite });
+const post = makeGpuPost(renderer, scene, camera, { lite }); sendOnce(renderer, scene);
 chunkStatic(scene);                       // (big meshes cut into tiles, so the parts out of view aren't drawn)
 await sculpted; await realMod?.realize(player.rig);
 (await import('./grain.js')).drawGrain(renderer, { lite, rock: !!L.ravine });
@@ -552,8 +573,8 @@ function frame() {
   // Behind a card (dimmed and blurred, the game paused) half the frames are enough. (The resolution
   // isn't judged meanwhile: these gaps aren't slowness.)
   // Quite hidden, there's nothing to draw at all, once it's gone quiet.
-  if (covered && performance.now() - covered > 700) { res.hold = Math.max(res.hold, 1); return; }
-  if (paused && !flyover) { res.hold = Math.max(res.hold, 1); if ((skipFrame = !skipFrame)) return; }
+  if (covered && !changing && performance.now() - covered > 700) { res.hold = Math.max(res.hold, 1); return; }
+  if (paused && !flyover) { res.hold = Math.max(res.hold, 1); if ((skipFrame = !skipFrame) && !changing) return; }
   if (coolMode) { const now = performance.now(); if (now - coolAt < 1000 / 30 - 5) return; coolAt = now; }
   // One bad frame shouldn't stop the game: report it on screen and keep going.
   try { step(); gpuFails = 0; } catch (e) {
@@ -594,7 +615,7 @@ function step() {
   flakes.update(dt, camera, P.z, night);
   moveSun(); lampLook?.update(real);
   pickLevels(camera, canvas.height);
-  post.render(); if (paused) lobby?.idle();
+  post.render(); drawn?.(); drawn = null; if (paused) lobby?.idle();
   // Things first drawn just now: let go of their JavaScript copies too (gpumem.js).
   if ((sweepT += dt) > 4) { sweepT = 0; freedMB += freeUploaded(scene, renderer) / 1048576; }
 }

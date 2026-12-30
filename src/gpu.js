@@ -53,6 +53,24 @@ async function newRenderer(canvas, forceWebGL) {
   return renderer;
 }
 
+// Where each of an instanced mesh's copies goes (every tuft of fur, every tree) is sent to the graphics card once, and again when it's changed.
+// three.js sends the lot every frame, changed or not: 2 MB of it, a couple of thousand buffers a second, which is a good way to have a
+// phone shut the page's graphics down.
+export function sendOnce(renderer, scene) {
+  const B = renderer.backend; if (!B?.isWebGPUBackend) return;
+  const whose = new WeakMap(), sent = new WeakMap(), send = B.updateBinding.bind(B);
+  B.updateBinding = (binding) => {
+    const a = binding.isNodeUniformBuffer && binding.buffer; if (!a || a.byteLength < 2048) { send(binding); return; }
+    // (Instances, or something else that's nobody's business to skip.)
+    if (!whose.has(a)) { whose.set(a, null); scene.traverse((o) => { if (o.isInstancedMesh && !whose.get(o.instanceMatrix.array)) whose.set(o.instanceMatrix.array, o.instanceMatrix); }); }
+    const at = whose.get(a); if (!at) { send(binding); return; }
+    const buffer = B.get(binding).buffer, was = sent.get(binding); if (was?.buffer === buffer && was.version === at.version && was.at === at) return;
+    send(binding); sent.set(binding, { buffer, version: at.version, at });
+  };
+  // (And whatever's marked as changing goes every frame as well. told: only when it says it has.)
+  const again = B.updateAttribute.bind(B); B.updateAttribute = (a) => { if (a.told && sent.get(a) === a.version) return; again(a); sent.set(a, a.version); };
+}
+
 // Ambient occlusion, bloom, tone mapping, then the storybook grade (as in post.js).
 export function makeGpuPost(renderer, scene, camera, { lite = false } = {}) {
   const Pipeline = THREE.RenderPipeline ?? THREE.PostProcessing;

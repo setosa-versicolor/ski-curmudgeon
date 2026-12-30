@@ -300,9 +300,10 @@ export function makeSnowCover(map, trail, { lite = false, rocky = false, pack = 
   const e = max(float(1.0), gap);
   const round = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => { const q = xz.add(vec2(e.mul(a), e.mul(b))), m = sample(q).toVar(); return { h: base(m, q), sw: m.zw }; }); let [hL, hR, hD, hU] = round.map((r) => r.h);
   // Where snow has slid, or is sliding (snow/slide.js): how much higher it stands, and lumps in it, that travel with it.
-  // (The lumps: noise carried along by the snow; two lots of it, taking turns, so it never gets drawn out into streaks.)
+  // (The lumps: noise carried along by the snow; two lots of it, taking turns, so it never gets drawn out into streaks. Once it's stopped, so must
+  // they: half of each, for good. Taking turns still, the whole heap crawled about.)
   const churn = (q, S) => {
-    const t = slide.time.mul(0.9), flow = vec2(S.z, S.w.negate()), n = (k) => { const f = fract(t.add(k)); return mx_noise_float(vec3(q.sub(flow.mul(f.sub(0.5)).div(0.9)).mul(0.62), k * 17 + 3)).mul(abs(f.sub(0.5)).mul(2).oneMinus()); };
+    const t = slide.time.mul(0.9), flow = vec2(S.z, S.w.negate()), going = smoothstep(0.3, 2, length(flow)), n = (k) => { const f = fract(t.add(k)); return mx_noise_float(vec3(q.sub(flow.mul(f.sub(0.5)).div(0.9)).mul(0.62), k * 17 + 3)).mul(mix(float(0.5), abs(f.sub(0.5)).mul(2).oneMinus(), going)); };
     return n(0).add(n(0.5)).mul(clamp(abs(S.x).mul(0.45), 0, 0.42));
   };
   const heaped = (q) => { const S = slide.read(q, true).toVar(); return S.x.add(churn(q, S)); };

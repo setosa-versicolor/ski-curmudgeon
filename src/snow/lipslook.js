@@ -18,7 +18,10 @@ export class SlideMap {
   update(dt, px, py) {
     const S = this.slide, N = this.N; this.time.value += dt;
     if (!S.touched.size) { if (this.used) { this.tex.image.data.fill(0); this.tex.needsUpdate = true; this.used = false; this.on.value = 0; } return; }
-    this.used = true; this.on.value = 1; const i0 = Math.round(px - S.x0) - N / 2, j0 = Math.round(py - S.y0) - N / 2, d = this.tex.image.data, H = THREE.DataUtils.toHalfFloat; this.at.value.set(S.x0 + i0, S.y0 + j0);
+    const i0 = Math.round(px - S.x0) - N / 2, j0 = Math.round(py - S.y0) - N / 2, still = !S.live.length;
+    if (still && this.still && this.used && i0 === this.i0 && j0 === this.j0) return;   // (just as it was: nothing's moved, nor has he)
+    this.still = still; this.i0 = i0; this.j0 = j0;
+    this.used = true; this.on.value = 1; const d = this.tex.image.data, H = THREE.DataUtils.toHalfFloat; this.at.value.set(S.x0 + i0, S.y0 + j0);
     for (let j = 0, q = 0; j < N; j++) for (let i = 0; i < N; i++, q += 4) {
       const a = i0 + i, b = j0 + j; if (a < 0 || b < 0 || a >= S.nx || b >= S.ny) { d[q] = d[q + 1] = d[q + 2] = d[q + 3] = 0; continue; }
       const k = b * S.nx + a, h = S.h[k], up = S.X[k] + h; if (!up && !h) { d[q] = d[q + 1] = d[q + 2] = d[q + 3] = 0; continue; }
@@ -78,7 +81,7 @@ export class LipsLook {
     // Each a slice of the same shape: along its top from behind its root to its curling tip, and back underneath. (Its ends are closed: broken, they show.)
     const S = lips.slabs, PTS = this.PTS = 12, V = PTS * 4, pos = this.pos = new Float32Array(S.length * V * 3), nor = this.nor = new Float32Array(S.length * V * 3), idx = [];
     S.forEach((q, s) => { const o = s * V; for (let i = 0; i < PTS; i++) { const j = (i + 1) % PTS; idx.push(o + i, o + j, o + PTS + i, o + j, o + PTS + j, o + PTS + i); } for (let i = 1; i < PTS - 1; i++) idx.push(o + 2 * PTS, o + 2 * PTS + i + 1, o + 2 * PTS + i, o + 3 * PTS, o + 3 * PTS + i, o + 3 * PTS + i + 1); });
-    const G = this.geo = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage)); G.setIndex(idx);
+    const G = this.geo = new THREE.BufferGeometry(); G.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage)); G.setAttribute('normal', new THREE.BufferAttribute(nor, 3).setUsage(THREE.DynamicDrawUsage)); G.attributes.position.told = G.attributes.normal.told = true; G.setIndex(idx);
     const mat = packed(); mat.side = THREE.DoubleSide; const m = new THREE.Mesh(G, mat); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.name = 'lips'; g.add(m); this.was = S.map(() => ''); this.shape();
     // ---------- the blocks ----------
     this.blocks = new Blocks(lips.clumps, lite); g.add(this.blocks.mesh);

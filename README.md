@@ -29,7 +29,7 @@ each grab, and the bass comes back as he lands. (On or off in Settings. How it w
 twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. Once down, they gather below the finish to cheer, like skittles. After a crash
 he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis on). Cutting through the woods costs him his place.
 
-**Racing friends:** *Play with friends*, at the top, shows the courses that can be raced together: The Hootenanny, The Big Whoomph, Tumbledown and
+**Racing friends:** *Play with friends*, where you pick a course, shows the courses that can be raced together: The Hootenanny, The Big Whoomph, Tumbledown and
 The Rigmarole. Pick one, then Race friends, and send them the link. Up to seven, each on their own screen; anyone there can start it, and everyone's off together.
 Hoos fill the places that are left. Friends are as solid as anyone: shove them, bowl them over, land on them. Walls, baubles, doors and the avalanche do the same on
 everyone's screen, and come down for the lot of you. It can't start till everyone's screen is ready. *Change*, where friends gather, takes everybody to another course. The race doesn't stop for a menu.
