@@ -1,4 +1,4 @@
-// Pip: the smallest curmudgeon, and by some way the loudest. She's nearly three hundred. Everyone still asks her where her mum is.
+// Pip: the smallest curmudgeon, and by some way the loudest. Everyone says she's too small. She's heard them.
 //
 // The green of a lime sherbet, what you can see of it. Whoever dressed her thought she'd be cold: a quilted snowsuit so stuffed that her
 // arms won't go down, mittens, moon boots, and a bobble hat meant for somebody four times the size, which comes down to her eyes and

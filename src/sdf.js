@@ -204,8 +204,8 @@ export function mortField() {
   return { f: (x, y, z) => parts(x, y, z).d, parts, nose };
 }
 // ---------- Pip's head (pip.js) ----------
-// A pudding: round, and most of it cheek. Eyes too big for it, a button of a nose gone red, and a bottom lip that's been stuck out for
-// the better part of three hundred years. One tusk's come through. (Everything above her eyes is hat.)
+// A pudding: round, and most of it cheek. Eyes too big for it, a button of a nose gone red, and a bottom lip that's been stuck out
+// since breakfast. One tusk's come through. (Everything above her eyes is hat.)
 export const PIP = { eyes: [-1, 1].map((side) => ({ c: [side * 0.128, 0.222, 0.226], r: 0.09, side })), tusks: [[-0.062, 0.066, 0.302], [0.058, 0.06, 0.303]] };
 export function pipField() {
   const nose = { c: [0, 0.158, 0.336], r: [0.043, 0.036, 0.038] }, { eyes } = PIP, mouth = [[-0.135, -0.008, 0.262], [-0.105, 0.03, 0.28], [-0.055, 0.062, 0.288], [0, 0.071, 0.292], [0.055, 0.062, 0.288], [0.105, 0.03, 0.28], [0.135, -0.008, 0.262]];

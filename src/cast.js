@@ -8,7 +8,7 @@ export const CAST = [
   { id: 'gert', name: 'Gert', about: 'Short, round and livid. Knitted Chuck’s scarf. Regrets it.', skis: ['#1496ad', '#fff1cf'], rig: async () => (await import('./gert.js')).GertRig },
   { id: 'duke', name: 'Duke', about: 'All shoulders and a flat top. Here to help. Nobody asked.', skis: ['#f0801f', '#2a3557'], rig: async () => (await import('./duke.js')).DukeRig },
   { id: 'mort', name: 'Mort', about: 'Thin, and most of it head. Was asleep. Still in his long johns.', skis: ['#f2c230', '#35609a'], rig: async () => (await import('./mort.js')).MortRig },
-  { id: 'pip', name: 'Pip', about: 'Knee-high and nearly three hundred. Go on, ask where her mum is.', skis: ['#e8407f', '#ffd23a'], rig: async () => (await import('./pip.js')).PipRig },
+  { id: 'pip', name: 'Pip', about: 'Knee-high and furious. Everyone says she’s too small.', skis: ['#e8407f', '#ffd23a'], rig: async () => (await import('./pip.js')).PipRig },
 ];
 // (Whoever it is, if they're anyone: a friend may have a newer game than this one.)
 export const castOf = (id) => CAST.find((c) => c.id === id) ?? CAST[0];
