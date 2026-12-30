@@ -2,20 +2,21 @@
 // When anyone says so they're all off together, and afterwards it's back here. (The line between them: friends.js. The race: guests.js.)
 import { Friends, SAYS, newRoom, isRoom, pack, unpack } from './friends.js';
 import { Guests } from './guests.js';
-import { FIELD } from './race.js';
+import { castOf, portrait } from './cast.js';
 import { clock } from './run.js';
 import { Vector3 } from 'three';
 
 export const COURSE = 'the-hootenanny';
 const NAME = 'skicurmudgeon.name', $ = (id) => document.getElementById(id);
-const SKIS = ['#2f6bd0', '#1f2f5c', '#7a4a9e', '#e07a2e', '#e98aa8', '#f2c14e', '#7a5a3a'];   // (each Hoo's: hoo.js)
+const SKIS = ['#2f6bd0', '#1f2f5c', '#7a4a9e', '#e07a2e', '#e98aa8', '#f2c14e', '#7a5a3a'];   // (each place's: hoo.js)
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 export class Lobby {
   // show(id): that card, or none. tap(el, fn): a button. relay: another one than the real one, for trying things out.
   // tidy(): everyone's skis put where they are. (The game does it as it goes; behind this card it isn't going.)
-  constructor({ run, player, camera, show, results, toast, tap, tidy, touch, relay }) {
-    Object.assign(this, { run, player, camera, show, results, toast, tidy, touch, relay }); this.line = null; this.racing = false; this.n = 0; this.how = 'off'; this.saidAt = 0; this.tags = new Map(); this.v = new Vector3();
+  // dress: pals.js.
+  constructor({ run, player, camera, show, results, toast, tap, tidy, dress, touch, relay }) {
+    Object.assign(this, { run, player, camera, show, results, toast, tidy, dress, touch, relay }); this.line = null; this.racing = false; this.n = 0; this.how = 'off'; this.saidAt = 0; this.tags = new Map(); this.v = new Vector3();
     const name = $('lName'); try { name.value = localStorage.getItem(NAME) ?? ''; } catch { /* private mode */ }
     // (What's typed here isn't for the skis.)
     for (const ev of ['keydown', 'keyup']) name.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'keydown' && (e.key === 'Enter' || e.key === 'Escape')) name.blur(); });
@@ -30,11 +31,13 @@ export class Lobby {
   open(code = null) {
     if (!this.line) {
       const fresh = !isRoom(code); this.n = 0; this.how = 'off'; this.guests = null;
-      this.line = new Friends(fresh ? newRoom() : code, $('lName').value, { who: (room) => this.who(room), at: (bytes) => { const p = unpack(bytes); if (p) this.guests?.heard(p); }, line: (how) => { this.how = how; this.fill(); } }, this.relay);
-      this.guests = new Guests(this.run.race, () => this.line?.now ?? 0); this.address(this.line.code); this.run.toTop(true);
+      this.line = new Friends(fresh ? newRoom() : code, $('lName').value, this.run.ctx.me.id, { who: (room) => this.who(room), at: (bytes) => { const p = unpack(bytes); if (p) this.guests?.heard(p); }, line: (how) => { this.how = how; this.fill(); } }, this.relay);
+      this.guests = new Guests(this.run.race, () => this.line?.now ?? 0, this.dress); this.address(this.line.code); this.run.toTop(true);
     }
     this.gather();
   }
+  // He's somebody else now.
+  be(who) { this.line?.be(who.id); this.fill(); }
   // Back to the others. (In the middle of a race: he's had enough of it.)
   gather() { if (this.racing) { this.line.out(this.n); this.stop(); } this.run.toTop(true); this.tidy(); this.fill(); this.show('lobby'); this.results.hide(); }
   leave() {
@@ -69,12 +72,12 @@ export class Lobby {
   // The card, as things are.
   fill() {
     const { line } = this; if (!line) return; const room = this.how === 'on' ? line.room : null, R = room?.race, busy = !!R && !R.over, all = room?.players ?? [], slot = line.slot;
-    $('lSay').textContent = this.how === 'full' ? 'That race is full: there are only seven Hoos to be.' : !room ? 'Finding the others…' : busy ? 'They’re on their way down. You’re in the next one.' : all.length < 2 ? 'Send a friend the link. When they open it, they’ll turn up here.' : 'Everybody here? Then whoever’s quickest starts it.';
+    $('lSay').textContent = this.how === 'full' ? 'That race is full: seven’s the most it’ll take.' : !room ? 'Finding the others…' : busy ? 'They’re on their way down. You’re in the next one.' : all.length < 2 ? 'Send a friend the link. When they open it, they’ll turn up here.' : 'Everybody here? Then whoever’s quickest starts it.';
     $('lLink').textContent = this.link.replace(/^https?:\/\//, ''); if (!$('lSend').textContent) $('lSend').textContent = this.sendWord;
     const rows = all.map((p) => {
       const r = R?.racers.find((q) => q.slot === p.slot), did = !r ? '' : r.time != null ? clock(r.time, 2) : r.out ? 'gave up' : busy ? 'racing' : '', me = p.slot === slot;
-      const li = make('li', me ? 'me' : ''), dot = make('i'), who = make('b', '', me ? 'You' : p.name || FIELD[p.slot].name); dot.style.background = SKIS[p.slot];
-      if (me || p.name) who.append(make('small', '', me ? `to them, you’re ${FIELD[p.slot].name}` : FIELD[p.slot].name)); li.append(dot, who, make('span', '', did)); return li;
+      const c = me ? this.run.ctx.me : castOf(p.who), li = make('li', me ? 'me' : ''), pic = make('i'), who = make('b', '', me ? 'You' : p.name || c.name); pic.innerHTML = portrait(c.id); pic.style.background = SKIS[p.slot];
+      if (me || p.name) who.append(make('small', '', `as ${c.name}`)); li.append(pic, who, make('span', '', did)); return li;
     });
     $('lWho').replaceChildren(...rows); const go = $('lStart'); go.disabled = !room || busy || all.length < 2; go.textContent = busy ? 'Racing…' : R?.over && all.length > 1 ? 'Race again' : 'Start the race';
   }

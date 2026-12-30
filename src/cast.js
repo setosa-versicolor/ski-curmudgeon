@@ -1,0 +1,31 @@
+// Who you can be: the curmudgeons to choose from, and which of them it is. (A new one: a line here, a rig on Chuck's joints as Gert's is
+// (gert.js), a portrait in index.html, and how friends see them (pals.js). The relay takes any name it's given.)
+import { CharacterRig } from './character.js';
+
+// portrait: #id in index.html. skis: their colour, and the stripe along them.
+export const CAST = [
+  { id: 'chuck', name: 'Chuck', about: 'Long, thin and shaggy. Wants everyone off his mountain.', skis: ['#d62828', '#f1faee'] },
+  { id: 'gert', name: 'Gert', about: 'Short, round and livid. Knitted Chuck’s scarf. Regrets it.', skis: ['#1496ad', '#fff1cf'], rig: async () => (await import('./gert.js')).GertRig },
+];
+// (Whoever it is, if they're anyone: a friend may have a newer game than this one.)
+export const castOf = (id) => CAST.find((c) => c.id === id) ?? CAST[0];
+export const rigFor = async (who, opts) => new (who.rig ? await who.rig() : CharacterRig)(opts);
+
+const KEY = 'skicurmudgeon.who';
+export const chosen = () => { try { return localStorage.getItem(KEY); } catch { return null; } };   // (null: hasn't said)
+export const choose = (id) => { try { localStorage.setItem(KEY, id); } catch { /* private mode */ } };
+
+export const portrait = (id) => `<svg viewBox="0 -10 118 128" aria-hidden="true"><use href="#${castOf(id).id}"/></svg>`;
+// A button for each of them, in el. tap(button, fn): what makes it one.
+export function riders(el, tap, pick) {
+  el.replaceChildren(...CAST.map((c) => {
+    const b = document.createElement('button'), name = document.createElement('b'), about = document.createElement('small'); b.type = 'button'; b.dataset.who = c.id; b.innerHTML = portrait(c.id); name.textContent = c.name; about.textContent = c.about; b.append(name, about);
+    tap(b, () => pick(c.id)); return b;
+  }));
+}
+// On the page: whichever of them it is, wherever they're shown.
+export function dressPage(who) {
+  for (const u of document.querySelectorAll('use.me')) u.setAttribute('href', `#${who.id}`);
+  for (const n of document.querySelectorAll('.myname')) n.textContent = who.name;
+  for (const b of document.querySelectorAll('.riders button')) b.setAttribute('aria-pressed', b.dataset.who === who.id);
+}

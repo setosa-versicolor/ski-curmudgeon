@@ -35,7 +35,7 @@ export class SkiRun {
   //        onHome(end), onResults(end): he's over the line; and it's time to show how he did }
   constructor(ctx) {
     this.ctx = ctx;
-    this.skis = new Skis(ctx);
+    this.skis = new Skis(ctx); if (ctx.me) this.be(ctx.me);
     this.rec = records(); this.story = new Story();
     this.tricks = ctx.L.run.park ? new Tricks(ctx.toast, ctx.L.run.pipe ? 1 : 0.5) : null;   // (in a park, tricks score)
     if (this.tricks) this.tricks.onAdd = (name, points) => { if (!this.done) this.story.mark('trick', points, name, `+${num(points)}`, { best: true }); };
@@ -51,7 +51,7 @@ export class SkiRun {
     if (this.race?.falls) {
       this.told = {}; const say = (k, ...lines) => { const n = this.told[k] = (this.told[k] ?? 0) + 1; if (n <= lines.length && this.skis.on) ctx.toast(lines[n - 1]); };
       ctx.onFall = (how, g) => { const d = g.from - this.race.chuck.s; if (d < -5 || d > 90) return; if (how === 'go') g.kind === 'canyon' ? say('canyon', 'It’s all coming down! GO!') : g.kind === 'tree' ? say('tree', 'TIMBER!', 'TIMBER!', 'TIMBER!') : say('wall', `Wall coming down! Keep ${g.side > 0 ? 'right' : 'left'}!`, `Keep ${g.side > 0 ? 'right' : 'left'}!`, 'Look out!'); };
-      this.skis.onSpin = () => { ctx.sound?.scrape(1); say('spin', 'WHOA! Round he goes!', 'WHOA!', 'WHOA!'); }; this.say = say;
+      this.skis.onSpin = () => { ctx.sound?.scrape(1); say('spin', 'WHOA! Round we go!', 'WHOA!', 'WHOA!'); }; this.say = say;
     }
     if (ctx.L.course.night) { this.lamp = new Lamp(ctx); this.lamp.onLost = () => this.blackout(); }   // (in the dark)
     if (ctx.L.ravine?.lips) this.wild = new Wild(ctx, this);   // (snow that comes down on him)
@@ -63,7 +63,7 @@ export class SkiRun {
     }
     this.skis.onLand = (a) => { this.wild?.landed(a); if (a.into < -4) this.balls?.landed(this.skis.s, Math.min(1, (-a.into - 4) / 11)); this.landed(a); };
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
-    this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Steer to turn, but it tips him over: steer back before he falls!'); } };
+    this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Steer to turn, but it tips you over: steer back before you fall!'); } };
     this.skis.onCrash = (c) => {
       ctx.onRail?.(false); this.lost = this.tricks?.crash() ?? 0; this.ownChain = null;
       this.wipe = { ...c, from: { x: c.x, y: c.y } }; this.crashes++; if (!this.done) this.story.mark('wipe', c.sp ?? 0, crashOf(c)[1]);
@@ -204,6 +204,8 @@ export class SkiRun {
     toast({ kind: 'home', title: this.challenge?.failure || (close ? 'PHOTO FINISH!' : cut ? 'Shortcut!' : place === 1 ? 'YOU WIN!' : place ? `${ordinal(place)}!` : 'FINISH!'), big: this.end.value != null ? show(this.end.value) + (this.tricks ? ' points' : '') : null });
     sound?.finish(cut ? 0 : place === 1 ? 3 : this.end.medal); this.skis.cheer = !cut && (this.end.medal || best || !fell) ? 1 : 0; this.ctx.onHome?.(this.end);
   }
+  // Who he is. (me: cast.js.)
+  be(me) { this.ctx.me = me; this.skis.paint(me.skis); if (this.race) this.race.chuck.name = me.name; }
   // Against friends, how it went: as far as it's known yet. (The last of them isn't given a medal for it.)
   settle() {
     const { end, race } = this; if (!end || !race?.guests || end.cut) return; const q = race.result(), n = q.place;
@@ -239,7 +241,7 @@ export class SkiRun {
     end.marks = this.story.tell(end.kmh);
     end.rows = this.sums();
     // (How they all came in; or what the medals take, and where he comes among them. Only shown where there's room.)
-    const G = this.ctx.goals, list = G && end.value != null ? [...(G.time ?? G.score).map((g, i) => [MEDALS[3 - i], g, false]), ['Chuck', end.value, true]].sort((a, b) => (G.time ? a[1] - b[1] : b[1] - a[1])) : [];
+    const G = this.ctx.goals, list = G && end.value != null ? [...(G.time ?? G.score).map((g, i) => [MEDALS[3 - i], g, false]), [this.ctx.me?.name ?? 'Chuck', end.value, true]].sort((a, b) => (G.time ? a[1] - b[1] : b[1] - a[1])) : [];
     end.board = end.cut ? [] : race ? this.board() : list.map(([who, t, me]) => [who, end.show(t), me]);
     this.ctx.onResults?.(end);
   }

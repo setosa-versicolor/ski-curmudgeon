@@ -27,17 +27,26 @@ export function realizeChuck(rig, { furScale = REAL_FUR, lamps = null, head = tr
     const knit = knitScarf(rig), wind = rig.updateWind.bind(rig);
     rig.updateWind = (...a) => { wind(...a); knit.update(); };   // (thick tails follow the cloth)
   }
+  finish(rig, lamps, furShadows);
+}
+// And anyone: whoever it is, as real as they get. (Gert's: gertreal.js.)
+export async function realize(rig) {
+  if (!rig.gert) { realizeChuck(rig); return; }
+  (await import('./gertreal.js')).realizeGert(rig); finish(rig);
+}
+// What's left as the game made it: fur, skin and the snow on them.
+function finish(rig, lamps = null, furShadows = false) {
   const conv = new Map(), clod = clodNodeMaterial(rig.clodMats[0]);
   rig.root.traverse((o) => {
     const m = o.material; if (!m || m.isNodeMaterial) return;
     if (rig.clodMats.includes(m)) o.material = clod;
     else if (m.userData?.fur) {
-      const color = o.userData.furColor, key = color ? m.uuid + color.join() : m;
-      prepRealFur(o, { len: color ? 1.3 : 1.55 });
-      if (!conv.has(key)) conv.set(key, realFurMaterial(m, { color, lamps }));
+      const color = o.userData.furColor, own = !!o.userData.own, key = color ? m.uuid + color.join() : own ? m.uuid + 'own' : m;
+      prepRealFur(o, { len: color || own ? 1.3 : 1.55 });
+      if (!conv.has(key)) conv.set(key, realFurMaterial(m, { color, lamps, own }));
       o.material = conv.get(key);
     } else if (m.userData?.skinSnow) {
-      if (!conv.has(m)) conv.set(m, realSkinMaterial(skinSnowNodeMaterial(m)));
+      if (!conv.has(m)) { const skin = skinSnowNodeMaterial(m); conv.set(m, rig.gert ? skin : realSkinMaterial(skin)); }
       o.material = conv.get(m);
     }
   });

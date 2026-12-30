@@ -1,10 +1,11 @@
-// A race against friends: race.js's, with them in it in place of the Hoos' own wits. Each of them is Chuck on their own
-// screen, and one of the Hoos on everyone else's: the same one on all of them. (Where they are: friends.js.)
+// A race against friends: race.js's, with them in it in place of the Hoos. Each is whoever they've chosen to be, on every screen
+// (cast.js; how they look: pals.js). (Where they are: friends.js.)
 //
 // It's run by the relay's clock, not by how fast this machine can draw. And they go through each other, for now:
 // a shove has to be the same on both their screens.
 import { Follow } from './friends.js';
 import { FIELD } from './race.js';
+import { castOf } from './cast.js';
 
 const SPACE = 1.5;       // how far apart they line up (m)
 const HOP = 0.45;        // back into their skis (s)
@@ -12,10 +13,10 @@ const PULL = 2.5;        // knocked down, they tumble here as they will; but ove
 const QUIET = { burst() {}, spawn() {} };
 
 export class Guests {
-  // clock: the relay's (ms).
-  constructor(race, clock) { this.race = race; this.clock = clock; this.at = null; this.n = 0; this.gate = 0; race.guests = this; this.field([]); }
+  // clock: the relay's (ms). dress(r, who): what makes a racer look like somebody (or, null, like the Hoo they were).
+  constructor(race, clock, dress = () => {}) { this.dress = dress; this.race = race; this.clock = clock; this.at = null; this.n = 0; this.gate = 0; race.guests = this; this.field([]); }
   // The Hoos have their race back.
-  off() { const { race } = this; race.guests = null; for (const r of race.bots) r.name = FIELD[r.i].name; race.racers = race.bots; race.all = [race.chuck, ...race.bots]; }
+  off() { const { race } = this; race.guests = null; for (const r of race.bots) { r.name = FIELD[r.i].name; this.dress(r, null); } race.racers = race.bots; race.all = [race.chuck, ...race.bots]; }
   // Who's in it; the rest of the Hoos are at home.
   field(racers) {
     const { race } = this; race.racers = racers; race.all = [race.chuck, ...racers];
@@ -32,7 +33,7 @@ export class Guests {
   }
   ready(r, o, w) {
     const { race } = this, { L } = race, R = L.run, [x, y] = R.at(R.top, w), h = R.headingAt(R.top), z = L.terrainHeight(x, y);
-    r.name = o.name || FIELD[r.i].name; r.player.pos = { x, y, z }; r.rag.active = false; r.player.ride = null; r.skis.clearLoose(); r.skis.equip(x, y, h);
+    this.dress(r, castOf(o.who).id); r.name = o.name || castOf(o.who).name; r.player.pos = { x, y, z }; r.rag.active = false; r.player.ride = null; r.skis.clearLoose(); r.skis.equip(x, y, h);
     Object.assign(r, { state: 'ski', w, s: R.top, x, y, z: r.skis.s.z, vx: 0, vy: 0, vz: 0, wobble: 0, finished: null, rank: null, falls: 0, bowledAt: -99, cool: 0, t: 0, perch: undefined, blow: null, byChuck: false, out: null, follow: new Follow((a, b) => L.terrainHeight(a, b)) });
     if (r.hoo) { r.hoo.root.visible = true; r.hoo.reset(); }
   }

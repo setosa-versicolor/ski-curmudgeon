@@ -27,12 +27,13 @@ function knitHeight(c, a) {
 }
 
 // A knitted material. coord: (across, along) in metres; stripe: a stripe's length along it.
-function knitMaterial(coord, stripe, { lift = 0.0035 } = {}) {
+// colours: its two.
+export function knitMaterial(coord, stripe, { lift = 0.0035, colours = [MUSTARD, PLUM] } = {}) {
   const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide });
   const h = knitHeight(coord.x, coord.y);
   const band = mod(floor(coord.y.div(stripe)), 2);
   const fleck = mx_noise_float(vec3(coord.mul(260), 0)).mul(0.08).add(1);   // (a little unevenness in the dye)
-  const base = mix(vec3(MUSTARD.r, MUSTARD.g, MUSTARD.b), vec3(PLUM.r, PLUM.g, PLUM.b), band).mul(fleck);
+  const base = mix(...colours.map((c) => vec3(c.r, c.g, c.b)), band).mul(fleck);
   m.colorNode = base.mul(mix(float(0.3), float(1), h));
   m.roughnessNode = float(0.95);
   m.sheenNode = base.mul(1.4).add(0.08); m.sheenRoughnessNode = float(0.55);

@@ -97,6 +97,9 @@ export class Skis {
     this.poles = [0, 1].map(() => { const m = new THREE.Mesh(pg, mat); m.castShadow = true; m.visible = false; ctx.scene.add(m); return m; });
   }
 
+  // In other colours: [the ski, its stripe].
+  paint(colours) { const was = this.skis[0].geometry, now = skiGeometry(...colours); for (const m of this.skis) m.geometry = now; was.dispose(); }
+
   // The snow he'd ride on at (x, y), from about height z: the highest surface not above his
   // knees, plus as much of the snow's depth as holds him up.
   ground(x, y, z) { const ok = this.ctx.player.surf(x, y).filter((h) => h <= z + 1.1); return ok.length ? Math.max(...ok) : null; }

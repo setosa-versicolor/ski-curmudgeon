@@ -33,8 +33,8 @@ export const FALL_STYLES = { stagger: ['windmill', 'hop', 'grab'], slide: ['plou
 // A random entry, not the same as last time.
 function pick(list, last) { let k; do k = list[Math.floor(Math.random() * list.length)]; while (k === last && list.length > 1); return k; }
 
-function mat(color, extra = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.95, ...extra }); }
-function capsule(r, len, color) {
+export function mat(color, extra = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.95, ...extra }); }
+export function capsule(r, len, color) {
   const g = new THREE.CapsuleGeometry(r, len, 6, 12);
   g.translate(0, -len / 2 - r * 0.3, 0);       // hangs down from its joint
   return new THREE.Mesh(g, color instanceof THREE.Material ? color : mat(color));
@@ -42,7 +42,7 @@ function capsule(r, len, color) {
 
 // A limb that tapers from its joint (radius r0) to its far end (r1), with a slight swell of
 // muscle a third of the way down; it hangs down from its joint like capsule() (same extent).
-function limb(r0, r1, len, material, swell = 0.12) {
+export function limb(r0, r1, len, material, swell = 0.12) {
   const pts = [], N = 7, M = 12;
   for (let i = 0; i <= N; i++) { const a = -Math.PI / 2 + (i / N) * (Math.PI / 2); pts.push(new THREE.Vector2(Math.cos(a) * r1, -len - 0.3 * r1 + Math.sin(a) * r1)); }
   for (let i = 1; i < M; i++) {
@@ -57,7 +57,7 @@ function limb(r0, r1, len, material, swell = 0.12) {
 // The undercoat: under the long strands his skin is itself dense fine fur, so nothing smooth
 // shows between them. Streaks of hair running along the part (down the body, down the limbs),
 // as a colour map (light tips, dark gaps) and a normal map from the same strokes.
-function undercoat() {
+export function undercoat() {
   const W = 256, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true });
   g.fillStyle = 'rgb(150,150,150)'; g.fillRect(0, 0, W, H);
@@ -92,7 +92,7 @@ function undercoat() {
 
 // Leathery hide for the palms, fingers and soles: pebbled bumps of different sizes, as a
 // colour map (darker in the creases) and a normal map.
-function leather() {
+export function leather() {
   const W = 256, c = document.createElement('canvas'); c.width = c.height = W;
   const g = c.getContext('2d');
   g.fillStyle = 'rgb(70,70,70)'; g.fillRect(0, 0, W, W);
@@ -124,9 +124,9 @@ function leather() {
 
 // ---------- fur ----------
 // One strand: a thin tapering blade with a slight curl, length 1 along +y.
-function strandGeometry() {
+export function strandGeometry(from = '#2f5a19', to = '#a6d65a') {
   const segs = 4, pos = [], col = [], t = [], uvs = [], idx = [];
-  const root = new THREE.Color('#2f5a19'), tip = new THREE.Color('#a6d65a');
+  const root = new THREE.Color(from), tip = new THREE.Color(to);
   for (let i = 0; i <= segs; i++) {
     const v = i / segs, w = 0.085 * (1 - v * 0.9), curl = 0.2 * v * v;
     for (const s of [-1, 1]) {
@@ -148,7 +148,7 @@ function strandGeometry() {
   return g;
 }
 
-function furMaterial(uniforms) {
+export function furMaterial(uniforms) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 1 });
   m.userData.fur = uniforms;   // (rebuilt as nodes: gpumats.js)
   return m;
@@ -158,7 +158,8 @@ function furMaterial(uniforms) {
 // grow in locks: a few strands from around one spot, combed the same way with their tips drawn
 // together, each lock its own shade (some yellower, some bluer), so the coat reads as shaggy
 // tufts rather than an even lawn.
-export function grow(parent, geom, count, { len = [0.08, 0.14], lie = 0.45, skip = null, material, strand, lock = 5, tint = 1 }) {
+// comb: (p, n) => which way they're combed there, if not down.
+export function grow(parent, geom, count, { len = [0.08, 0.14], lie = 0.45, skip = null, material, strand, lock = 5, tint = 1, comb = null }) {
   const sampler = new MeshSurfaceSampler(new THREE.Mesh(geom)).build();
   // (Room for 1024 even if there are fewer: the WebGPU renderer writes the number into the shader, so
   // patches of different sizes would each need a shader of their own, built while the game loads.)
@@ -172,7 +173,7 @@ export function grow(parent, geom, count, { len = [0.08, 0.14], lie = 0.45, skip
     sampler.sample(p, n);
     if (skip && skip(p, n)) continue;
     // Fur lies down along the body rather than sticking straight out.
-    lockDir.copy(n).multiplyScalar(1 - lie).addScaledVector(down, lie);
+    lockDir.copy(n).multiplyScalar(1 - lie).addScaledVector(comb?.(p, n) ?? down, lie);
     lockDir.x += (rand() - 0.5) * 0.5; lockDir.z += (rand() - 0.5) * 0.5; lockDir.y += (rand() - 0.5) * 0.2;
     lockDir.normalize();
     // Across the surface, for spreading the lock's roots.
@@ -392,6 +393,16 @@ Object.assign(GRAB_POSES, {
   Twister: { bank: 0.98, torso: [0.4,-0.68,0.24], arms: [reach,[0.45,1.46,-0.24]], legs: [[-1.44,0.36,2.44,-0.6],[-0.6,-0.4,1.85,-0.52]] },
 });
 
+// Clumps of snow that build up on a foot in powder (scaled by footSnow).
+export function footClumps() {
+  const clumps = new THREE.Group();
+  for (const [cx, cy, cz, cr] of [[0.05, 0.02, 0.2, 0.06], [-0.06, 0.03, 0.08, 0.055], [0.02, 0.05, -0.02, 0.05], [-0.03, 0.0, 0.3, 0.045]]) {
+    const cl = new THREE.Mesh(clodGeometry(cr, [1, 0.85, 1], cx * 90 + cz * 40, 8), new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 0.9 }));
+    cl.position.set(cx, cy, cz); clumps.add(cl);
+  }
+  clumps.scale.setScalar(0.001); return clumps;
+}
+
 // ---------- the rig ----------
 export class CharacterRig {
   // fur: how many strands, relative to the full coat (the phone gets 0.45; the studio's
@@ -403,15 +414,46 @@ export class CharacterRig {
     this.headU = { ...this.uniforms, uInertia: { value: new THREE.Vector3() } };
     this.coverU = { value: 0 }; this.cover = 0;
     this.snow = 0; this.shakeT = 0;
+    this.root = new THREE.Group(); this.clothGroup = new THREE.Group(); this.tails = []; this.anchors = [];
+    this.headAt = [0, 0.93, 0.05]; this.girths = null; this.armOut = 0; this.quirks = QUIRKS;   // (as Chuck is. girths: ragdoll.js; armOut: how far from the body the arms hang, rad)
+    this.build(furScale);
+
+    this.root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
+    // Snow coat on skin (face, hands, feet): patches of white that fade with the fur's.
+    for (const m of this.bare) m.userData.skinSnow = this.coverU;   // (gpumats.js)
+    // Clumps of snow stuck on him, each dropping off at its own point as the coat fades.
+    const clumpMat = new THREE.MeshStandardMaterial({ color: '#f6f9ff', roughness: 0.9 });
+    this.clodMats = [clumpMat, ...this.legs.flatMap((l) => l.clumps.children.map((c) => c.material))];
+    this.clumps = [];
+    for (const [parent, x, y, z, r, th] of this.sticking()) {
+      const g = clodGeometry(r, [1.3, 0.8, 1.12], x * 31 + y * 17 + z * 7);
+      const m = new THREE.Mesh(g, clumpMat); m.position.set(x, y, z); m.rotation.set(Math.random(), Math.random() * 6, Math.random());
+      m.castShadow = m.receiveShadow = true; m.visible = false; parent.add(m); this.clumps.push({ mesh: m, th });
+    }
+    // Floppy limbs for tumbles: each joint angle is a damped spring.
+    this.J = null;
+    this.t = 0;
+    this.tmp = new THREE.Vector3();
+    // Locomotion: a gait that plants the feet, and springs for every pose change.
+    this.gait = new Gait();
+    this.S = null;
+    this.trackBody = new PointTracker(); this.trackHead = new PointTracker();
+    this.furOff = [new THREE.Vector3(), new THREE.Vector3()]; this.furVel = [new THREE.Vector3(), new THREE.Vector3()];
+    this.headQ = new THREE.Quaternion(); this.headW = new THREE.Vector3(); this.headA = new THREE.Vector3(); this.headQReady = false;
+  }
+
+  // Chuck himself, on his joints. (Anyone else is built on the same ones, the same lengths apart, so that whatever he can do, they
+  // can: gert.js.) Leaves: hips, torso, head, arms, legs, ears, lids, bodySpheres; skinMats (lifted a little at night); bare (caked with snow).
+  build(furScale) {
     const strand = strandGeometry(), furMat = furMaterial(this.uniforms);
     const coat = undercoat();
     const skin = mat(SKIN, { map: coat.map, normalMap: coat.normal, normalScale: new THREE.Vector2(0.9, 0.9) });
     const hide = leather(), dark = mat(DARK, { map: hide.map, normalMap: hide.normal, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.8 });
     const claw = mat('#d9ccae', { roughness: 0.45 });
     const headFurMat = furMaterial(this.headU);
-    this.skinMats = [skin, dark, furMat, headFurMat];
+    this.skinMats = [skin, dark, furMat, headFurMat]; this.bare = [skin, dark];
     const furOpts = { material: furMat, strand }, headFurOpts = { material: headFurMat, strand };
-    const root = this.root = new THREE.Group();
+    const root = this.root;
     // The head's parts, for the studio's sculpted head (chuckhead.js) to swap out.
     const parts = this.headParts = { eyes: [], ears: [], fur: [], strand, headFurMat, skin, dark };
 
@@ -425,12 +467,12 @@ export class CharacterRig {
     grow(torso, torsoGeo, Math.round(2100 * furScale), { ...furOpts, len: [0.06, 0.115], lie: 0.64 });
 
     // Head: skull, muzzle, nose, scowl, heavy-lidded eyes, angled brows, floppy ears.
-    const head = this.head = new THREE.Group(); head.position.set(0, 0.93, 0.05); torso.add(head);
+    const head = this.head = new THREE.Group(); head.position.set(...this.headAt); torso.add(head);
     const skullGeo = new THREE.SphereGeometry(0.27, 24, 18); skullGeo.scale(1, 1.08, 1.02); skullGeo.translate(0, 0.22, 0);
     head.add(parts.skull = new THREE.Mesh(skullGeo, skin));
     const muzzleGeo = new THREE.SphereGeometry(0.17, 20, 14); muzzleGeo.scale(1.25, 0.72, 1); muzzleGeo.translate(0, 0.13, 0.19);
     const muzzleMat = this.muzzleMat = mat('#6fae42', { map: coat.map, normalMap: coat.normal, normalScale: new THREE.Vector2(0.5, 0.5) });   // (short fine fur)
-    head.add(parts.muzzle = new THREE.Mesh(muzzleGeo, muzzleMat)); this.skinMats.push(muzzleMat);
+    head.add(parts.muzzle = new THREE.Mesh(muzzleGeo, muzzleMat)); this.skinMats.push(muzzleMat); this.bare.push(muzzleMat);
     // A big lumpy potato nose, ruddy from the cold.
     const noseMat = mat('#94604c', { roughness: 0.55 });
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12), noseMat); nose.scale.set(1.25, 0.92, 1); nose.position.set(0, 0.195, 0.345); head.add(nose);
@@ -496,7 +538,6 @@ export class CharacterRig {
     this.scarfParts = { ring, knot };   // (for the studio's knitted scarf, chuckscarf.js)
     const scarfMat = new THREE.MeshStandardMaterial({ map: knit, side: THREE.DoubleSide, alphaTest: 0.5, roughness: 1 });
     this.tails = [new ClothStrip(3, 14, 0.15, 0.78, scarfMat), new ClothStrip(3, 12, 0.14, 0.62, scarfMat)];
-    this.clothGroup = new THREE.Group();
     for (const t of this.tails) this.clothGroup.add(t.mesh);
     this.anchors = [[-0.19, -0.11, -0.03], [-0.07, 0.0, 0.05]].map(([x0, x1, dz]) =>
       [0, 1, 2].map((c) => { const o = new THREE.Object3D(); o.position.set(x0 + (x1 - x0) * (c / 2), 0.78, 0.17 + dz); torso.add(o); return o; }));
@@ -562,43 +603,17 @@ export class CharacterRig {
         const c = new THREE.Mesh(new THREE.ConeGeometry(0.017, 0.055, 8), claw);
         c.position.set(t * 0.057, -0.005, 0.135 - Math.abs(t) * 0.03); c.rotation.x = Math.PI / 2 + 0.35; toes.add(c);
       }
-      // Clumps of snow that build up on the foot in powder (scaled by footSnow).
-      const clumps = new THREE.Group(); ankle.add(clumps);
-      for (const [cx, cy, cz, cr] of [[0.05, 0.02, 0.2, 0.06], [-0.06, 0.03, 0.08, 0.055], [0.02, 0.05, -0.02, 0.05], [-0.03, 0.0, 0.3, 0.045]]) {
-        const cl = new THREE.Mesh(clodGeometry(cr, [1, 0.85, 1], cx * 90 + cz * 40, 8), new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 0.9 }));
-        cl.position.set(cx, cy, cz); clumps.add(cl);
-      }
-      clumps.scale.setScalar(0.001);
+      const clumps = footClumps(); ankle.add(clumps);
       return { hip, knee, ankle, toes, side: s, clumps, toe: 0 };
     });
-
-    root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh) { o.castShadow = true; o.receiveShadow = true; } });
-    // Snow coat on skin (face, hands, feet): patches of white that fade with the fur's.
-    for (const m of [skin, dark, this.muzzleMat]) m.userData.skinSnow = this.coverU;   // (gpumats.js)
-    // Clumps of snow stuck on him, each dropping off at its own point as the coat fades.
-    const clumpMat = new THREE.MeshStandardMaterial({ color: '#f6f9ff', roughness: 0.9 });
-    this.clodMats = [clumpMat, ...this.legs.flatMap((l) => l.clumps.children.map((c) => c.material))];
-    this.clumps = [];
-    const stick = (parent, x, y, z, r, th) => {
-      const g = clodGeometry(r, [1.3, 0.8, 1.12], x * 31 + y * 17 + z * 7);
-      const m = new THREE.Mesh(g, clumpMat); m.position.set(x, y, z); m.rotation.set(Math.random(), Math.random() * 6, Math.random());
-      m.visible = false; parent.add(m); this.clumps.push({ mesh: m, th });
-    };
-    stick(head, 0.02, 0.52, 0.02, 0.13, 0.15); stick(head, -0.12, 0.42, 0.18, 0.07, 0.55); stick(head, 0.05, 0.2, 0.33, 0.06, 0.75);
-    stick(torso, -0.25, 0.78, 0.05, 0.11, 0.25); stick(torso, 0.26, 0.74, -0.04, 0.1, 0.4); stick(torso, 0.05, 0.45, 0.36, 0.13, 0.35);
-    stick(torso, -0.1, 0.25, 0.37, 0.1, 0.65); stick(torso, 0.1, 0.55, -0.36, 0.12, 0.5); stick(torso, -0.15, 0.1, -0.34, 0.09, 0.85);
-    this.arms.forEach((arm, i) => stick(arm.elbow, 0, -0.25, 0.06, 0.07, 0.45 + i * 0.3));
-    this.legs.forEach((leg, i) => stick(leg.knee, 0, -0.2, 0.08, 0.08, 0.3 + i * 0.35));
-    // Floppy limbs for tumbles: each joint angle is a damped spring.
-    this.J = null;
-    this.t = 0;
-    this.tmp = new THREE.Vector3();
-    // Locomotion: a gait that plants the feet, and springs for every pose change.
-    this.gait = new Gait();
-    this.S = null;
-    this.trackBody = new PointTracker(); this.trackHead = new PointTracker();
-    this.furOff = [new THREE.Vector3(), new THREE.Vector3()]; this.furVel = [new THREE.Vector3(), new THREE.Vector3()];
-    this.headQ = new THREE.Quaternion(); this.headW = new THREE.Vector3(); this.headA = new THREE.Vector3(); this.headQReady = false;
+  }
+  // Where the clumps stick: [on what, x, y, z, how big, how much cover it takes].
+  sticking() {
+    const { head, torso } = this;
+    return [[head, 0.02, 0.52, 0.02, 0.13, 0.15], [head, -0.12, 0.42, 0.18, 0.07, 0.55], [head, 0.05, 0.2, 0.33, 0.06, 0.75],
+      [torso, -0.25, 0.78, 0.05, 0.11, 0.25], [torso, 0.26, 0.74, -0.04, 0.1, 0.4], [torso, 0.05, 0.45, 0.36, 0.13, 0.35],
+      [torso, -0.1, 0.25, 0.37, 0.1, 0.65], [torso, 0.1, 0.55, -0.36, 0.12, 0.5], [torso, -0.15, 0.1, -0.34, 0.09, 0.85],
+      ...this.arms.map((arm, i) => [arm.elbow, 0, -0.25, 0.06, 0.07, 0.45 + i * 0.3]), ...this.legs.map((leg, i) => [leg.knee, 0, -0.2, 0.08, 0.08, 0.3 + i * 0.35])];
   }
 
   // ---------- tumbles ----------
@@ -995,6 +1010,8 @@ export class CharacterRig {
         arm.shoulder.rotation.x += (px - arm.shoulder.rotation.x) * k; arm.shoulder.rotation.z += (sd * 0.2 - arm.shoulder.rotation.z) * k; arm.elbow.rotation.x += (pe - arm.elbow.rotation.x) * k;
         S['shX' + s].v = arm.shoulder.rotation.x; S['shZ' + s].v = arm.shoulder.rotation.z; S['el' + s].v = arm.elbow.rotation.x;
       }
+      // (Round somebody stout, they hang further out.)
+      if (this.armOut) arm.shoulder.rotation.z += sd * this.armOut * Math.max(0, 1 - Math.abs(arm.shoulder.rotation.z) / 1.2);
       // Hands: balled into fists running, loose at his sides walking or standing, fingers
       // splayed out sneaking (and opened a little in the air, for balance). Cupped round a snowball.
       let curl = (run ? 1 : c.moving ? 0.38 : 0.34) * (1 - A.sneak) * (1 - air * 0.6) * (1 - slide * 0.7);
@@ -1209,7 +1226,7 @@ export class CharacterRig {
     if (!q) {
       if (where !== this.quirkWhere) { this.quirkWhere = where; this.quirkWait = where ? QUIRK_PACE[where][0] * (0.6 + Math.random() * 0.8) : 0; }
       if (where && (this.quirkWait -= dt) <= 0) {
-        const kind = pick(QUIRKS[where], this.lastQuirk);
+        const kind = pick(this.quirks[where], this.lastQuirk);
         this.lastQuirk = kind;
         this.startQuirk(kind); this.quirk.where = where;
         const [lo, hi] = QUIRK_PACE[where];

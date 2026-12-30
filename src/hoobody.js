@@ -21,7 +21,8 @@ export class Spring {
 // white; blue: how much of the second colour there is instead.
 const PX = 128, WEAVES = ['plain', 'knit', 'cloth', 'fuzz', 'stripe', 'seam'], BIBS = 7;
 const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
-const knitTex = (a) => ({ weave: 'knit', a, rep: [3, 2] }), clothTex = (a) => ({ weave: 'cloth', a, rep: [9, 9] }), fuzzTex = (a) => ({ weave: 'fuzz', a, rep: [1, 1] });
+export const knitTex = (a) => ({ weave: 'knit', a, rep: [3, 2] }), fuzzTex = (a) => ({ weave: 'fuzz', a, rep: [1, 1] });
+const clothTex = (a) => ({ weave: 'cloth', a, rep: [9, 9] });
 const stripeTex = (a, b, n) => ({ weave: 'stripe', a, b, rep: [1, n / 2] }), seamTex = (a, b) => ({ weave: 'seam', a, b, rep: [1, 1] });
 const bibTex = (n, ink) => ({ weave: WEAVES.length + n - 1, a: '#fbfaf4', b: ink, rep: [1, 1] });
 function weaves() {
@@ -52,7 +53,7 @@ function material() {
 }
 
 // A tube of varying radius along a curve (hair, toe curls, moustaches).
-function taperTube(points, r0, r1, radial = 7) {
+export function taperTube(points, r0, r1, radial = 7) {
   const curve = new THREE.CatmullRomCurve3(points), n = points.length * 2;
   const frames = curve.computeFrenetFrames(n, false), pos = [], idx = [];
   for (let i = 0; i <= n; i++) {
@@ -308,7 +309,8 @@ export class HooBody {
       return { look, lid, lowLid, brow, s, browY: R * 1.38 };
     });
     const dark = mat({ color: '#3a1f1a', roughness: 0.6 });
-    this.smile = mesh(taperTube([new THREE.Vector3(-R * 0.33, R * 0.52, R * 0.81), new THREE.Vector3(-R * 0.17, R * 0.4, R * 0.9), new THREE.Vector3(R * 0.17, R * 0.4, R * 0.9), new THREE.Vector3(R * 0.33, R * 0.52, R * 0.81)], 0.007, 0.007, 6), dark, H, false);
+    const [end, mid, out] = spec.grump ? [0.3, 0.44, 0.12] : [0.52, 0.4, 0];   // (grump: the other way up)
+    this.smile = mesh(taperTube([new THREE.Vector3(-R * 0.33, R * end, R * (0.81 + out)), new THREE.Vector3(-R * 0.17, R * mid, R * (0.9 + out)), new THREE.Vector3(R * 0.17, R * mid, R * (0.9 + out)), new THREE.Vector3(R * 0.33, R * end, R * (0.81 + out))], 0.007, 0.007, 6), dark, H, false);
     this.mouth = new THREE.Group(); this.mouth.position.set(0, R * 0.39, R * 0.9); H.add(this.mouth);
     mesh(new THREE.SphereGeometry(R * 0.19, 10, 7), mat({ color: '#5a1a22', roughness: 0.6 }), this.mouth, false).scale.set(1.1, 1, 0.35);
     mesh(new THREE.SphereGeometry(R * 0.12, 8, 5), mat({ color: '#e05a6a', roughness: 0.5 }), this.mouth, false).position.set(0, -R * 0.1, 0.006);
@@ -391,7 +393,7 @@ export class HooBody {
     for (const slot of ['top', 'legs', 'feet', 'hands', 'neck', 'hair', 'headwear', 'face']) {
       if (!o[slot]) continue;
       const [id, opts] = pickOf(o[slot]);
-      WARDROBE[slot]?.[id]?.(c, opts);
+      (typeof id === 'function' ? id : WARDROBE[slot]?.[id])?.(c, opts);   // (or a garment brought along: pals.js)
     }
     this.belly = rig.belly;
     // The race bib: front and back.
@@ -404,6 +406,9 @@ export class HooBody {
     for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2; mesh(new THREE.OctahedronGeometry(R * 0.2), mat({ color: '#ffd84a', glow: 1 }), this.stars).position.set(Math.cos(a) * R * 1.25, Math.sin(a * 2) * R * 0.15, Math.sin(a) * R * 1.25); }
     this.weld();
   }
+
+  // Hair of somebody else's making, that swings as a spiral of it does.
+  wobble(g) { this.hairLinks.push({ g, x: new Spring(0, 80, 0.3), z: new Spring(0, 80, 0.3), k: 0 }); }
 
   // Everything made into one mesh. Whatever moves by itself is a joint; the rest is part of the joint it's on.
   weld() {

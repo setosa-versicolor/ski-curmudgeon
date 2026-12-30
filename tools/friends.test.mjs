@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MOST, LEAD, LONGEST, tidy, seat, newRace, over, view } from '../relay/rules.js';
+import { MOST, LEAD, LONGEST, tidy, cast, seat, newRace, over, view } from '../relay/rules.js';
 import { Follow, pack, unpack, newRoom, isRoom } from '../src/friends.js';
 import { buildMountain } from '../src/mountain.js';
 import { Race } from '../src/race.js';
@@ -28,6 +28,10 @@ test('a race is over when everyone’s down, given up or gone; or it’s been fa
   race.racers[0].time = 48; race.racers[1].out = true; assert.ok(!over(race, here, 60000)); assert.ok(over(race, who(0, 1), 60000)); assert.ok(over(race, here, LEAD + LONGEST + 1));
 });
 test('nobody’s told anybody’s key', () => { assert.ok(!JSON.stringify(view(who(0, 1), newRace(who(0, 1), 1, 0), 0)).includes('"k')); });
+test('everyone’s told who everyone is, before a race and in it; a name nobody could have is nobody’s', () => {
+  assert.deepEqual(['gert', 'Gert', 'g'.repeat(13), '<b>', null, 7, ''].map(cast), ['gert', '', '', '', '', '', '']);
+  const here = who(0, 1).map((p, i) => ({ ...p, who: ['chuck', 'gert'][i] })), v = view(here, newRace(here, 1, 0), 0); assert.deepEqual([v.players, v.race.racers].map((l) => l.map((p) => p.who)), [['chuck', 'gert'], ['chuck', 'gert']]);
+});
 test('a room’s code is one the relay will take', () => { for (let i = 0; i < 50; i++) assert.ok(isRoom(newRoom())); assert.ok(!isRoom('new') && !isRoom(null)); });
 test('where he is goes into bytes and comes out again; nonsense doesn’t', () => {
   const p = { t: 12.5, x: -301.25, y: 88.5, z: 412.75, vx: 20, vy: -8, vz: -3, h: 2.5, flip: -7, pitch: 0.2, roll: -0.4, steer: -1, tuck: 0.5, lat: 3, plough: 0, skid: 0.33, airT: 1.2, pole: 0.31, on: true, air: true }, q = unpack(pack(p));
@@ -47,7 +51,7 @@ test('friends are seen where they are, a tenth of a second and more away, and wi
   const real = new Race(ctx(), chuck()); real.line();
   const race = new Race(ctx(), chuck()), guests = new Guests(race, () => now), post = []; let now = 0;
   const list = [0, 1, 2, 3].map((slot) => ({ slot, name: slot === 2 ? 'Sam' : '', time: null, out: false, here: true })); guests.begin({ n: 1, at: 3000, racers: list }, 3); race.line();
-  assert.equal(race.racers.length, 3); assert.equal(race.racers[2].name, 'Sam'); assert.equal(race.racers[0].name, 'Postie Pip'); assert.ok(race.held);
+  assert.equal(race.racers.length, 3); assert.equal(race.racers[2].name, 'Sam'); assert.equal(race.racers[0].name, 'Chuck'); assert.ok(race.held);
   // (To line their clocks up: both go off at 3 s.)
   real.t = -3; const off = [], jolts = []; let falls = 0, up = 0, sent = 0; const last = new Map();
   for (let f = 0; f < 60 * 75; f++) {
@@ -72,4 +76,9 @@ test('who won is by the times, whoever’s are heard of first; and the Hoos have
   list[1].time = 50.1; assert.deepEqual(guests.told({ racers: list }), ['B is down!']); assert.equal(race.result().place, 2); assert.equal(race.result().winner.name, 'B');
   list[2].here = false; assert.deepEqual(guests.told({ racers: list }), ['C has gone.']); assert.deepEqual(guests.told({ racers: list }), []); assert.equal(race.racers[1].out, 'gone');
   guests.off(); race.line(); assert.equal(race.racers.length, 7); assert.equal(race.racers[1].name, 'Officer Bristle'); assert.ok(race.racers.every((r) => r.state === 'ski' && !r.finished));
+});
+test('friends are whoever they said, or Chuck if this game doesn’t know them; and the Hoos are themselves again after', () => {
+  const worn = new Map(), race = new Race(ctx(), chuck()), guests = new Guests(race, () => 0, (r, id) => worn.set(r.i, id)), list = ['', 'gert', 'somebodynew', 'chuck'].map((w, slot) => ({ slot, who: w, name: '', time: null, out: false, here: true }));
+  guests.begin({ n: 1, at: 1000, racers: list }, 3); assert.deepEqual([...worn], [[0, 'chuck'], [1, 'gert'], [2, 'chuck']]); assert.deepEqual(race.racers.map((r) => r.name), ['Chuck', 'Gert', 'Chuck']);
+  guests.off(); assert.ok([...worn.values()].every((w) => w === null)); assert.equal(race.bots[1].name, 'Officer Bristle');
 });
