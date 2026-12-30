@@ -4,6 +4,8 @@
 // a little old by the time it gets here, so it's carried on to now from how fast they were going (Follow), and whatever
 // that got wrong is eased out over the next moments, not jumped.
 //
+// One of them has the Hoos on their machine as well, and whatever's after everybody; and says where all that is (guests.js: World, below).
+//
 // Everyone goes by the relay's clock: how far off it this one is gets worked out from how long it takes to answer.
 import { clamp, wrap } from './util3d.js';
 
@@ -16,7 +18,7 @@ export const newRoom = () => any(6, LETTERS);
 export const isRoom = (code) => /^[a-z]{6}$/.test(code ?? '');
 
 export class Friends {
-  // on: { who(room): who's there and what's going on, whenever it changes; at(bytes): where somebody is; line(how): 'on', 'off' (trying again), 'full' }
+  // on: { who(room): who's there and what's going on, whenever it changes; at(bytes): where somebody is, and the like; line(how): 'on', 'off' (trying again), 'full' }
   constructor(code, name, who, on, relay = RELAY) {
     Object.assign(this, { code, name, who, on, relay }); this.key = any(24, LETTERS); this.slot = null; this.room = null; this.asked = []; this.skew = null; this.tries = 0; this.shut = false; this.steady = false;
     this.seen = () => { if (!document.hidden && !this.shut) { if (!this.open) this.join(); else this.ask(); } };
@@ -65,18 +67,50 @@ export class Friends {
 // The first is whose it is (the relay fills it in); then what he's up to; then numbers, in full (FULL) and roughly (ROUGH, in hundredths).
 const FULL = ['t', 'x', 'y', 'z', 'vx', 'vy', 'vz', 'h', 'flip', 'pitch', 'roll'], ROUGH = ['steer', 'tuck', 'lat', 'plough', 'skid'];
 const SIZE = 2 + FULL.length * 4 + ROUGH.length + 2;
+// (lost: he's in the avalanche, or down the crevasse.)
+const LOST = [null, 'slide', 'gap'];
 export function pack(p) {
-  const v = new DataView(new ArrayBuffer(SIZE)); v.setUint8(1, (p.on ? 1 : 0) | (p.air ? 2 : 0) | (p.pole != null ? 4 : 0)); let o = 2;
+  const v = new DataView(new ArrayBuffer(SIZE)); v.setUint8(1, (p.on ? 1 : 0) | (p.air ? 2 : 0) | (p.pole != null ? 4 : 0) | (LOST.indexOf(p.lost ?? null) << 3)); let o = 2;
   for (const k of FULL) { v.setFloat32(o, p[k] ?? 0, true); o += 4; }
   for (const k of ROUGH) v.setInt8(o++, Math.round(clamp(p[k] ?? 0, -1.27, 1.27) * 100));
   v.setUint8(o++, Math.round(clamp(p.airT ?? 0, 0, 10) * 25)); v.setUint8(o, Math.round(clamp(p.pole ?? 0, 0, 2.5) * 100)); return v.buffer;
 }
 // (null: it's not to be made sense of.)
 export function unpack(bytes) {
-  if (bytes.byteLength !== SIZE) return null; const v = new DataView(bytes), how = v.getUint8(1), p = { slot: v.getUint8(0), on: !!(how & 1), air: !!(how & 2) }; let o = 2;
+  if (bytes.byteLength !== SIZE) return null; const v = new DataView(bytes), how = v.getUint8(1), p = { slot: v.getUint8(0), on: !!(how & 1), air: !!(how & 2), lost: LOST[(how >> 3) & 3] ?? null }; let o = 2;
   for (const k of FULL) { p[k] = v.getFloat32(o, true); o += 4; if (!(Math.abs(p[k]) < 1e5)) return null; }
   for (const k of ROUGH) p[k] = v.getInt8(o++) / 100;
   p.airT = v.getUint8(o++) / 25; p.pole = how & 4 ? v.getUint8(o) / 100 : null; return p;
+}
+
+// ---------- what else there is to say ----------
+// The second byte says which; n: which race it's about.
+//   world   the Hoos, whatever's after everybody (after: numbers, AFTER of them), which walls and trees have gone (falls), and which doors: from whoever has them
+//   bump    somebody's run into somebody: to (their place; a Hoo's is HOO more), which way (nx, ny), how much faster it leaves them going (dv), how hard; over: they're down; flat: he landed on them
+//   gone    walls and trees (falls), as soon as they go
+//   course  where they're all off to next, and when that was decided (at)
+export const AFTER = 14, HOO = 16;
+const KIND = { world: 0x81, bump: 0x82, gone: 0x83, course: 0x84 }, HEAD = 12 + AFTER * 4, EACH = 5 + SIZE;
+export function tell(kind, m) {
+  if (kind === 'course') { const text = new TextEncoder().encode(m.id), b = new Uint8Array(10 + text.length); b[1] = KIND.course; new DataView(b.buffer).setFloat64(2, m.at, true); b.set(text, 10); return b.buffer; }
+  const v = new DataView(new ArrayBuffer(kind === 'world' ? HEAD + EACH * m.hoos.length : kind === 'bump' ? 22 : 6)); v.setUint8(1, KIND[kind]); v.setUint8(2, m.n & 255);
+  if (kind === 'gone') v.setUint16(4, m.falls, true);
+  if (kind === 'bump') { v.setUint8(3, m.to); v.setUint8(4, (m.over ? 1 : 0) | (m.flat ? 2 : 0)); ['nx', 'ny', 'dv', 'hard'].forEach((k, i) => v.setFloat32(6 + i * 4, m[k] ?? 0, true)); }
+  if (kind === 'world') {
+    v.setUint8(3, m.term & 255); v.setFloat32(4, m.t, true); v.setUint16(8, m.falls, true); v.setUint8(10, m.doors); v.setUint8(11, m.hoos.length); for (let i = 0; i < AFTER; i++) v.setFloat32(12 + i * 4, m.after[i] ?? 0, true);
+    m.hoos.forEach((h, i) => { const o = HEAD + EACH * i; new Uint8Array(v.buffer).set(new Uint8Array(pack({ ...h, t: m.t })), o + 5); v.setUint8(o, h.i); v.setFloat32(o + 1, h.finished ?? 0, true); });
+  }
+  return v.buffer;
+}
+// → { kind, slot, … }. (null: it's where somebody is, or nothing to be made sense of.)
+export function told(bytes) {
+  if (bytes.byteLength < 6 || bytes.byteLength === SIZE) return null; const v = new DataView(bytes), kind = Object.keys(KIND).find((k) => KIND[k] === v.getUint8(1)), size = bytes.byteLength, m = { kind, slot: v.getUint8(0) }; if (!kind) return null;
+  if (kind === 'course') { if (size < 11 || size > 60) return null; m.at = v.getFloat64(2, true); m.id = new TextDecoder().decode(new Uint8Array(bytes, 10)); return Number.isFinite(m.at) ? m : null; }
+  m.n = v.getUint8(2); if (kind === 'gone') { m.falls = v.getUint16(4, true); return m; }
+  if (kind === 'bump') { if (size !== 22) return null; m.to = v.getUint8(3); m.over = !!(v.getUint8(4) & 1); m.flat = !!(v.getUint8(4) & 2); ['nx', 'ny', 'dv', 'hard'].forEach((k, i) => { m[k] = v.getFloat32(6 + i * 4, true); }); return Math.hypot(m.nx, m.ny) < 1.1 && m.dv >= 0 && m.dv < 40 && m.hard >= 0 && m.hard < 80 ? m : null; }
+  if (size < HEAD || size !== HEAD + EACH * v.getUint8(11)) return null; Object.assign(m, { term: v.getUint8(3), t: v.getFloat32(4, true), falls: v.getUint16(8, true), doors: v.getUint8(10), after: Array.from({ length: AFTER }, (_, i) => v.getFloat32(12 + i * 4, true)), hoos: [] }); if (![m.t, ...m.after].every(Number.isFinite)) return null;
+  for (let o = HEAD; o < size; o += EACH) { const p = unpack(bytes.slice(o + 5, o + EACH)); if (!p) return null; p.slot = v.getUint8(o); p.finished = v.getFloat32(o + 1, true) || null; m.hoos.push(p); }
+  return m;
 }
 
 // ---------- and where he'll have got to since ----------

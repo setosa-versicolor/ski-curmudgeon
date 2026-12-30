@@ -26,8 +26,8 @@ const SPACE = 1.4;             // how far apart they line up (m)
 const WIDE = 0.42, CHUCK_WIDE = 0.55, TALL = 1.7, CHUCK_TALL = 2;   // (how much room each takes up)
 const BOUNCE = 0.45;           // how much of the speed they met at sends them apart again
 // A knock of so many m/s sends a Hoo over; Chuck's heavier, and used to it. (Less adds up, and wears off: STEADY, a second.)
-const TOPPLE = 4.2, CHUCK_TOPPLE = 13, STEADY = 0.9;
-const CHUCK_MASS = 1.7;
+const TOPPLE = 4.2, CHUCK_TOPPLE = 13, PAL_TOPPLE = 7.5, STEADY = 0.9;   // (PAL: him, by a friend; they're as heavy as he is)
+export const CHUCK_MASS = 1.7;
 // How fast they'll go flat out, and round a bend of 33 m radius (m/s): the least of them, how much skill adds, and trying hard.
 const DARE = [13, 13.5, 5], BEND = [11.5, 10, 3];
 const SWEPT = 2.2;                // swallowed: how long till there's nothing more to be seen of them (s)
@@ -100,24 +100,32 @@ export class Race {
     if (this.guests) { this.guests.line(); return; }
     const R = this.L.run, n = this.racers.length, order = [...this.racers].sort(() => Math.random() - 0.5);
     order.forEach((r, i) => {
-      const w = (Math.floor(i / 2) + 1) * SPACE * (i % 2 ? 1 : -1), [x, y] = R.at(R.top, w), h = R.headingAt(R.top);
-      r.player.pos = { x, y, z: this.L.terrainHeight(x, y) }; r.rag.active = false; r.player.ride = null; r.skis.clearLoose(); r.skis.equip(x, y, h);
-      Object.assign(r, { state: 'ski', w, s: R.top, kept: R.top, lane: w * 0.75, to: w, wobble: 0, finished: null, falls: 0, bowledAt: -99, cool: 0, slip: 0, t: 0, blurT: 0, perch: undefined, spot: null, parked: false, lag: 0.05 + Math.random() * 0.4, form: 0.97 + Math.random() * 0.06, chasing: 0 });
-      r.out = null; r.route = 0; r.seekT = 0; if (r.hoo) r.hoo.root.visible = true; r.hoo?.reset();
+      this.gate(r, (Math.floor(i / 2) + 1) * SPACE * (i % 2 ? 1 : -1));
     });
     Object.assign(this.chuck, { wobble: 0, s: R.top, kept: R.top, finished: null, downed: 0, cool: 0, out: null, outT: 0 });
-    // (Nobody sees everything coming.)
-    this.falls?.reset(); for (const r of this.racers) r.blind = this.falls ? new Set(this.falls.groups.filter(() => Math.random() < 0.05 + 0.4 * (1.15 - r.skill)).map((g) => g.i)) : null;
-    this.traps?.reset(); if (this.traps) for (const r of this.all) Object.assign(r, { ps: R.top, pw: r.w ?? 0, door: undefined, bold: 0, swept: 0, flattened: 0, unseen: r.chuck ? null : new Set(this.traps.list.filter(() => Math.random() < 0.08 + 0.7 * (1.1 - r.skill)).map((q) => q.i)) });
-    this.slide?.reset(); this.yodeller = this.slide ? this.racers[Math.floor(Math.random() * n)] : null; if (this.yodeller?.hoo) this.yodeller.hoo.yodel = 0; this.lost = 0;
+    this.world(); this.yodeller = this.slide ? this.racers[Math.floor(Math.random() * n)] : null; if (this.yodeller?.hoo) this.yodeller.hoo.yodel = 0;
     this.late = this.slide ? LATE : 0; this.t = -COUNT * 3 - 0.4 - this.late; this.lit = 0; this.place = Math.ceil((n + 1) / 2); this.done = 0; this.hold(true);
+  }
+  // Somebody at the gate, so far across it.
+  gate(r, w) {
+    const R = this.L.run, [x, y] = R.at(R.top, w), h = R.headingAt(R.top), z = this.L.terrainHeight(x, y);
+    r.player.pos = { x, y, z }; r.rag.active = false; r.player.ride = null; r.skis.clearLoose(); r.skis.equip(x, y, h);
+    Object.assign(r, { state: 'ski', w, s: R.top, kept: R.top, lane: w * 0.75, to: w, x, y, z, vx: 0, vy: 0, vz: 0, lx: x, ly: y, lz: z, wobble: 0, finished: null, rank: null, falls: 0, bowledAt: -99, cool: 0, slip: 0, t: 0, blurT: 0, perch: undefined, spot: null, parked: false, lag: 0.05 + Math.random() * 0.4, form: 0.97 + Math.random() * 0.06, chasing: 0, blow: null, byChuck: false });
+    r.out = null; r.route = 0; r.seekT = 0; if (r.hoo) r.hoo.root.visible = true; r.hoo?.reset();
+    // (Nobody sees everything coming.)
+    r.blind = this.falls ? new Set(this.falls.groups.filter(() => Math.random() < 0.05 + 0.4 * (1.15 - r.skill)).map((g) => g.i)) : null;
+  }
+  // Everything that comes down, goes round or comes after them, as it was. (as: guests.js, so it goes the same for all of them.)
+  world(as = {}) {
+    const R = this.L.run; this.falls?.reset(as.rand, as.prey); this.traps?.reset(as); this.slide?.reset(as.rand); this.lost = 0;
+    if (this.traps) for (const r of this.all) Object.assign(r, { ps: R.top, pw: r.w ?? 0, door: undefined, bold: 0, swept: 0, flattened: 0, stood: undefined, unseen: r.chuck ? null : new Set(this.traps.list.filter(() => Math.random() < 0.08 + 0.7 * (1.1 - r.skill)).map((q) => q.i)) });
   }
   hold(on) { this.held = on; for (const r of this.all) r.skis.held = on; }
 
   update(dt) {
     const { ctx } = this, R = this.L.run;
     // Three, two, one…
-    this.t = this.guests ? this.guests.time() : this.t + dt;
+    this.t = this.guests ? this.guests.time() : this.t + dt; this.guests?.update(dt);
     if (this.t < 0) { const k = Math.min(3, Math.floor((this.t + this.late + COUNT * 3) / COUNT) + 1); if (k > this.lit && this.t + this.late > -COUNT * 3) { this.lit = k; if (this.slide) this.yodel(k); else ctx.sound?.light(false); ctx.onLight?.(4 - k); } }
     else if (this.held) { this.hold(false); if (this.slide) { for (const r of this.racers) if (r.hoo) r.hoo.yodel = 0; } else ctx.sound?.light(true); ctx.onLight?.(0); }
     // Where everyone is.
@@ -127,15 +135,17 @@ export class Race {
     else { me.x = P.pos.x; me.y = P.pos.y; me.z = P.pos.z; me.vx = P.hv?.x ?? 0; me.vy = P.hv?.y ?? 0; me.vz = 0; }
     me.up = me.skis.on && !tumbling; { const f = R.frame(me.x, me.y); me.s = f.s; me.w = f.w; }
     if (me.up || tumbling) me.kept = Math.max(me.kept, Math.min(me.s, me.kept + 60 * dt + 1));
+    // (Whom the Hoos keep up with: him, or the lot of them.)
+    this.pace = this.guests?.middle() ?? me.s;
     if (this.slide) this.sweep(dt);
-    for (const r of this.racers) if (this.guests) this.guests.step(r, dt); else this.racer(r, dt);
+    for (const r of this.racers) if (r.far) this.guests.step(r, dt); else this.racer(r, dt);
     if (this.falls && this.t > 0) this.falls.update(dt, this.all, me);
     if (this.traps && this.t > 0) this.traps.update(dt, this.all, me);
-    if (!this.held && !this.guests) this.collide();
+    if (!this.held) this.collide();
     this.mark();
     // Who's over the line, and who's in front.
     // (Friends say so themselves: only their own screen knows to the hundredth.)
-    for (const r of this.guests ? [me] : this.all) if (!r.finished && !r.out && r.s > R.finish && this.t > 0) { r.finished = this.t; r.rank = ++this.done; this.guests?.rank(); }
+    for (const r of this.all) if (!r.far && !r.finished && !r.out && r.s > R.finish && this.t > 0) { r.finished = this.t; r.rank = ++this.done; this.guests?.rank(); }
     this.place = me.finished ? me.rank : 1 + this.racers.filter((r) => r.finished || (!r.out && (me.out || r.s > me.s))).length;
   }
 
@@ -146,16 +156,16 @@ export class Race {
   sweep(dt) {
     const A = this.slide, me = this.chuck, L = this.L;
     if (!A.on && this.t > 0.1 - LATE) { A.start(); this.ctx.sound?.whoomph(); this.ctx.onSlide?.('loose'); this.ctx.player.camShake = 1.2; }
-    A.update(dt, me, !me.up);
+    const prey = this.guests?.prey.rear(A.s) ?? me; A.update(dt, prey, !prey.up, me);
     for (const r of this.all) {
-      if (r.out) continue;
+      if (r.out || r.far) continue;
       if (this.t > 0 && r.s < A.at(r.w) + 0.5 && r.s < A.stop) this.swallow(r, 'slide');
       else for (const g of L.ravine?.gaps ?? []) if (r.s > g.at && r.s < g.at + g.wide && r.z < L.terrainHeight(...L.run.at(g.at + g.wide + 0.6, r.w)) - 1.2) this.swallow(r, 'gap');
     }
     // Its lumps, bounding along: into anybody, they bowl them over. (A small one, or one hardly faster than they're going, only shoves.)
     if (this.t > 0) for (const b of A.lumps.list) { if (b.r < 0.45 || b.rest) continue; for (const r of this.all) {
       if (r.out || b.hit === r || Math.abs(b.x - r.x) > b.r + 0.5 || Math.hypot(b.x - r.x, b.y - r.y) > b.r + 0.45 || Math.abs(b.z - (r.z + 0.7)) > b.r + 0.7) continue;
-      b.hit = r; const dx = b.vx - r.vx, dy = b.vy - r.vy, sp = Math.hypot(dx, dy); const sk = r.skis; if (r.chuck) { this.ctx.sound?.bump(Math.min(1, sp / 14)); this.ctx.player.camShake = Math.max(this.ctx.player.camShake ?? 0, Math.min(1, sp / 12)); } else if (r.state !== 'ski') continue;
+      if (r.far) continue; b.hit = r; const dx = b.vx - r.vx, dy = b.vy - r.vy, sp = Math.hypot(dx, dy); const sk = r.skis; if (r.chuck) { this.ctx.sound?.bump(Math.min(1, sp / 14)); this.ctx.player.camShake = Math.max(this.ctx.player.camShake ?? 0, Math.min(1, sp / 12)); } else if (r.state !== 'ski') continue;
       if (!sk.on) continue; if (b.r > 0.75 && sp > 6.5) { sk.crash('block'); if (!r.chuck) this.shout(r, 'yelp'); } else { const k = Math.min(0.4, b.r * b.r * 0.6); sk.s.vx += dx * k; sk.s.vy += dy * k; r.wobble += 0.25; }
     } }
     // (Carried along in it, over and over. Down a crevasse, he only falls.)
@@ -167,7 +177,7 @@ export class Race {
     if (A.poured > 3.5) for (const r of this.racers) if (r.out && r.state === 'gone' && A.poured > 3.5 + r.i * 0.35) this.popUp(r);
   }
   swallow(r, how) {
-    r.out = how; this.lost++;
+    r.out = how; if (r.chuck || !r.friend) this.lost++;
     if (r.chuck) { r.outT = 0; if (r.skis.on) r.skis.crash('avalanche'); this.ctx.onSlide?.(how, r); return; }
     this.shout(r, 'yelp'); this.ctx.onSlide?.(how, r);
     if (r.state === 'ski') r.skis.crash('avalanche');
@@ -183,7 +193,7 @@ export class Race {
   tumbling(F) {
     const { ctx } = this, P = ctx.player, me = this.chuck, L = this.L, near = (q) => clamp(1.15 - Math.hypot(q.x - me.x, q.y - me.y) / 75, 0, 1), shake = (k) => { P.camShake = Math.max(P.camShake ?? 0, k); };
     // (Over he goes, whoever he is. For him it counts how he went; a Hoo yelps.)
-    const down = (r, why) => { if (r.chuck ? !r.up || !r.skis.on : r.state !== 'ski') return; r.skis.crash(why); if (r.chuck) { r.up = false; shake(1); } };
+    const down = (r, why) => { if (r.far) return; if (r.chuck ? !r.up || !r.skis.on : r.state !== 'ski') return; r.skis.crash(why); if (r.chuck) { r.up = false; shake(1); } };
     F.on.warn = (g) => { const q = g.slabs[0] ?? g.trees[0]; ctx.sound?.groan(near(q)); ctx.onFall?.('warn', g); };
     F.on.go = (g) => ctx.onFall?.('go', g);
     F.on.crack = (q) => { const k = near(q); ctx.sound?.crack(k); shake(0.4 * k); };
@@ -191,8 +201,10 @@ export class Race {
     F.on.land = (q, x, y, sp) => { const k = near({ x, y }); ctx.sound?.thud(k); ctx.sound?.crump(k * 0.8); shake(0.8 * k * k); this.look?.landed(q, sp); };
     F.on.split = (q, x, y, z) => { ctx.sound?.crack(near({ x, y })); this.look?.split(q, x, y, z); };
     F.on.crumble = (b) => { if (near(b) > 0.4) ctx.puffs.burst(b.x, -b.y, b.z, 6, 0.6); };
-    F.on.push = (r, dx, dy, nx, ny) => { this.shift(r, dx, dy); if (r.chuck ? r.up : r.state === 'ski') { const s = r.skis.s, v = s.vx * nx + s.vy * ny; if (v < 0) { s.vx -= nx * v * 1.2; s.vy -= ny * v * 1.2; } } };
+    F.on.push = (r, dx, dy, nx, ny) => { if (r.far) return; this.shift(r, dx, dy); if (r.chuck ? r.up : r.state === 'ski') { const s = r.skis.s, v = s.vx * nx + s.vy * ny; if (v < 0) { s.vx -= nx * v * 1.2; s.vy -= ny * v * 1.2; } } };
+    // (r.far: whatever happens to them happens on their own screen. Here it's only seen.)
     F.on.hit = (r, what, q, sp) => {
+      if (r.far) return;
       if (what === 'slab') { if (r.chuck ? !r.up : r.state !== 'ski') { this.push(r, q.nx, q.ny, 1.5, 4); return; } down(r, 'slab'); }
       else if (sp > (what === 'wall' ? 7 : 5)) down(r, what === 'wall' ? 'slab' : sp === 99 ? 'timber' : 'trunk');
       else if (r.chuck && sp > 2) { ctx.sound?.bump(sp / 8); shake(sp / 10); }
@@ -200,6 +212,7 @@ export class Race {
     // (True: he's gone through it, and it's in bits.)
     F.on.block = (r, b, sp) => {
       if (r.chuck ? !r.up : r.state !== 'ski') return false;
+      if (r.far) { if (r.near < 60) this.look?.burst(b.x, b.y, b.z - 0.5, b.r * 0.4); return true; }
       if (this.t < (r.bold ?? 0)) return false;   // (he's just come through a wall with it: it's going his way)
       if (r.chuck) { ctx.sound?.bump(Math.min(1, sp / 14)); shake(Math.min(1, (sp * b.r) / 12)); }
       // (A big one in front of him has him over; one that comes up behind only shoves him along.)
@@ -214,18 +227,21 @@ export class Race {
     const { ctx } = this, P = ctx.player, me = this.chuck, L = this.L, say = (what, q, r) => ctx.onTrap?.(what, q, r);
     const near = (x, y) => clamp(1.15 - Math.hypot(x - me.x, y - me.y) / 70, 0, 1), shake = (k) => { P.camShake = Math.max(P.camShake ?? 0, k); }, burst = (x, y, z, k) => this.look?.burst(x, y, z, k);
     // (why: what he went into. n, into: the way it faces, for something that stops him dead.)
-    const down = (r, why, n = null, into = 0) => { if (r.chuck ? !r.up || !r.skis.on : r.state !== 'ski') return; if (n) r.skis.hit = { nx: n[0], ny: n[1], into }; r.skis.crash(why); if (r.chuck) { r.up = false; shake(1); } };
+    const down = (r, why, n = null, into = 0) => { if (r.far) return; if (r.chuck ? !r.up || !r.skis.on : r.state !== 'ski') return; if (n) r.skis.hit = { nx: n[0], ny: n[1], into }; r.skis.crash(why); if (r.chuck) { r.up = false; shake(1); } };
+    // (Somebody far away's in the same trouble for as long as it takes to hear that they're out of it: once is enough.)
+    const again = (r) => { if (!r.far) return false; if (this.t < (r.heardT ?? -9)) return true; r.heardT = this.t + 0.8; return false; };
     T.on.shove = (r, dx, dy) => this.shift(r, dx, dy);
     T.on.kick = (r, x, y) => { if (r.chuck ? r.up : r.state === 'ski') { r.skis.s.vx += x; r.skis.s.vy += y; } };
-    T.on.nudge = (r, ds, dw, k) => { const [x, y] = T.way(r.s, ds, dw); this.push(r, x, y, k, 1); };
-    T.on.hold = (r, s, way) => this.stopAt(r, s, way);
+    T.on.nudge = (r, ds, dw, k) => { if (r.far) return; const [x, y] = T.way(r.s, ds, dw); this.push(r, x, y, k, 1); };
+    T.on.hold = (r, s, way) => { if (!r.far) this.stopAt(r, s, way); };
     // (Along a wall: it turns him, and takes a little. Straight into it, it's a wall.)
     T.on.scrape = (r, ds, dw, into) => {
+      if (r.far) return;
       const [nx, ny] = T.way(r.s, ds, dw), s = r.skis.s; if (into > 9.5) { down(r, 'slab', null); return; } const v = s.vx * nx + s.vy * ny; if (v < 0.4) { s.vx += nx * (0.4 - v); s.vy += ny * (0.4 - v); } s.h += wrap(L.run.headingAt(r.s) - s.h) * 0.25; r.vx = s.vx; r.vy = s.vy;
       if (into > 2) { if (r.chuck) { ctx.sound?.scrape(into / 9); shake(into / 14); } if ((r.near ?? 0) < 60) ctx.puffs.burst(r.x - nx * 0.5, -(r.y - ny * 0.5), r.z + 0.6, 8 + Math.round(into * 3), 0.6); }
     };
     T.on.snowman = (q, r, sp) => { const k = near(q.x, q.y), s = r.skis.s; s.vx *= 0.96; s.vy *= 0.96; if (k > 0.2) { ctx.puffs.burst(q.x, -q.y, q.z + 0.8, 26, 1); burst(q.x, q.y, q.z, 0.35); } if (r.chuck) { ctx.sound?.crump(0.5); ctx.sound?.bump(Math.min(1, sp / 22)); shake(0.35); } say('snowman', q, r); };
-    T.on.bauble = (b, r, into) => { const k = near(b.x, b.y); ctx.sound?.bong(k * Math.min(1, into / 14), b.i); if (r.chuck) shake(Math.min(1, into / 12)); if (into > 6.5) down(r, 'bauble'); else r.wobble += 0.3; };
+    T.on.bauble = (b, r, into) => { if (again(r)) return; const k = near(b.x, b.y); ctx.sound?.bong(k * Math.min(1, into / 14), b.i); if (r.chuck) shake(Math.min(1, into / 12)); if (into > 6.5) down(r, 'bauble'); else r.wobble += 0.3; };
     T.on.swept = (q, r) => { ctx.sound?.boing(near(q.x, q.y)); down(r, 'sweep'); };
     T.on.post = (q, r, ns, nw, into) => { if (into > 5) down(r, 'post', T.way(r.s, ns, nw), into); else { const [x, y] = T.way(r.s, ns, nw); T.on.kick(r, x * into * 1.3, y * into * 1.3); } };
     T.on.near = (q) => say('near', q); T.on.choose = (q) => say('choose', q);
@@ -234,19 +250,21 @@ export class Race {
       if (r.chuck) { shake(0.9); ctx.sound?.bump(1); } say('through', d, r);
     };
     T.on.bare = (d) => { const k = near(d.x, d.y); ctx.sound?.crack(k); for (const h of [0.4, 2.4, 4.6]) { const [x, y] = L.run.at(d.s - 1, d.w); burst(x, y, d.z + h, 0.5); if (k > 0.2) ctx.puffs.burst(x, -y, d.z + h, 30, 1.2); } };
-    T.on.smack = (d, r, u) => { const n = T.way(r.s, -1, 0); if (r.chuck || r.near < 60) { ctx.sound?.thud(near(d.x, d.y)); ctx.sound?.tinkle(near(d.x, d.y) * 0.7); } if (u > 4) down(r, 'icewall', n, u); else if (u > 0) T.on.kick(r, n[0] * u * 1.3, n[1] * u * 1.3); say('smack', d, r); };
+    T.on.smack = (d, r, u) => { if (again(r)) return; const n = T.way(r.s, -1, 0); if (r.chuck || r.near < 60) { ctx.sound?.thud(near(d.x, d.y)); ctx.sound?.tinkle(near(d.x, d.y) * 0.7); } if (u > 4) down(r, 'icewall', n, u); else if (u > 0) T.on.kick(r, n[0] * u * 1.3, n[1] * u * 1.3); say('smack', d, r); };
     T.on.shatter = (d) => { const k = near(d.x, d.y); ctx.sound?.crack(k); for (let i = 0; i < 3; i++) ctx.sound?.tinkle(k); shake(0.5 * k * k); if (k > 0.2) for (const h of [1, 3.5, 6]) ctx.puffs.burst(d.x, -d.y, d.z + h, 22, 1.2); };
     T.on.shut = (j) => { const k = near(j.x, j.y); ctx.sound?.thud(k); ctx.sound?.crack(k * 0.55); shake(0.5 * k * k); if (k > 0.3) ctx.puffs.burst(j.x, -j.y, j.z + 1.5, 24, 1.1); };
     T.on.jaw = (j, r, u) => { const n = T.way(r.s, -1, 0); if (u > 5) down(r, 'jaws', n, u); else if (u > 0) T.on.kick(r, n[0] * u * 1.3, n[1] * u * 1.3); };
-    T.on.squeeze = (j, r) => { ctx.sound?.boing(near(j.x, j.y)); down(r, 'squeeze'); };
+    T.on.squeeze = (j, r) => { if (again(r)) return; ctx.sound?.boing(near(j.x, j.y)); down(r, 'squeeze'); };
     T.on.gun = (g) => ctx.sound?.gun(near(g.x, g.y));
-    T.on.creak = (g) => { ctx.sound?.groan(1); shake(0.25); say('creak', g); };
-    T.on.off = (g) => { ctx.sound?.crack(1); shake(0.5); };
-    T.on.landed = (g, x, y) => { say('head', g); ctx.sound?.whoomph(); shake(1); for (let i = 0; i < 4; i++) burst(x, y, L.terrainHeight(x, y), 1.4); };
-    T.on.bound = (g, x, y, v) => { ctx.sound?.crump(Math.min(1, v / 8)); shake(Math.min(0.7, v / 12)); burst(x, y, L.terrainHeight(x, y), 0.8); };
+    // (With friends it may be somebody else he's coming down on.)
+    const by = (x, y) => (this.guests ? near(x, y) : 1);
+    T.on.creak = (g) => { const k = by(g.x, g.y); ctx.sound?.groan(k); shake(0.25 * k); if (k > 0.3) say('creak', g); };
+    T.on.off = (g) => { const k = by(g.x, g.y); ctx.sound?.crack(k); shake(0.5 * k); };
+    T.on.landed = (g, x, y) => { const k = by(x, y); if (!this.guests || (k > 0.2 && me.s > g.head.s)) say('head', g); if (k > 0.1) ctx.sound?.whoomph(); shake(k); for (let i = 0; i < 4; i++) burst(x, y, L.terrainHeight(x, y), 1.4); };
+    T.on.bound = (g, x, y, v) => { const k = by(x, y); ctx.sound?.crump(k * Math.min(1, v / 8)); shake(k * Math.min(0.7, v / 12)); burst(x, y, L.terrainHeight(x, y), 0.8); };
     T.on.rolling = (g, x, y, dt) => { shake(0.42 * clamp(1 - g.roll.near / 26, 0, 1)); if (Math.random() < dt * 16) burst(x, y, L.terrainHeight(x, y) - 0.3, 0.3); };
-    T.on.rolled = (g, r) => { ctx.sound?.crump(near(r.x, r.y)); down(r, 'ball'); };
-    T.on.burst = (g, x, y) => { const z = L.terrainHeight(x, y); ctx.sound?.whoomph(); shake(0.8 * near(x, y)); for (let i = 0; i < 7; i++) burst(x + (i - 3) * 1.1, y, z + (i % 3) * 2, 1.6); ctx.puffs.burst(x, -y, z + 3, 160, 2.4); say('burst', g); };
+    T.on.rolled = (g, r) => { if (again(r)) return; ctx.sound?.crump(near(r.x, r.y)); down(r, 'ball'); };
+    T.on.burst = (g, x, y) => { const z = L.terrainHeight(x, y); if (by(x, y) > 0.1) ctx.sound?.whoomph(); shake(0.8 * near(x, y)); for (let i = 0; i < 7; i++) burst(x + (i - 3) * 1.1, y, z + (i % 3) * 2, 1.6); ctx.puffs.burst(x, -y, z + 3, 160, 2.4); say('burst', g); };
     return T;
   }
   // Somebody lying about, up against a wall right across the run at s (way: -1, he's above it): that's as far as he goes.
@@ -331,7 +349,7 @@ export class Race {
     for (const o of this.all) {
       if (o === r || o.finished) continue;
       const ds = o.s - at, dw = o.w - w, ov = (o.vx * s.vx + o.vy * s.vy) / (v || 1), still = o.state !== 'ski' && !o.up;
-      if (o.chuck && r.pushy > 0.4 && o.up && Math.abs(ds) < 3.5 && Math.abs(dw) < 3.4 && r.cool <= 0 && Math.sin(this.t * 0.9 + r.i * 2.1) > 1 - r.pushy * 1.3) { to = o.w; shove = true; break; }
+      if ((o.chuck || o.friend) && r.pushy > 0.4 && o.up && Math.abs(ds) < 3.5 && Math.abs(dw) < 3.4 && r.cool <= 0 && Math.sin(this.t * 0.9 + r.i * 2.1) > 1 - r.pushy * 1.3) { to = o.w; shove = true; break; }
       if (ds < 0.3 || ds > (still ? 4 + v * 0.9 : 9) || Math.abs(dw) > 1.6 || v - ov < (still ? 0 : 0.6)) continue;
       const side = Math.abs(o.w) > out - 1.4 ? -Math.sign(o.w) : dw === 0 ? (r.i % 2 ? 1 : -1) : -Math.sign(dw);
       to = o.w + side * 2; break;
@@ -349,7 +367,7 @@ export class Race {
     // How fast can the next stretch be taken? (And flat out, how fast do they dare?)
     let most = 0; for (let d = 4; d < 8 + v * 1.1; d += 4) most = Math.max(most, Math.abs(R.bendAt?.(at + d) ?? 0) * (1 - 0.25 * d / (8 + v * 1.1)));
     // (They pull themselves together when he's well ahead, and look round for him when they are: the race stays a race.)
-    const push = clamp((this.chuck.s - at) / 45, -1.7, 1.5) + (r.chasing > 0 ? 0.3 : 0), dare = DARE[0] + DARE[1] * r.skill * r.form + DARE[2] * push;
+    const push = clamp((this.pace - at) / 45, -1.7, 1.5) + (r.chasing > 0 ? 0.3 : 0), dare = DARE[0] + DARE[1] * r.skill * r.form + DARE[2] * push;
     if (T?.slippery) for (const q of T.slicks) if (at > q.from - 8 - v && at < q.to && r.to > q.across[0] - 1 && r.to < q.across[1] + 1) most = Math.max(most * 1.5, 0.012);   // (gently, over the ice)
     const can = Math.min(dare + 1.5, (BEND[0] + BEND[1] * r.skill * r.form + BEND[2] * push) * Math.sqrt(0.03 / Math.max(most, 1e-4)));
     if (r.dash) { st.y = v < 27 ? 1 : 0; return; }
@@ -363,7 +381,7 @@ export class Race {
     const { L, slide: A } = this, R = L.run, s = r.skis.s, st = r.player.stick, k = r.player.keys, half = L.ravine.half, look = clamp(v * 0.7, 7, 18), far = 10 + v * 1.45;
     r.blurT -= dt; if (r.blurT <= 0) { r.blurT = 1 + Math.random() * 2; r.route = clamp(r.route + (Math.random() - 0.5) * 0.9, -0.7, 0.7); r.slip = (Math.random() - 0.5) * 2.4 * (1.15 - r.skill); }
     // (Whoever's by him, and that sort, leans on him.)
-    const me = this.chuck, shove = r.pushy > 0.4 && me.up && Math.abs(me.s - at) < 3.5 && Math.abs(me.w - w) < 3.4 && r.cool <= 0 && Math.sin(this.t * 0.9 + r.i * 2.1) > 1 - r.pushy * 1.3;
+    const me = this.guests?.nearest(at) ?? this.chuck, shove = r.pushy > 0.4 && me.up && Math.abs(me.s - at) < 3.5 && Math.abs(me.w - w) < 3.4 && r.cool <= 0 && Math.sin(this.t * 0.9 + r.i * 2.1) > 1 - r.pushy * 1.3;
     if ((r.seekT -= dt) <= 0) {
       r.seekT = 0.12 + Math.random() * 0.06;
       const like = R.centre(at + far) + r.route * half(at + far); let best = 1e9, to = w; r.tight = 0;
@@ -385,7 +403,7 @@ export class Race {
     const [px, py] = R.at(at + look, r.to), want = Math.atan2(py - s.y, px - s.x), off = wrap(want - Math.atan2(s.vy, s.vx || 1e-3)), offH = wrap(want - s.h);
     st.x = clamp(-(v > 4 ? 0.65 * off + 0.35 * offH : offH) * 4, -1, 1);
     // (Flat out, but for the trees; and nobody brakes for the crevasse.)
-    const push = clamp((me.s - at) / 45, -1.7, 1.5) + (r.chasing > 0 ? 0.6 : 0) + (A && at - A.at(w) < 32 ? 0.9 : 0), leap = L.ravine.gaps?.[0], jump = leap && at > leap.at - 130 && at < leap.at + 5;
+    const push = clamp((this.pace - at) / 45, -1.7, 1.5) + (r.chasing > 0 ? 0.6 : 0) + (A && at - A.at(w) < 32 ? 0.9 : 0), leap = L.ravine.gaps?.[0], jump = leap && at > leap.at - 130 && at < leap.at + 5;
     const can = Math.max(jump ? 24 : 0, (DARE[0] + DARE[1] * r.skill * r.form + DARE[2] * push) * (r.tight > 12 && !jump ? 0.8 : 1));
     st.y = v > can + 5 ? -1 : v > can + 2 ? -0.6 : v < can && (jump || r.nerve > 0.4 + 0.5 * Math.abs(st.x)) ? 1 : 0;
     if (v < 11 && Math.abs(st.x) < 0.5) { k.add('KeyJ'); st.y = 0; }
@@ -397,6 +415,8 @@ export class Race {
     for (const r of all) if (!(Math.hypot(r.x - r.lx, r.y - r.ly) < 4)) { r.lx = r.x; r.ly = r.y; r.lz = r.z; }   // (just put here, not come here)
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const a = all[i], b = all[j]; if (a.state === 'hop' || b.state === 'hop' || a.out || b.out) continue;
+      // (Racing friends: whoever's on their own screen feels it there, at once, and tells the rest: guests.js. Two who are both elsewhere are none of this one's business.)
+      const other = a.far || b.far; if (other && !a.chuck) continue;
       const ra = this.wide(a), rb = this.wide(b), reach = ra + rb; let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), dz = b.z - a.z, gone = 0;
       // Did they meet on the way here? (Going past somebody standing still it's a metre or more a frame: looked at only where
       // he ends up, he'd be through them, or half through, and out the other side.)
@@ -405,21 +425,23 @@ export class Race {
         const u = (-bb - Math.sqrt(bb * bb - mm * cc)) / mm;
         if (u <= 1) { const oz = b.lz - a.lz; gone = 1; dx = ox + mx * u; dy = oy + my * u; dz = oz + (dz - oz) * u; d = reach - 1e-6; }
       }
-      if (d > reach || dz > (a.chuck ? CHUCK_TALL : TALL) * (this.low(a) ? 0.45 : 1) || -dz > TALL * (this.low(b) ? 0.45 : 1)) continue;
+      if (d > reach || dz > (a.chuck || a.friend ? CHUCK_TALL : TALL) * (this.low(a) ? 0.45 : 1) || -dz > TALL * (this.low(b) ? 0.45 : 1)) continue;
       // Down on top of somebody: they're flattened, and it's a springboard.
       const top = dz < -0.7 && a.vz < b.vz - 1.5 ? [a, b] : dz > 0.7 && b.vz < a.vz - 1.5 ? [b, a] : null;
-      if (top && top[0].skis.on && top[0].skis.s.air) { this.squash(...top); continue; }
+      if (top && top[0].skis.on && top[0].skis.s.air) { if (!top[0].friend) this.squash(...top); continue; }
       const nx = d > 1e-3 ? dx / d : 1, ny = d > 1e-3 ? dy / d : 0, into = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny, over = reach - d;
       const ma = 1 / this.mass(a), mb = 1 / this.mass(b), all_ = ma + mb;
       // (Put where they'd be, just touching.)
       const sx = gone ? a.x + nx * reach - b.x : nx * over, sy = gone ? a.y + ny * reach - b.y : ny * over;
-      this.shift(a, -sx * ma / all_, -sy * ma / all_); this.shift(b, sx * mb / all_, sy * mb / all_);
+      if (other) { const k = b.friend && b.up ? ma / all_ : 1; this.shift(a, -sx * k, -sy * k); }   // (a's him: he's always first)
+      else { this.shift(a, -sx * ma / all_, -sy * ma / all_); this.shift(b, sx * mb / all_, sy * mb / all_); }
       if (into <= 0) continue;
       const J = (1 + BOUNCE) * into / all_, ka = J * ma, kb = J * mb;
       // (Shoulder to shoulder there's more in it than how fast they met: whoever's steering into it is leaning too.)
       const lean = (r, s) => { const q = r.skis; if (!q.on || q.s.air) return 0; const side = -Math.sin(q.s.h) * nx + Math.cos(q.s.h) * ny; return Math.max(0, -q.s.steer * side * s) * 1.6; };
       const la = lean(a, 1), lb = lean(b, -1);
-      this.push(a, -nx, -ny, ka + lb * ma, into + lb, b); this.push(b, nx, ny, kb + la * mb, into + la, a);
+      if (other) { if (!this.guests.bump(b, nx, ny, [ka + lb * ma, into + lb], [kb + la * mb, into + la])) continue; }
+      else { this.push(a, -nx, -ny, ka + lb * ma, into + lb, b); this.push(b, nx, ny, kb + la * mb, into + la, a); }
       const hit = into + la + lb;
       if (hit > 1 && (a.chuck || b.chuck || Math.min(a.near ?? 99, b.near ?? 99) < 30)) this.ctx.sound?.bump(Math.min(1, hit / 10) * (a.chuck || b.chuck ? 1 : 0.4));
       if (hit > 2) this.ctx.puffs.burst((a.x + b.x) / 2, -(a.y + b.y) / 2, (a.z + b.z) / 2 + 0.7, Math.round(Math.min(40, hit * 4)), Math.min(1.2, 0.3 + hit / 14));
@@ -427,7 +449,7 @@ export class Race {
   }
   // (Where everyone was, for the next frame.)
   mark() { for (const r of this.all) { r.lx = r.x; r.ly = r.y; r.lz = r.z; } }
-  wide(r) { return r.chuck ? CHUCK_WIDE : r.state === 'ski' ? WIDE : 0.5; }
+  wide(r) { return r.chuck || r.friend ? CHUCK_WIDE : r.state === 'ski' ? WIDE : 0.5; }
   low(r) { return r.chuck ? !!this.ctx.player.tumble : r.state !== 'ski'; }
   mass(r) { return r.chuck && !r.up && !this.ctx.player.tumble ? 6 : r.mass; }
   shift(r, dx, dy) {
@@ -442,20 +464,21 @@ export class Race {
     if (r.chuck && !r.up) { const g = this.ctx.player.rag; if (this.ctx.player.tumble && g.q && !g.driven) for (const q of g.q) { q.x -= nx * dv * (g.h ?? 1 / 240); q.z += ny * dv * (g.h ?? 1 / 240); } return; }
     const s = r.skis.s; s.vx += nx * dv; s.vy += ny * dv; r.vx = s.vx; r.vy = s.vy;
     // (Somebody he's just sent flying, flying into somebody else: that's his doing too.)
-    const his = !!by && (by.chuck || (by.state === 'down' && this.t - by.bowledAt < 3));
+    const his = !!by && (by.chuck || by.friend || (by.state === 'down' && this.t - by.bowledAt < 3));
     // (Among themselves they're used to elbows, all the more so at the start, where nobody goes over.)
     if (!r.chuck && !his && this.t < (this.slide ? 7 : 4)) return;
-    const limit = r.chuck ? CHUCK_TOPPLE : his ? TOPPLE : TOPPLE * 1.7, low = by && this.low(by) ? 0.75 : 1;   // (somebody lying in the snow is easier to trip over)
+    const limit = r.chuck ? (by?.friend ? PAL_TOPPLE : CHUCK_TOPPLE) : his ? TOPPLE : TOPPLE * 1.7, low = by && this.low(by) ? 0.75 : 1;   // (somebody lying in the snow is easier to trip over)
     r.wobble += hard / (limit * low) * (s.air ? 1.3 : 1); r.hoo?.knock(hard, nx, ny);
-    if (r.chuck) { const P = this.ctx.player; P.camShake = Math.max(P.camShake ?? 0, Math.min(0.8, hard / 12)); if (r.wobble >= 1) { r.wobble = 0; r.skis.crash('hoo'); this.ctx.onHit?.('hoo', by); } return; }
-    if (r.wobble >= 1) { r.byChuck = his; r.blow = { nx, ny, hard }; r.skis.crash('hoo'); }
+    if (r.chuck) { const P = this.ctx.player; P.camShake = Math.max(P.camShake ?? 0, Math.min(0.8, hard / 12)); if (r.wobble >= 1) { r.wobble = 0; r.skis.crash(by?.friend ? 'pal' : 'hoo'); this.ctx.onHit?.('hoo', by); } return; }
+    if (r.wobble >= 1) { r.byChuck = his && !by.friend; r.blow = { nx, ny, hard }; r.skis.crash('hoo'); }
     else if (by?.chuck && hard > 1.2) this.shout(r, 'oi');
   }
   // Landed on from above.
   squash(a, b) {
-    const s = a.skis.s; s.vz = Math.max(5.5, -s.vz * 0.55); s.z = Math.max(s.z, b.z + 1.2); a.z = s.z; a.vz = s.vz; if (a.chuck) this.ctx.onHit?.('bounce', b);
+    if (b.far) { if (!this.guests.bump(b)) return; }
+    const s = a.skis.s; if (!a.far) { s.vz = Math.max(5.5, -s.vz * 0.55); s.z = Math.max(s.z, b.z + 1.2); a.z = s.z; a.vz = s.vz; } if (a.chuck) this.ctx.onHit?.('bounce', b);
     this.ctx.sound?.boing(a.chuck || b.chuck ? 1 : 0.3); this.ctx.puffs.burst(b.x, -b.y, b.z + 0.3, 40, 1);
-    if (b.chuck) { if (b.up) { b.skis.crash('hoo'); this.ctx.onHit?.('hoo', a); } } else if (b.state === 'ski') { b.byChuck = !!a.chuck; b.blow = { nx: 0, ny: 0, hard: 6 }; b.skis.crash('hoo'); }
+    if (b.chuck) { if (b.up) { b.skis.crash('hoo'); this.ctx.onHit?.('hoo', a); } } else if (b.state === 'ski' && !b.far) { b.byChuck = !!a.chuck; b.blow = { nx: 0, ny: 0, hard: 6 }; b.skis.crash('hoo'); }
   }
   // A Hoo comes off their skis, for whatever reason: the skis go flying, and so do they.
   fall(r) {
@@ -481,7 +504,7 @@ export class Race {
   bowled() { return this.racers.filter((r) => r.state === 'down' && this.t - r.bowledAt < 3).length; }
 
   // How it ended, for him.
-  result() { const me = this.chuck, first = this.racers.filter((r) => r.finished).sort((a, b) => a.finished - b.finished)[0]; return { lost: this.guests ? 0 : this.racers.filter((r) => r.out).length, place: me.rank, of: this.all.length, downed: me.downed, winner: first ?? null, by: first ? me.finished - first.finished : 0 }; }
+  result() { const me = this.chuck, first = this.racers.filter((r) => r.finished).sort((a, b) => a.finished - b.finished)[0]; return { lost: this.racers.filter((r) => r.out).length, place: me.rank, of: this.all.length, downed: me.downed, winner: first ?? null, by: first ? me.finished - first.finished : 0 }; }
 }
 // (Stand-ins, for tests.)
 const thing = () => ({ position: { copy() {}, clone: () => new Vector3() }, quaternion: { copy() {}, clone: () => ({ setFromUnitVectors() {}, premultiply() {}, setFromEuler() {} }) }, visible: false });

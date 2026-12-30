@@ -247,7 +247,7 @@ const goalsOf = (id) => courses.find((c) => c.id === id)?.medals;
 // (The Hoos he races, on a course with a race.)
 let hooGear = null, makeHoo = null;
 if (L.course.race) { const { Hoo, HooGear } = await import('./hoo.js'); hooGear = new HooGear(scene, L.course.race.field); makeHoo = (spec, i) => new Hoo(i, scene, hooGear); }
-const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, me, goals: goalsOf(course.id), onHome: (end) => { home(end); lobby?.home(end); }, onResults: (end) => { lobby?.done(); show('results'); results.show(end); }, onRail: (on, r) => sound.rail(on, r?.box) });
+const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fade, touch, makeHoo, me, goals: goalsOf(course.id), onHome: (end) => { home(end); lobby?.home(end); }, onResults: (end) => { lobby?.done(); show('results'); results.show(end); }, onOut: (over) => lobby?.lost(over), onRail: (on, r) => sound.rail(on, r?.box) });
 // (In the dark, by his lamp: before any material's made, so each knows what light there is.)
 const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.lamp, { scene, player, hemi, sun, sky: scenery.sky, lite }) : null;
 
@@ -335,16 +335,25 @@ function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctl
 let picked = course.id;
 const bestOn = (id) => { const best = records(), t = best[`time.${id}`], place = best[`place.${id}`], pts = best[`score.${id}`]; return pts ? `${num(pts)} points` : t ? `${place ? ordinal(place) + ', ' : ''}${clock(t)}` : ''; };
 const medalOn = (id) => { const r = records(); return medalFor(goalsOf(id), { place: r[`place.${id}`], time: r[`time.${id}`], score: r[`score.${id}`] }); };
-const ski = () => { if (picked === course.id && lobby?.on) lobby.gather(); else if (picked === course.id) { closeCard(); run.toTop(); } else goTo(picked); };
+// (withPals: only the ones that can be raced with friends; and that's what they're picked for.)
+let withPals = false;
+const pals = () => { if (picked === course.id) { if (lobby.on) lobby.gather(); else lobby.open(); } else if (lobby?.on) lobby.take(picked); else goTo(picked, 'new'); };
+const ski = () => { if (withPals) pals(); else if (picked === course.id && lobby?.on) lobby.gather(); else if (picked === course.id) { closeCard(); run.toTop(); } else goTo(picked); };
 function pick(id) {
   picked = id; const c = courses.find((q) => q.id === id), best = bestOn(id);
   for (const b of $('courseList').children) b.setAttribute('aria-pressed', b.dataset.course === id);
-  $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet'; $('pickGo').textContent = id !== course.id ? 'Ski it' : lobby?.on ? 'To your friends' : 'Start again'; $('pickPals').hidden = id !== PALS || !!lobby?.on;
+  $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet';
+  // (With friends there, wherever it is it's all of them.)
+  const here = id === course.id, on = !!lobby?.on; $('pickGo').hidden = withPals; $('pickGo').textContent = !here ? 'Ski it' : on ? 'To your friends' : 'Start again';
+  $('pickPals').hidden = !c.race || (on && !withPals); $('pickPals').disabled = on && !here && lobby.busy; $('pickPals').textContent = !on ? 'Race friends' : here ? 'To your friends' : lobby.busy ? 'They’re still racing' : 'Take everyone here';
 }
+const shown = () => (withPals ? courses.filter((c) => c.race) : courses);
 // (after: he's just been down one, and this is what it was worth: its poster gets a stamp, and the next is picked for him.)
-function openCourses(after = null) {
+// (friends: the ones for racing friends, or not; as it was, if nobody says.)
+function openCourses(after = null, friends = !!lobby?.on) {
+  withPals = friends; $('wallTitle').textContent = friends ? 'With friends' : 'Pick a course'; $('wallPals').setAttribute('aria-pressed', friends); $('wallPals').querySelector('use').setAttribute('href', friends ? '#i-peak' : '#i-pals'); $('wallPals').lastElementChild.textContent = friends ? 'All courses' : 'Play with friends';
   const list = $('courseList'); list.textContent = '';
-  for (const c of courses) {
+  for (const c of shown()) {
     const b = document.createElement('button'), name = document.createElement('b'), kind = document.createElement('small'), best = bestOn(c.id);
     b.className = dark.has(c.id) ? 'poster dark' : 'poster'; b.dataset.course = c.id; b.innerHTML = poster(c.id); name.textContent = c.name; kind.textContent = c.kind; name.append(kind); b.append(name);
     if (best) { const t = document.createElement('i'); t.textContent = best; b.append(t); }
@@ -352,9 +361,9 @@ function openCourses(after = null) {
     tapScroll(b, () => { if (picked === c.id) ski(); else pick(c.id); });
     list.append(b);
   }
-  const done = courses.filter((c) => bestOn(c.id)), i = courses.findIndex((c) => c.id === course.id), round = [...courses.slice(i + 1), ...courses.slice(0, i)];
-  $('courseTally').textContent = done.length ? `${done.length} of ${courses.length} skied` : '';
-  pick(after ? (round.find((c) => !done.includes(c)) ?? round[0]).id : course.id); show('courses');
+  const all = shown(), done = courses.filter((c) => bestOn(c.id)), i = all.findIndex((c) => c.id === course.id), round = [...all.slice(i + 1), ...all.slice(0, Math.max(0, i))];
+  $('courseTally').textContent = friends ? '' : done.length ? `${done.length} of ${courses.length} skied` : '';
+  pick(after ? (round.find((c) => !done.includes(c)) ?? round[0]).id : i < 0 ? all[0].id : course.id); show('courses');
   list.querySelector('[aria-pressed="true"]').scrollIntoView({ block: after ? 'center' : 'nearest' });
 }
 // Over the line: paper in the air, and the map of his run begun. When he's come to a stop, it's shown (run.js, results.js).
@@ -381,7 +390,7 @@ addEventListener('keydown', (e) => {
     if (results.open) { results.stay = true; const k = e.key === 'Enter' || e.key === 'Escape' ? 'courses' : e.code === 'KeyR' ? 'again' : null; if (k) { e.preventDefault(); results.on[k](); } else if (e.key === ' ') results.skip(); return; }
     const open = $('courses').classList.contains('on'), across = open && /^Arrow/.test(e.key) ? getComputedStyle($('courseList')).gridTemplateColumns.split(' ').length : 0;
     const step = across && { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key];
-    if (step) { e.preventDefault(); const to = courses[courses.findIndex((c) => c.id === picked) + step]; if (to) { pick(to.id); $('courseList').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); } }
+    if (step) { e.preventDefault(); const all = shown(), to = all[all.findIndex((c) => c.id === picked) + step]; if (to) { pick(to.id); $('courseList').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); } }
     else if (across === 0 && /^Arrow(Left|Right)$/.test(e.key) && $('who').classList.contains('on')) { const all = [...$('whoList').children], i = all.findIndex((b) => b.dataset.who === me.id); become(all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].dataset.who); }
     else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (open && e.key === 'Enter') ski(); else closeCard(); }
     return;
@@ -422,13 +431,15 @@ const closeCard = () => {
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
 tap($('tbCourses'), () => openCourses());
+tap($('tbPals'), () => { if (lobby?.on && !lobby.racing) lobby.gather(); else openCourses(null, true); });
+tapScroll($('wallPals'), () => openCourses(null, !withPals));
 tapScroll($('coursesDone'), closeCard);
 tapScroll($('pickGo'), ski);
-// Racing friends (lobby.js): on the one course, so far. (?room=…: he's been asked to one. 'new': he's just asked for one.)
-const PALS = 'the-hootenanny'; let asked = params.get('room');
-if (course.id === PALS) lobby = new (await import('./lobby.js')).Lobby({ run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), dress: (await import('./pals.js')).dresser(scene), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined });
+// Racing friends (lobby.js): on any course that's a race. (?room=…: he's been asked to one. 'new': he's just asked for one.)
+let asked = params.get('room');
+if (course.race) lobby = new (await import('./lobby.js')).Lobby({ run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), dress: (await import('./pals.js')).dresser(scene), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined, course, known: (id) => courses.some((c) => c.id === id && c.race), go: goTo, change: () => openCourses(null, true) });
 else asked = null;
-tapScroll($('pickPals'), () => { if (lobby) lobby.open(); else goTo(PALS, 'new'); });
+tapScroll($('pickPals'), () => { if (!$('pickPals').disabled) pals(); });
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
 $('setSound').setAttribute('aria-checked', sound.on);
 tapScroll($('setMusic'), () => { sound.unlock(); music.setOn(!music.on); $('setMusic').setAttribute('aria-checked', music.on); });

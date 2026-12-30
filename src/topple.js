@@ -48,9 +48,11 @@ export class Falls {
     const f = this.frame(c.at, c.side, c.out, ((c.turn ?? 0) * Math.PI) / 180), q = { ...f, g, s: c.at, side: c.side, i: this.trees.length, len: c.len, r: c.r ?? 0.48, lean: c.lean ?? 0.16, turn: rand() };
     q.z += STUMP; q.falls = fallTime(q.lean, NUDGE, q.len); g.falls = q.falls; g.trees.push(q); this.trees.push(q);
   }
-  reset() {
-    for (const g of this.groups) Object.assign(g, { state: 'up', warned: 0, when: (g.c.when ?? 0.2) + rnd(0.22), front: null, v: 0 });
-    for (const q of this.slabs) Object.assign(q, { state: 'up', a: q.lean, w: 0, due: null, crack: 0 });
+  // rand: when they'll go. prey: who they're meant for (race.js's HIM: him; or, racing friends, guests.js's).
+  reset(rand = Math.random, prey = null) {
+    this.prey = prey;
+    for (const g of this.groups) Object.assign(g, { state: 'up', warned: 0, when: (g.c.when ?? 0.2) + (rand() * 2 - 1) * 0.22, front: null, v: 0 });
+    for (const q of this.slabs) Object.assign(q, { state: 'up', a: q.lean, w: 0, due: null, crack: 0, late: rand() });
     for (const q of this.trees) Object.assign(q, { state: 'up', a: q.lean, w: 0, due: null, crack: 0, bounced: 0 });
     this.clumps.reset(); this.changed = true; this.t = 0;
   }
@@ -70,22 +72,25 @@ export class Falls {
   watch(g, dt, all, me) {
     if (g.kind === 'canyon') return this.chase(g, dt, me);
     let soon = Infinity;
-    for (const r of g.c.first ? all : [me]) { if (r.s === undefined || r.finished || r.out || !(r.chuck ? r.up : r.state === 'ski')) continue; const gap = g.from - r.s; if (gap > -2) soon = Math.min(soon, gap / Math.max(9, Math.hypot(r.vx, r.vy))); }
+    for (const r of g.c.first ? all : [this.prey?.mark(g) ?? me]) { if (r.s === undefined || r.finished || r.out || !(r.chuck ? r.up : r.state === 'ski')) continue; const gap = g.from - r.s; if (gap > -2) soon = Math.min(soon, gap / Math.max(9, Math.hypot(r.vx, r.vy))); }
     const left = soon - g.falls - g.when; if (left > WARN) return;
     if (!g.warned) { g.warned = 1; this.on.warn?.(g); }
     for (const q of [...g.slabs, ...g.trees]) { q.crack = Math.max(q.crack, clamp(1 - left / WARN, 0, 1) * 0.6); q.a = q.lean + 0.006 * Math.sin(this.t * 31 + q.i); this.changed = true; }
-    if (left > 0) return;
-    g.state = 'going'; this.on.go?.(g); const n = g.slabs.length;
-    for (const q of g.trees) q.due = 0; g.slabs.forEach((q, i) => { q.due = ((g.c.order ?? 1) > 0 ? i : n - 1 - i) * STEP + Math.random() * 0.06; });
+    if (left <= 0) this.loose(g);
+  }
+  // There it goes.
+  loose(g) {
+    if (g.state !== 'up') return; g.state = 'going'; this.on.go?.(g); const n = g.slabs.length;
+    for (const q of g.trees) q.due = 0; g.slabs.forEach((q, i) => { q.due = ((g.c.order ?? 1) > 0 ? i : n - 1 - i) * STEP + q.late * 0.06; });
   }
   // The walls going one after another, from the top, a wave of it behind him. (front: where it has got to; each lets go so as to land as it gets there.)
-  chase(g, dt, me) {
-    const { from, to, speed, lead } = g.c;
-    if (g.state === 'up') { if (!me.up || me.s < from - 2 || me.s > to) return; g.state = 'going'; g.front = me.s - lead; g.v = speed[0]; this.on.go?.(g); }
+  chase(g, dt, him) {
+    const { from, to, speed, lead } = g.c, P = this.prey, me = g.state === 'up' ? P?.lead() ?? him : P?.rear(g.front) ?? him;
+    if (g.state === 'up') { if (!me.up || me.s < from - 2 || me.s > to) return; g.state = 'going'; g.front = (P?.rear(me.s - 40) ?? me).s - lead; g.v = speed[0]; this.on.go?.(g); }
     // (It keeps up with him, near enough to be heard, but if he dawdles it has him.)
     const ahead = me.s - g.front; g.v += (speed[1] - g.v) * Math.min(1, dt * 0.6); g.front += g.v * (me.up ? clamp(1 + (ahead - lead) / 14, 1, 1.8) : 1) * dt;
     for (const q of g.slabs) if (q.due === null && q.state === 'up') { const left = (q.s - g.front - (q.turn > 0.87 ? 24 : 0)) / g.v - q.falls;   // (a few can't wait)
-      if (left < WARN) { q.crack = Math.max(q.crack, 0.6 * (1 - left / WARN)); this.changed = true; } if (left <= 0) q.due = Math.random() * 0.08; }
+      if (left < WARN) { q.crack = Math.max(q.crack, 0.6 * (1 - left / WARN)); this.changed = true; } if (left <= 0) q.due = q.late * 0.08; }
     if (g.front > to + 10) g.state = 'done';
   }
 

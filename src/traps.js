@@ -12,7 +12,7 @@
 //            { kind: 'jaws', at: [s, …], deep, high, period (s), lag: how much later each shuts than the one before }: blocks of ice that meet in the middle,
 //            { kind: 'guns', at: [[s, side], …], push (m/s2), period: snow cannons, that blow him across },
 //            { kind: 'giant', at, to, r, lead, speed: [at first, later] }: a snowman to be skied through, whose head comes off, and after him, as far as to]
-const G = 16, HALF = 0.42, TALL = 1.75, DUCK = 0.65, BROAD = 7.6;   // (HALF: half how wide a skier is; BROAD: half the corridor)
+const BEAT = 1 / 60, G = 16, HALF = 0.42, TALL = 1.75, DUCK = 0.65, BROAD = 7.6;   // (HALF: half how wide a skier is; BROAD: half the corridor)
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), rnd = (k) => (Math.random() * 2 - 1) * k, mod = (v, n) => ((v % n) + n) % n;
 const smooth = (a, b, v) => { const k = clamp((v - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
 const up = (r) => !r.out && (r.chuck ? r.up : r.state === 'ski');
@@ -62,21 +62,28 @@ class Baubles {
     Object.assign(this, { T, c, arm: c.arm ?? 9, r: c.r ?? 1.6, swing: c.swing ?? 0.95 }); this.from = c.at[0] - 2; this.to = c.at.at(-1) + 2; this.pivot = this.arm + this.r + 0.4;
     this.list = c.at.map((s, i) => ({ s, i, ...T.at(s, 0) }));
   }
-  reset() { for (const b of this.list) { const p = Math.random() * 6.283; b.a = this.swing * Math.sin(p); b.v = this.swing * Math.sqrt(G / this.arm) * Math.cos(p); b.rung = 0; } }
+  reset() { for (const b of this.list) { const p = this.T.rand() * 6.283; b.a = this.swing * Math.sin(p); b.v = this.swing * Math.sqrt(G / this.arm) * Math.cos(p); b.rung = 0; b.n = 0; b.beat = [b.a, b.v]; } }
+  swung(a, v, h) { const most = (2 * G / this.arm) * (1 - Math.cos(this.swing)); v -= (G / this.arm) * Math.sin(a) * h; a += v * h; return [a, v * (1 + clamp((most - v * v - (2 * G / this.arm) * (1 - Math.cos(a))) / most, -1, 1) * 0.8 * h)]; }
+  // (By the clock, not by how they've been knocked: the same on everyone's screen.)
+  tick(b) { for (const n = Math.floor(this.T.t / BEAT); b.n < n; b.n++) b.beat = this.swung(...b.beat, BEAT); [b.a, b.v] = this.swung(...b.beat, Math.max(0, this.T.t - b.n * BEAT)); }
   place(b, a = b.a) { return { w: this.arm * Math.sin(a), z: b.z + this.pivot - this.arm * Math.cos(a) }; }
   // Where it'll be t seconds from now.
   then(b, t) { let { a, v } = b; const n = Math.max(1, Math.ceil(t / 0.08)), h = t / n; for (let i = 0; i < n; i++) { v -= (G / this.arm) * Math.sin(a) * h; a += v * h; } return this.arm * Math.sin(a); }
   update(dt, all) {
     const most = (2 * G / this.arm) * (1 - Math.cos(this.swing));
     for (const b of this.list) {
-      const n = Math.ceil(dt / 0.02), h = dt / n; for (let i = 0; i < n; i++) { b.v -= (G / this.arm) * Math.sin(b.a) * h; b.a += b.v * h; }
-      const has = b.v * b.v + (2 * G / this.arm) * (1 - Math.cos(b.a)); b.v *= 1 + clamp((most - has) / most, -1, 1) * 0.8 * dt; b.rung = Math.max(0, b.rung - dt);
+      if (this.T.clock) this.tick(b);
+      else {
+        const n = Math.ceil(dt / 0.02), h = dt / n; for (let i = 0; i < n; i++) { b.v -= (G / this.arm) * Math.sin(b.a) * h; b.a += b.v * h; }
+        const has = b.v * b.v + (2 * G / this.arm) * (1 - Math.cos(b.a)); b.v *= 1 + clamp((most - has) / most, -1, 1) * 0.8 * dt;
+      }
+      b.rung = Math.max(0, b.rung - dt);
       const { w, z } = this.place(b), bv = b.v * this.arm * Math.cos(b.a);
       for (const r of all) {
         if (!up(r) || b.s < r.ps - this.r - 1 || b.s > r.s + this.r + 1) continue;
         const k = clamp((b.s - r.ps) / (r.s - r.ps || 1), 0, 1), ds = r.ps + (r.s - r.ps) * k - b.s, dw = r.pw + (r.w - r.pw) * k - w, dz = clamp(z, r.z, r.z + tall(r)) - z, d = Math.hypot(ds, dw, dz); if (d > this.r + HALF) continue;
         const flat = Math.hypot(ds, dw) || 1e-3, ns = ds / flat, nw = dw / flat, { u, v } = this.T.along(r), into = -(u * ns + (v - bv) * nw); this.T.shove(r, ns * (this.r + HALF - d), nw * (this.r + HALF - d)); if (into <= 0.5) continue;
-        b.v -= (into * nw * 0.35) / this.arm; b.rung = 1.2; this.T.kick(r, ns * into * 1.15, nw * into * 1.15); this.T.on.bauble?.(b, r, into, w, z);
+        if (!this.T.clock) b.v -= (into * nw * 0.35) / this.arm; b.rung = 1.2; this.T.kick(r, ns * into * 1.15, nw * into * 1.15); this.T.on.bauble?.(b, r, into, w, z);
       }
     }
   }
@@ -89,11 +96,11 @@ class Baubles {
 // ---------- poles going round a post ----------
 class Sweeper {
   constructor(T, c) { Object.assign(this, { T, c, at: c.at, arms: c.arms ?? 3, len: c.len ?? 7.2, high: c.high ?? 0.6, speed: c.speed ?? 1.25 }); this.from = c.at - this.len; this.to = c.at + this.len; Object.assign(this, T.at(c.at, 0)); }
-  reset() { this.a = Math.random() * 6.283; }
+  reset() { this.a = this.from0 = this.T.rand() * 6.283; }
   // How far (radians) from the nearest arm the way (ds, dw) from the post is, with the arms at a: + the arm's yet to come to it.
   off(ds, dw, a) { const gap = 6.2832 / this.arms, q = mod(Math.atan2(dw, ds) - a, gap); return this.speed > 0 ? (q > gap / 2 ? q - gap : q) : q > gap / 2 ? gap - q : -q; }
   update(dt, all) {
-    const was = this.a; this.a += this.speed * dt;
+    const was = this.a; this.a = this.T.clock ? this.from0 + this.speed * this.T.t : this.a + this.speed * dt;
     for (const r of all) {
       if (r.x === undefined || r.out) continue; const ds = r.s - this.at, dw = r.w, d = Math.hypot(ds, dw); if (d > this.len + 0.3 || d < 0.01) continue;
       const feet = r.z - this.T.L.terrainHeight(r.x, r.y), ns = ds / d, nw = dw / d, turn = Math.sign(this.speed), before = this.off(r.ps - this.at, r.pw, was) * Math.hypot(r.ps - this.at, r.pw), now = this.off(ds, dw, this.a) * d;
@@ -121,7 +128,7 @@ class Doors {
     this.fins = [-1, 1].map((k) => ({ w: (k * this.wide) / 2, from: c.at - 15, to: this.wall - 0.6, high: 2.7 }));
     this.list = c.lanes.map((_, i) => { const w = (i - 1) * this.wide; return { i, w, s: this.wall, ...T.at(this.wall, w) }; });
   }
-  reset() { this.safe = Math.floor(Math.random() * 3); for (const d of this.list) Object.assign(d, { ice: d.i !== this.safe, state: 'up', t: 0, by: null }); this.queue = []; this.since = null; this.told = false; this.changed = true; }
+  reset() { this.safe = Math.floor(this.T.rand() * 3); for (const d of this.list) Object.assign(d, { ice: d.i !== this.safe, state: 'up', t: 0, by: null }); this.queue = []; this.since = null; this.told = false; this.changed = true; }
   solid(d) { return d.state !== 'gone'; }
   update(dt, all, me) {
     if (!this.told && me.up && me.s > this.from - 12 && me.s < this.at) { this.told = true; this.T.on.choose?.(this); }
@@ -168,7 +175,7 @@ class Doors {
   }
   // Nobody wants to be the first to find out. If he's on his way they stop short of it, either side, and let him; then they go by what became of him.
   ahead(s, w, r, v) {
-    if (s > this.wall + 1) return null; const { me } = this.T, T = this.T.t;
+    if (s > this.wall + 1) return null; const me = this.T.prey?.lead() ?? this.T.me, T = this.T.t;
     if (s < this.line + 1) {
       if (s > this.line - 60) this.since ??= T; const coming = !me.finished && !me.out && me.s < this.at - 20, first = this.list.every((d) => d.state === 'up');
       if (coming && first && (this.since === null || T - this.since < WAIT) && me.s < s + 25) { let n = this.queue.indexOf(r); if (n < 0 && s > this.line - 60) { n = this.queue.length; this.queue.push(r); } if (n >= 0) return { to: (n % 2 ? -1 : 1) * 5.6, now: 0, stop: this.line - Math.floor(n / 2) * 2.4 }; }
@@ -183,7 +190,7 @@ class Doors {
 const OPEN = 6.7;
 class Jaws {
   constructor(T, c) { Object.assign(this, { T, c, deep: c.deep ?? 2.4, high: c.high ?? 4.4, period: c.period ?? 3.4 }); this.from = c.at[0] - this.deep; this.to = c.at.at(-1) + this.deep; this.list = c.at.map((s, i) => ({ s, i, ...T.at(s, 0) })); }
-  reset() { this.start = Math.random(); for (const j of this.list) { j.gap = OPEN; j.shut = false; } }
+  reset() { this.start = this.T.rand(); for (const j of this.list) { j.gap = OPEN; j.shut = false; } }
   // How far each block's face stands from the middle, t seconds from now. Open, a shudder, shut faster and faster, and slowly back.
   gap(j, t = 0) { const p = mod(this.start + (this.T.t + t) / this.period - j.i * (this.c.lag ?? 0.4), 1); return p < 0.44 ? OPEN - (p > 0.36 ? 0.09 * Math.sin(p * 400) : 0) : p < 0.62 ? OPEN * (1 - ((p - 0.44) / 0.18) ** 2.4) : p < 0.69 ? 0 : OPEN * smooth(0.69, 0.98, p); }
   update(dt, all) {
@@ -207,7 +214,7 @@ class Jaws {
 // ---------- snow cannons ----------
 class Guns {
   constructor(T, c) { Object.assign(this, { T, c, push: c.push ?? 15, period: c.period ?? 2.3 }); this.from = c.at[0][0] - 4; this.to = c.at.at(-1)[0] + 4; this.list = c.at.map(([s, side], i) => ({ s, side, i, k: 0, ...T.at(s, side * 11.2) })); }
-  reset() { for (const g of this.list) { g.p = Math.random(); g.k = 0; } }
+  reset() { for (const g of this.list) { g.p = this.T.rand(); g.k = 0; } }
   update(dt, all) {
     for (const g of this.list) {
       const p = mod(g.p + this.T.t / this.period, 1), was = g.k; g.k = smooth(0, 0.08, p) * (1 - smooth(0.6, 0.72, p)); if (g.k > 0.1 && was <= 0.1) this.T.on.gun?.(g);
@@ -233,22 +240,24 @@ class Giant {
   update(dt, all, me) {
     const h = this.head, T = this.T, L = T.L; for (const r of all) if (up(r) && r.s > this.from && r.s < this.chute.to) this.chute.keep(r);
     if (h.state === 'gone') { if (this.roll.on && (this.roll.poured += dt * 3) > 7) this.roll.on = false; return; }
-    if (h.state === 'on') { if (me.up && me.s > this.at - 28 && me.s < this.to - 60) { h.state = 'tip'; h.t = 0; T.on.creak?.(this); } return; }
+    // (With friends: it's whoever's first that brings it down; and it's after whoever's last of those just ahead of it.)
+    const P = T.prey, lead = P?.lead() ?? me, last = h.state === 'on' ? lead : P?.rear(h.state === 'tip' || h.state === 'fall' ? lead.s - 45 : h.s) ?? me;
+    if (h.state === 'on') { if (lead.up && lead.s > this.at - 28 && lead.s < this.to - 60) { h.state = 'tip'; h.t = 0; T.on.creak?.(this); } return; }
     h.t += dt; this.changed = true; let bound = 0;
     if (h.state === 'tip') {
-      h.turn = 0.05 * Math.sin(h.t * 13) + Math.min(0.3, h.t * 0.16); h.side = 0.04 * Math.sin(h.t * 9 + 1); if (!me.up || me.s < this.at + GIANT.LONG + 1.5) return;
+      h.turn = 0.05 * Math.sin(h.t * 13) + Math.min(0.3, h.t * 0.16); h.side = 0.04 * Math.sin(h.t * 9 + 1); if (!lead.up || lead.s < this.at + GIANT.LONG + 1.5) return;
       // (Off it comes. It lands behind him, however fast he's going.)
-      const u = Math.max(6, T.along(me).u); let time = 1.8, to = 0; h.up = 2.5;
-      for (let i = 0; i < 5; i++) { to = clamp(me.s + u * time - 14, this.at + 13, this.at + 78); time = (h.up + Math.sqrt(h.up * h.up + 2 * DROP * Math.max(1, h.z - L.terrainHeight(...T.R.at(to, 0)) - h.r))) / DROP; }
+      const u = Math.max(6, T.along(last).u); let time = 1.8, to = 0; h.up = 2.5;
+      for (let i = 0; i < 5; i++) { to = clamp(last.s + u * time - 14, this.at + 13, this.at + 78); time = (h.up + Math.sqrt(h.up * h.up + 2 * DROP * Math.max(1, h.z - L.terrainHeight(...T.R.at(to, 0)) - h.r))) / DROP; }
       h.v = (to - h.s) / time; h.state = 'fall'; h.t = 0; T.on.off?.(this);
     }
     h.s += h.v * dt; h.turn += (h.v / h.r) * dt; const [x, y] = T.R.at(h.s, h.w), floor = L.terrainHeight(x, y) + h.r * 0.94;
-    if (h.state === 'fall') { h.up -= DROP * dt; h.z += h.up * dt; if (h.z <= floor) { h.z = floor; h.state = 'roll'; h.hop = 4; h.v = Math.max(clamp(h.v, 9, this.speed[0]), me.up ? T.along(me).u * 0.92 : 0); T.on.landed?.(this, x, y); this.roll.on = true; } return; }
+    if (h.state === 'fall') { h.up -= DROP * dt; h.z += h.up * dt; if (h.z <= floor) { h.z = floor; h.state = 'roll'; h.hop = 4; h.v = Math.max(clamp(h.v, 9, this.speed[0]), last.up ? T.along(last).u * 0.92 : 0); T.on.landed?.(this, x, y); this.roll.on = true; } return; }
     // Rolling: it keeps up, picks up snow, and leans the way he goes, but not as quick on its feet as he is.
-    const ahead = me.s - h.s - h.r; h.v += (this.speed[1] * (me.up && !me.finished ? clamp(1 + (ahead - this.lead) / 16, 0.92, 1.7) : 1) - h.v) * Math.min(1, dt * 2.6); h.r = Math.min(this.r0 * 1.28, h.r + h.v * dt * 0.0045);
-    h.w = clamp(h.w + clamp((me.up ? me.w : 0) - h.w + 1.6 * Math.sin(h.t * 1.7), -1.5, 1.5) * 1.5 * dt, -4.6, 4.6);
+    const ahead = last.s - h.s - h.r; h.v += (this.speed[1] * (last.up && !last.finished ? clamp(1 + (ahead - this.lead) / 16, 0.92, 1.7) : 1) - h.v) * Math.min(1, dt * 2.6); h.r = Math.min(this.r0 * 1.28, h.r + h.v * dt * 0.0045);
+    h.w = clamp(h.w + clamp((last.up ? last.w : 0) - h.w + 1.6 * Math.sin(h.t * 1.7), -1.5, 1.5) * 1.5 * dt, -4.6, 4.6);
     if (h.hop > 0 || h.air > 0) { h.air = Math.max(0, (h.air ?? 0) + h.hop * dt); h.hop -= G * dt; if (!h.air) { bound = -h.hop; h.hop = bound > 3 ? bound * 0.35 : 0; } } h.z = floor + (h.air ?? 0); if (bound > 2) T.on.bound?.(this, x, y, bound);
-    this.roll.t += dt; this.roll.near = Math.max(0, Math.abs(ahead)); 
+    this.roll.t += dt; this.roll.near = !P ? Math.abs(ahead) : me.s > h.s ? Math.max(0, me.s - h.s - h.r) : 99;
     for (const r of all) {
       if (r.x === undefined || r.out || r.z > h.z + h.r * 0.8) continue; const ds = r.s - h.s, dw = r.w - h.w; if (Math.hypot(ds, dw) > h.r * 0.93 + HALF) continue;
       if (up(r)) { T.kick(r, Math.max(0, h.v - T.along(r).u) * 0.7, Math.sign(dw) * 3); T.on.rolled?.(this, r); } else if (lying(r) && ds > -1) T.on.nudge?.(r, 0.5, Math.sign(dw || 1), 1.2);
@@ -271,16 +280,17 @@ const KINDS = { snowmen: Snowmen, baubles: Baubles, sweeper: Sweeper, doors: Doo
 export class Traps {
   // rand: how they stand, the same every time. What they do, and which doors are ice, never is. blocks, ice: lumps of snow, and of ice (snow/clumps.js).
   constructor(L, rand, { blocks, ice, coarse = false }) {
-    Object.assign(this, { L, R: L.run, blocks, ice, coarse, on: {}, t: 0, me: null });
+    Object.assign(this, { L, R: L.run, blocks, ice, coarse, on: {}, t: 0, me: null, rand: Math.random, clock: null, prey: null });
     this.list = L.course.traps.map((c, i) => Object.assign(new KINDS[c.kind](this, c, rand), { kind: c.kind, i })); this.reset();
   }
   all(kind) { return this.list.filter((q) => q.kind === kind); }
-  reset() { this.t = 0; this.ice.reset(); for (const q of this.list) { q.warned = false; q.reset(); } }
+  // rand, clock, prey: racing friends (guests.js), how it'll all go this time, the time since the off, and who it's meant for: the same for everyone.
+  reset({ rand = Math.random, clock = null, prey = null } = {}) { Object.assign(this, { rand, clock, prey }); this.t = 0; this.ice.reset(); for (const q of this.list) { q.warned = false; q.reset(); } }
   at(s, w) { const [x, y] = this.R.at(s, w); return { x, y, z: this.L.terrainHeight(x, y) }; }
 
   // all: everyone racing (race.js), him among them (me). (ps, pw: where each was last time.)
   update(dt, all, me) {
-    this.t += dt; this.me = me;
+    this.t = this.clock ? this.clock() : this.t + dt; this.me = me;
     for (const r of all) { if (up(r)) { if (!r.was) r.stood = this.t > 1 ? this.t : -9; } r.was = up(r); }
     for (const r of all) if (r.s !== undefined && !(Math.abs(r.s - r.ps) < 5)) { r.ps = r.s; r.pw = r.w; }
     for (const q of this.list) { if (!q.warned && me.up && me.s > q.from - 38 && me.s < q.from) { q.warned = true; this.on.near?.(q); } q.update(dt, all, me); }
@@ -297,8 +307,9 @@ export class Traps {
   // From down the run and across it to course coordinates.
   way(s, ds, dw) { const h = this.R.headingAt(s), c = Math.cos(h), n = Math.sin(h); return [ds * c - dw * n, ds * n + dw * c]; }
   // Put somewhere else; and given a push (m/s).
-  shove(r, ds, dw) { r.s += ds; r.w += dw; this.on.shove?.(r, ...this.way(r.s, ds, dw)); }
-  kick(r, du, dv) { const [x, y] = this.way(r.s, du, dv); r.vx += x; r.vy += y; this.on.kick?.(r, x, y); }
+  // (r.far: it's on somebody else's screen that that's decided.)
+  shove(r, ds, dw) { if (r.far) return; r.s += ds; r.w += dw; this.on.shove?.(r, ...this.way(r.s, ds, dw)); }
+  kick(r, du, dv) { if (r.far) return; const [x, y] = this.way(r.s, du, dv); r.vx += x; r.vy += y; this.on.kick?.(r, x, y); }
   lump(to, s, w, z, r, u, v, vz) { const [x, y] = this.R.at(s, w), [vx, vy] = this.way(s, u, v); return to.add({ x, y, z: Math.max(z, this.L.terrainHeight(x, y) + r * 0.8), r, vx, vy, vz }); }
   chunk(...a) { return this.lump(this.blocks, ...a); }
   shard(...a) { return this.lump(this.ice, ...a); }

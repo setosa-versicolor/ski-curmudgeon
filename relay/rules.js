@@ -2,7 +2,7 @@
 export const MOST = 7;               // (as many as there are places for: the Hoos', src/hoo.js)
 export const ROOM = /^[a-z]{6}$/;    // an invitation's code
 export const LEAD = 3800;            // from "start" to the off (ms): time for everyone to hear, then three, two, one
-export const LONGEST = 180000;       // whoever isn't down by then isn't coming (ms)
+export const LONGEST = 300000;       // whoever isn't down by then isn't coming (ms)
 
 // A name as it'll be shown: short, on one line, nothing in it that isn't seen.
 export const tidy = (name) => [...String(name ?? '').normalize('NFC').replace(/[\p{C}\p{Zl}\p{Zp}]/gu, '').replace(/\s+/g, ' ').trim()].slice(0, 16).join('').trim();

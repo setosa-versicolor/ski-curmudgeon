@@ -6,12 +6,12 @@
 // What's said (JSON), to it:   { t: 'name', name } · { t: 'who', who } · { t: 'start' } · { t: 'home', n, time } · { t: 'out', n } · { t: 'clock', c }
 // and by it:                   { t: 'hi', slot } · { t: 'who', … } (room(), below: all there is to know, whenever any of it
 //                              changes) · { t: 'clock', c, now }
-// Anything in bytes is where somebody is: passed on to the others as it is, but for the first byte, whose it is.
+// Anything in bytes is where somebody is, or the Hoos are, or who's bumped into whom (src/friends.js): passed on to the others as it is, but for the first byte, whose it is.
 import { DurableObject } from 'cloudflare:workers';
 import { ROOM, LEAD, tidy, cast, newRace, seat, over, view } from './rules.js';
 
 const HOMES = [/^https:\/\/setosa-versicolor\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
-const BYTES = 128, WORDS = 400, RATE = 50;   // (the longest it'll pass on, or read; and how many a second from any one of them)
+const BYTES = 640, WORDS = 400, RATE = 90;   // (the longest it'll pass on, or read; and how many a second from any one of them)
 const QUIET = 50000;                         // nothing heard for so long (ms): they've gone, whatever their connection says
 
 export default {

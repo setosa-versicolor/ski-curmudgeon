@@ -45,12 +45,14 @@
     "id": "the-hootenanny",
     "name": "The Hootenanny",
     "kind": "Race",
+    "race": true,
     "about": "A race! Seven Hoos, one gate, steep banked bends. Bump them, bowl them over, or get bowled over."
   },
   {
     "id": "the-big-whoomph",
     "name": "The Big Whoomph",
     "kind": "Avalanche race",
+    "race": true,
     "about": "A race against seven Hoos and an avalanche. Pick any line, stay on your feet, and jump the crevasse at the bottom."
   },
   {
@@ -64,12 +66,14 @@
     "id": "tumbledown",
     "name": "Tumbledown",
     "kind": "Obstacle race",
+    "race": true,
     "about": "A race where the course fights back: snow walls that topple across the track, dead trees that crack and fall, and bends of sheer ice that spin you round."
   },
   {
     "id": "the-rigmarole",
     "name": "The Rigmarole",
     "kind": "Long obstacle race",
+    "race": true,
     "about": "The longest race of all, and somebody has booby-trapped it: swinging baubles, spinning poles, ice jaws, snow cannons, a giant snowman, and three walls of snow to jump through. Two of them aren’t snow."
   },
   {

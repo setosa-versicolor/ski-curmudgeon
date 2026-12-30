@@ -25,17 +25,18 @@ export class Avalanche {
   constructor(L, conf) { Object.assign(this, conf); this.L = L; const V = L.ravine, g = this.crevasse = V?.gaps?.find((q) => q.at >= this.stop - 6 && q.at < this.stop + 12) ?? null; this.over = g ? g.at + g.wide : Infinity;
     this.lumps = new Clumps({ floor: (x, y) => L.terrainHeight(x, y) + 0.25, things: (x, y) => L.obstaclesNear?.(x, y) ?? [], push: (b, dt) => this.hurry(b, dt), max: 84, big: 3.2, tough: 13 }); this.reset();
   }
-  reset() {
+  // rand: how its tongues come and go. (Racing friends: the same on everyone's screen.)
+  reset(rand = Math.random) {
     this.on = false; this.t = 0; this.s = this.from; this.v = 0; this.poured = 0; this.near = 1e3; this.owed = 0; this.lumps.reset();
-    this.sides = [0, 1].map(() => ({ reach: 0, inner: IN[0], phase: Math.random() * 6.28, rate: 0.55 + Math.random() * 0.25 }));
+    this.sides = [0, 1].map(() => ({ reach: 0, inner: IN[0], phase: rand() * 6.28, rate: 0.55 + rand() * 0.25 }));
   }
   start() { this.on = true; }
 
-  // me: { s, w }: him. down: he's off his skis.
-  update(dt, me, down = false) {
+  // prey: { s, w }: whoever it's after. down: they're off their skis. me: him, if that's somebody else.
+  update(dt, prey, down = false, me = prey) {
     if (!this.on) return;
     this.t += dt;
-    const want = this.gapAt(me.s), gap = me.s - this.s;
+    const want = this.gapAt(prey.s), gap = prey.s - this.s;
     const go = clamp(this.pace + (gap - want) * PULL, this.pace - SLOW, this.pace + FAST) - (down && gap < 45 ? 3 : 0);
     // (It takes a moment to get going.)
     this.v += clamp(go - this.v, -14 * dt, 8 * dt);
