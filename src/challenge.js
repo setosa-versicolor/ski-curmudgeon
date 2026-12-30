@@ -7,8 +7,13 @@ export function trickName(g) {
   return turn + (g.grab ? ' + ' + g.grab : '');
 }
 
-// Has he turned as far as he was asked to, that way? (`slack`: degrees short that's let go. Farther still is all to the good.)
-const turned = (did, asked, slack) => !asked || degrees(did) * Math.sign(asked) >= Math.abs(asked) - slack;
+// What a jump's spin and flip come to, in degrees, + or -: to the nearest half turn, and the nearest whole flip. It's what a trick's called
+// by (run.js), and what a gate goes by: so if it says 360, it's a 360. (He lands by the way he's going, not the way he set off, so
+// he can come down dead straight with the counter some way off it.)
+export const spinOf = radians => Math.round(radians / Math.PI) * 180;
+export const flipOf = radians => Math.round(radians / (Math.PI * 2)) * 360;
+// As far as he was asked to, that way? (Farther still is all to the good.)
+const enough = (did, asked) => !asked || did * Math.sign(asked) >= Math.abs(asked);
 
 export class GateRun {
   constructor(course) {
@@ -65,8 +70,9 @@ export class GateRun {
       else if (!air && distance > 1) {
         if (!this.launched || distance < g.short) this.failure = `Jump ${number} too short`;
         else if (Math.abs(w - g.across) > g.gate) this.failure = `Outside landing ${number}`;
-        else if (!state || !turned(state.spinAcc, g.spin, 22) || !turned(state.flipAcc, g.flip, 28))
-          this.failure = `Needed ${trickName(g)}`;
+        else if (!state || !enough(spinOf(state.spinAcc), g.spin) || !enough(flipOf(state.flipAcc), g.flip))
+          // (All of it, but the other way: say so, or it looks as if he's been robbed.)
+          this.failure = state && enough(-spinOf(state.spinAcc), g.spin) && enough(-flipOf(state.flipAcc), g.flip) ? `Wrong way: ${trickName(g)}` : `Needed ${trickName(g)}`;
         else if (g.grab && !this.grabbed) this.failure = `Hold ${g.grab} while rotating`;
         else { this.cleared++; this.pending = false; }
       }

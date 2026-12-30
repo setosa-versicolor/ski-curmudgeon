@@ -1,7 +1,7 @@
 // Skiing a course: down it as often as you like, crashing as spectacularly as you can. Starts at
 // the top on skis. After a wipeout: clip back in where you are, or back to the top. Records (the
 // longest flight, the biggest spin, the longest tumble…) are kept on this device.
-import { GateRun, GATE_POINTS, trickName } from './challenge.js';
+import { GateRun, GATE_POINTS, trickName, spinOf, flipOf } from './challenge.js';
 import { Skis } from './skis.js';
 import { Tricks, num } from './tricks.js';
 import { GrabChain } from './freestyle.js';
@@ -302,14 +302,13 @@ export class SkiRun {
     if (this.done && this.tricks) return;
     if (!this.done && a.t >= 0.8 && !a.hop) this.story.flew(a.t, a.dist);
     if (this.tricks) {
-      const spins = Math.round(Math.abs(a.spin) / Math.PI) * 180, flips = Math.round(Math.abs(a.flips) / (Math.PI * 2));
+      const spins = Math.abs(spinOf(a.spin)), flips = Math.abs(flipOf(a.flips)) / 360;
       const trick = [spins >= 180 ? `${spins}` : '', flips ? `${flips > 1 ? (flips === 2 ? 'double ' : 'triple ') : ''}${a.flips > 0 ? 'front' : 'back'}flip` : ''].filter(Boolean).join(' ');
       if (this.chain.longest) this.record('grab', +this.chain.longest.toFixed(1));
       this.tricks.air(a, trick, spins, flips);
       if (a.t >= 0.45) { this.record('air', +a.t.toFixed(2)); this.record('jump', +a.dist.toFixed(1)); if (spins) this.record('spin', spins); if (flips) this.record('flips', flips); }
       return;
     }
-    const spinOf = (l) => Math.round(Math.abs(l.spin) / Math.PI) * 180, flipsOf = (l) => Math.round(Math.abs(l.flips) / (Math.PI * 2));
     const names = [], news = new Set(), best = (...r) => { const n = this.record(...r); if (n) news.add(n); };
     let slid = false;
     for (const l of a.line) {
@@ -321,7 +320,7 @@ export class SkiRun {
         best('rail', +l.len.toFixed(1), 'longest slide');
         continue;
       }
-      const spins = spinOf(l), flips = flipsOf(l), turns = [flips ? `${flips > 1 ? (flips === 2 ? 'double ' : 'triple ') : ''}${l.flips > 0 ? 'front' : 'back'}flip` : '', spins >= 180 ? `${spins}` : ''].filter(Boolean);
+      const spins = Math.abs(spinOf(l.spin)), flips = Math.abs(flipOf(l.flips)) / 360, turns = [flips ? `${flips > 1 ? (flips === 2 ? 'double ' : 'triple ') : ''}${l.flips > 0 ? 'front' : 'back'}flip` : '', spins >= 180 ? `${spins}` : ''].filter(Boolean);
       if (turns.length) names.push(turns.join(' '));
       if (spins) best('spin', spins, 'biggest spin');
       if (flips) best('flips', flips, 'most flips');
@@ -354,7 +353,7 @@ export class SkiRun {
       const delta = gate ? gate.across - c.w : 0;
       const line = !gate ? 'Finish' : Math.abs(delta) <= gate.gate * 0.65 ? 'Ahead' : delta > 0 ? 'Left' : 'Right';
       const angle = gate?.flip ? s.flipAcc : s.spinAcc;
-      const cue = c.pending ? `${Math.round(Math.abs(angle) * 180 / Math.PI)}°${c.grabbed ? ' ✓ grab' : ''}` : line;
+      const deg = Math.round(angle * 180 / Math.PI), cue = c.pending ? `${gate?.flip || Math.abs(deg) < 10 ? '' : deg < 0 ? '← ' : '→ '}${Math.abs(deg)}°${c.grabbed ? ' ✓ grab' : ''}` : line;
       const task = gate ? ` · G${c.cleared + 1}  ${trickName(gate)}` : '';
       const speed = this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!';
       const rail = this.skis.on && s.rail;

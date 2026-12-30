@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GateRun, GATE_POINTS } from '../src/challenge.js';
+import { GateRun, GATE_POINTS, spinOf } from '../src/challenge.js';
 import { medalFor } from '../src/story.js';
 
 const read = name => JSON.parse(readFileSync(new URL(`../courses/${name}.json`, import.meta.url)));
@@ -150,7 +150,7 @@ test('a clean straight air, the wrong direction and too little rotation fail', (
     const c = new GateRun(course), g = c.gates[0];
     c.step(g.at, g.across, 4, true, true);
     c.step(g.at + g.short, g.across, 2, true, false, {spinAcc: spin, flipAcc: 0});
-    assert.match(c.failure, /Needed/);
+    assert.match(c.failure, spin < 0 ? /Wrong way/ : /Needed/);
     assert.equal(c.cleared, 0);
   }
 });
@@ -181,5 +181,13 @@ test('more than was asked for still clears the gate: farther round, a flip as we
     state.grab = null; state.spinAcc = spin * turn; state.flipAcc = flip * turn;
     c.step(g.at + g.short, g.across, 0.5, true, false, state);
     assert.equal(c.failure, '', `${spin} spins, ${flip} flips, ${grabs}`); assert.equal(c.cleared, 1);
+  }
+});
+
+test('a gate goes by what the trick is called: if it says 360, landed, it is one', () => {
+  for (const g of course.kickers.slice(0, 5)) for (const off of [-80, -45, -23, 0, 23, 45, 80]) {
+    const c = new GateRun({...course, kickers: [{...g, grab: undefined}]}), rad = Math.PI / 180, state = {spinAcc: g.spin && Math.sign(g.spin) * (Math.abs(g.spin) + off) * rad, flipAcc: g.flip ? Math.sign(g.flip) * (Math.abs(g.flip) + off) * rad : 0};
+    c.step(g.at, g.across, 1, true, true, state); c.step(g.at + g.short, g.across, 1, true, false, state);
+    assert.equal(Math.abs(spinOf(state.spinAcc)), Math.abs(g.spin)); assert.equal(c.failure, '', `${off} degrees off ${g.spin || 'a flip'}`);
   }
 });
