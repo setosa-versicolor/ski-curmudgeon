@@ -8,7 +8,9 @@
 // a field of them is a handful of draws: whatever hangs on a joint is stiff, its two colours and which weave it's cut from
 // are written on its vertices, and the weaves (knit, twill, fuzz, stripes, a race bib's number) are layers of one texture.
 import * as THREE from 'three/webgpu';
-import { texture, attribute, varying, mix, int, vec3 } from 'three/tsl';
+import { texture, attribute, varying, mix, int, vec3, vec4, max, dot, length, referenceBuffer } from 'three/tsl';
+import { Caked } from './caked.js';
+import { cakeWithSnow } from './gpumats.js';
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export class Spring {
@@ -52,6 +54,9 @@ function material() {
   const a = varying(attribute('aColor', 'vec3')), b = varying(attribute('aColor2', 'vec3')), k = varying(attribute('aKind', 'vec3'));   // (aKind: weave, roughness, glow)
   const w = texture(weaves(), attribute('uv', 'vec2')).depth(int(k.x.add(0.5))), colour = mix(a.mul(w.r).add(vec3(1).sub(a).mul(w.g)), b, w.b);
   MAT.colorNode = colour; MAT.roughnessNode = k.y; MAT.emissiveNode = colour.mul(k.z);
+  // (What a fall's left on them: each has their own, and what's on this part of them on this side of it is all a corner needs. caked.js)
+  const at = attribute('aSnow', 'vec4'), on = referenceBuffer('caked', 'vec4', PARTS * 2), i = int(at.x.add(0.5)).mul(2), out = at.zw, side = max(vec4(out.y, out.y.negate(), out.x.negate(), out.x), 0), near = length(out).max(0.001), sides = mix(vec4(0.25), side.mul(side).div(near.mul(near)), near.min(1));
+  cakeWithSnow(MAT, mix(dot(on.element(i), sides), dot(on.element(i.add(1)), sides), at.y), 0.08);
   return MAT;
 }
 
@@ -258,6 +263,7 @@ const WARDROBE = {
 };
 
 const pickOf = (p) => (Array.isArray(p) ? p : [p, {}]);
+const PARTS = 14;   // (of them that snow sticks to, and one it doesn't)
 const BONES = 64;   // (every Hoo has this many, some idle: one shader for all)
 // A piece of a Hoo: a shape, what it's made of, and which joint it hangs on.
 class Part extends THREE.Object3D { constructor(geo, mat) { super(); this.geo = geo; this.mat = mat; } }
@@ -268,7 +274,7 @@ export class HooBody {
   constructor(spec, bib = 0, ink = '#c8202a') {
     this.spec = spec;
     const m = this.m = measure(spec.body);
-    const mat = (o) => ({ weave: 'plain', a: o.color ?? '#ffffff', b: '#ffffff', rep: [1, 1], ...o.map, rough: o.roughness ?? 0.85, glow: o.glow ?? 0, double: o.side === THREE.DoubleSide });
+    const mat = (o) => ({ weave: 'plain', a: o.color ?? '#ffffff', b: '#ffffff', rep: [1, 1], ...o.map, rough: o.roughness ?? 0.85, glow: o.glow ?? 0, bare: o.bare || o.glow, double: o.side === THREE.DoubleSide });
     const mesh = (geo, mt, parent) => { const o = new Part(geo, mt); parent.add(o); return o; };
     const skinC = spec.skin ?? '#f2c9a5', skin = mat({ color: skinC, roughness: 0.6 });
 
@@ -299,7 +305,7 @@ export class HooBody {
     const cheekMat = mat({ color: '#' + new THREE.Color(skinC).lerp(new THREE.Color(spec.cheek ?? '#ef7f8a'), 0.55).getHexString(), roughness: 0.7 });
     this.cheeks = [-1, 1].map((s) => { const c = mesh(new THREE.CircleGeometry(R * 0.21, 20), cheekMat, H, false); c.position.set(s * R * 0.57, R * 0.57, R * 0.82); c.rotation.y = s * 0.55; return c; });
     mesh(new THREE.SphereGeometry(R * 0.18, 10, 7), mat({ color: shade(skinC, 0.9), roughness: 0.4 }), H).position.set(0, R * 0.71, R * 0.98);
-    const white = mat({ color: '#fbfbf6', roughness: 0.25 }), iris = mat({ color: spec.eyes ?? '#4a8a3a', roughness: 0.3 }), black = mat({ color: '#111', roughness: 0.5 }), glint = mat({ color: '#fff', glow: 0.6 }), browMat = mat({ color: spec.brow ?? '#7a4a1c', roughness: 0.8 });
+    const white = mat({ color: '#fbfbf6', roughness: 0.25, bare: true }), iris = mat({ color: spec.eyes ?? '#4a8a3a', roughness: 0.3, bare: true }), black = mat({ color: '#111', roughness: 0.5, bare: true }), glint = mat({ color: '#fff', glow: 0.6 }), browMat = mat({ color: spec.brow ?? '#7a4a1c', roughness: 0.8 });
     this.eyes = [-1, 1].map((s) => {
       const eye = new THREE.Group(); eye.position.set(s * R * 0.36, R * 1.02, R * 0.79); eye.scale.setScalar(es); H.add(eye);
       mesh(new THREE.SphereGeometry(0.052, 12, 10), white, eye).scale.set(0.9, 1.1, 0.75);
@@ -317,8 +323,8 @@ export class HooBody {
     const [end, mid, out] = spec.grump ? [0.3, 0.44, 0.12] : [0.52, 0.4, 0];   // (grump: the other way up)
     this.smile = mesh(taperTube([new THREE.Vector3(-R * 0.33, R * end, R * (0.81 + out)), new THREE.Vector3(-R * 0.17, R * mid, R * (0.9 + out)), new THREE.Vector3(R * 0.17, R * mid, R * (0.9 + out)), new THREE.Vector3(R * 0.33, R * end, R * (0.81 + out))], 0.007, 0.007, 6), dark, H, false);
     this.mouth = new THREE.Group(); this.mouth.position.set(0, R * 0.39, R * 0.9); H.add(this.mouth);
-    mesh(new THREE.SphereGeometry(R * 0.19, 10, 7), mat({ color: '#5a1a22', roughness: 0.6 }), this.mouth, false).scale.set(1.1, 1, 0.35);
-    mesh(new THREE.SphereGeometry(R * 0.12, 8, 5), mat({ color: '#e05a6a', roughness: 0.5 }), this.mouth, false).position.set(0, -R * 0.1, 0.006);
+    mesh(new THREE.SphereGeometry(R * 0.19, 10, 7), mat({ color: '#5a1a22', roughness: 0.6, bare: true }), this.mouth, false).scale.set(1.1, 1, 0.35);
+    mesh(new THREE.SphereGeometry(R * 0.12, 8, 5), mat({ color: '#e05a6a', roughness: 0.5, bare: true }), this.mouth, false).position.set(0, -R * 0.1, 0.006);
     for (const s of [-1, 1]) { const ear = mesh(new THREE.SphereGeometry(R * 0.19, 8, 6), skin, H); ear.position.set(s * R * 0.98, R * 0.81, 0); ear.scale.set(0.5, 1, 0.8); }
 
     // ---- dressing: the helpers garments build with ----
@@ -420,7 +426,7 @@ export class HooBody {
   weld() {
     const free = new Set([this.smile, this.belly, this.rig.skirt, ...this.cheeks, ...this.eyes.flatMap((e) => [e.lid, e.lowLid, e.brow])].filter(Boolean));
     this.root.updateMatrixWorld(true);
-    const bones = [], V = { position: [], normal: [], uv: [], aColor: [], aColor2: [], aKind: [] }, skinIndex = [], index = [], v = new THREE.Vector3(), nm = new THREE.Matrix3(), ca = new THREE.Color(), cb = new THREE.Color();
+    const caked = this.caked = new Caked(this, this.m), bones = [], V = { position: [], normal: [], uv: [], aColor: [], aColor2: [], aKind: [], aSnow: [] }, skinIndex = [], index = [], v = new THREE.Vector3(), nm = new THREE.Matrix3(), ca = new THREE.Color(), cb = new THREE.Color();
     const go = (o, bone) => {
       if (!o.visible) return;
       if (!o.geo || free.has(o)) { bone = bones.length; bones.push(o); }
@@ -430,7 +436,7 @@ export class HooBody {
         for (const side of q.double ? [1, -1] : [1]) {
           const at = V.position.length / 3;
           for (let i = 0; i < P.count; i++) {
-            v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); V.position.push(v.x, v.y, v.z);
+            v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); V.position.push(v.x, v.y, v.z); V.aSnow.push(...caked.corner(o, v, q.bare));
             v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize().multiplyScalar(side); V.normal.push(v.x, v.y, v.z);
             V.uv.push(U ? U.getX(i) * q.rep[0] : 0, U ? U.getY(i) * q.rep[1] : 0); V.aColor.push(ca.r, ca.g, ca.b); V.aColor2.push(cb.r, cb.g, cb.b); V.aKind.push(kind, q.rough, q.glow); skinIndex.push(bone, 0, 0, 0);
           }
@@ -443,14 +449,14 @@ export class HooBody {
     };
     go(this.root, 0);
     // (Phones allow eight vertex buffers a draw: these share one.)
-    const names = [['position', 3], ['normal', 3], ['uv', 2], ['aColor', 3], ['aColor2', 3], ['aKind', 3], ['skinWeight', 4]], n = V.position.length / 3, stride = names.reduce((s, [, k]) => s + k, 0), data = new Float32Array(n * stride);
+    const names = [['position', 3], ['normal', 3], ['uv', 2], ['aColor', 3], ['aColor2', 3], ['aKind', 3], ['aSnow', 4], ['skinWeight', 4]], n = V.position.length / 3, stride = names.reduce((s, [, k]) => s + k, 0), data = new Float32Array(n * stride);
     V.skinWeight = skinIndex.map((_, i) => (i % 4 ? 0 : 1));
     const buf = new THREE.InterleavedBuffer(data, stride), g = new THREE.BufferGeometry(); let off = 0;
     for (const [name, k] of names) { for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) data[i * stride + off + j] = V[name][i * k + j]; g.setAttribute(name, new THREE.InterleavedBufferAttribute(buf, k, off)); off += k; }
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndex, 4)); g.setIndex(index); g.computeBoundingSphere();
     if (bones.length > BONES) console.warn(`a Hoo with ${bones.length} joints`);
     const idle = new THREE.Object3D(); this.root.add(idle); idle.updateMatrixWorld(true); while (bones.length < BONES) bones.push(idle);
-    const mesh = this.mesh = new THREE.SkinnedMesh(g, material()); mesh.name = 'hoo'; mesh.receiveShadow = true; mesh.castShadow = true; this.root.add(mesh);
+    const mesh = this.mesh = new THREE.SkinnedMesh(g, material()); mesh.name = 'hoo'; mesh.caked = caked.packed; mesh.receiveShadow = true; mesh.castShadow = true; this.root.add(mesh);
     mesh.bind(new THREE.Skeleton(bones, bones.map((b) => b.matrixWorld.clone().invert())), new THREE.Matrix4());
     mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.8, 0), 2);   // (whatever pose they're in)
     this.tris = index.length / 3;

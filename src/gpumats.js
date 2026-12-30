@@ -207,9 +207,9 @@ const snowPatchT = (p) => {
 };
 // (thin: how much less of it holds. Clothes shed a little: enough to see whose they are.)
 export const SHED = 0.17;
-// (p: whereabouts on it. Cloth that flaps says so for itself, or the snow would swim about on it.)
+// (coverU: or how much there is, worked out already: hoobody.js. p: whereabouts on it. Cloth that flaps says so for itself, or the snow would swim about on it.)
 export function cakeWithSnow(m, coverU, thin = 0, p = positionGeometry) {
-  const cover = varying(coverOn(coverU));
+  const cover = varying(coverU.isNode ? coverU : coverOn(coverU));
   const patch = varying(snowPatchT(p));   // (big and smooth: once per corner is enough)
   // x: how much snow (0 to 1), y: its height in metres, z: its grain
   const snow = Fn(() => {

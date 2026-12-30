@@ -5,6 +5,7 @@
 // Knocked down, the joints go wherever the ragdoll has them; getting up, they're eased from there back into a pose.
 import * as THREE from 'three/webgpu';
 import { HooBody, Spring, clamp } from './hoobody.js';
+import { SPRAY } from './caked.js';
 import { skiGeometry, poleGeometry } from './skis.js';
 
 const SCALE = 1.35, FAR = 70;   // (FAR: beyond this, no swinging pompoms)
@@ -50,7 +51,7 @@ export class HooGear {
   }
 }
 
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion();
+const DOWN = new THREE.Vector3(0, -1, 0), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), q1 = new THREE.Quaternion();
 const VALUES = ['hipY', 'hipZ', 'torsoX', 'torsoY', 'torsoZ', 'headX', 'headY', 'headZ', 'squash', 'smile', 'mouth', 'brow', 'hairUp', 'eyeX', 'eyeY', 'lid', ...['L', 'R'].flatMap((s) => ['shX', 'shY', 'shZ', 'el', 'wr', 'thX', 'thZ', 'kn'].map((j) => j + s))];
 
 export class Hoo extends HooBody {
@@ -66,7 +67,9 @@ export class Hoo extends HooBody {
     this.t = i * 1.7; this.style = i; this.seed = i * 2.39; this.yaw = 0; this.near = 0; this.prevPos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.acc = new THREE.Vector3();
     this.reset();
   }
-  reset() { this.blend = 1; this.knocked = 0; this.jolt = 0; this.joltDir = 0; this.airK = 0; this.happy = 0; this.rank = 0; this.starK = 0; this.yodel = 0; for (const k in this.S) { this.S[k].v = this.S[k].vel = 0; } this.S.lid.v = 1; this.prevPos.set(0, 0, 0); }
+  reset() { this.blend = 1; this.knocked = 0; this.jolt = 0; this.joltDir = 0; this.airK = 0; this.happy = 0; this.rank = 0; this.starK = 0; this.yodel = 0; for (const k in this.S) { this.S[k].v = this.S[k].vel = 0; } this.S.lid.v = 1; this.prevPos.set(0, 0, 0); this.snowed((c) => c.set(0)); }
+  // What's on them of the snow they've fallen in, changed. (As Chuck's does: caked.js.)
+  snowed(f) { f(this.caked); this.caked.pack(); }
 
   // A pose's targets, before anything's going on.
   base() {
@@ -80,6 +83,7 @@ export class Hoo extends HooBody {
   ski(dt, sk) {
     const s = sk.s, sp = Math.hypot(s.vx, s.vy), P = this.base(), t = this.t += dt, held = sk.held, turn = clamp(s.lat, -1, 1);
     this.airK += ((s.air ? 1 : 0) - this.airK) * Math.min(1, dt * 9); this.jolt = Math.max(0, this.jolt - dt * 1.6);
+    if (this.caked.most > 0) this.snowed((c) => c.wear(dt * (1 / 18 + sp * 0.0045)));   // (it blows off as they go)
     if (held) {
       // At the gate: bouncing on their toes, eyeing the others.
       const b = Math.max(0, Math.sin(t * 5 + this.seed)); this.crouch(P, 0.45 + 0.2 * b); P.torsoX = 0.42; P.headX = -0.35; P.headY = Math.sin(t * 0.8 + this.seed) * 0.7;
@@ -138,8 +142,10 @@ export class Hoo extends HooBody {
 
   // ---------- down, and up again ----------
   fell() { this.jolt = 0; this.airK = 0; }
-  tumble(dt, rag) {
-    rag.apply(this.rig); this.t += dt; this.yaw = Math.atan2(rag.z.x, rag.z.z);
+  // deep: how deep the snow is there.
+  tumble(dt, rag, deep = 0) {
+    rag.apply(this.rig); let hit = false;
+    this.snowed((c) => { rag.marks((i, v) => { hit ||= v > 1.5; c.press(c.points[i], DOWN, Math.min(0.96, 0.66 + v * 0.035), deep); }); if (hit) c.dust(SPRAY); }); this.t += dt; this.yaw = Math.atan2(rag.z.x, rag.z.z);
     const P = this.base(), S = this.S, st = (k) => S[k].step(P[k], dt); P.mouth = 0.85; P.smile = -0.5; P.brow = 1.1; P.hairUp = 0.8; this.wide = 1;
     if (this.near < FAR) { this.face(dt, st); this.secondary(dt, st('hairUp')); }
     // (The springs take up wherever the ragdoll leaves off.)
@@ -158,7 +164,7 @@ export class Hoo extends HooBody {
   }
   // Up they jump, and round to face down the hill; their skis are on their feet again by the time they're down.
   hop(dt, k, r, h) {
-    if (this.knocked) { this.freeze(); this.knocked = 0; this.yaw0 = this.yaw; for (const m of [...r.skis.skis, ...r.skis.poles]) m.visible = false; }
+    if (this.knocked) { this.freeze(); this.knocked = 0; this.yaw0 = this.yaw; this.snowed((c) => c.shed(0.85)); for (const m of [...r.skis.skis, ...r.skis.poles]) m.visible = false; }
     this.t += dt; this.starK = Math.max(0, this.starK - dt * 4);
     const P = this.base(), to = h + Math.PI / 2, d = Math.atan2(Math.sin(to - this.yaw0), Math.cos(to - this.yaw0)); this.crouch(P, 0.3 + 0.7 * Math.sin(Math.PI * k)); P.shXL = P.shXR = -2.2 * Math.sin(Math.PI * k); P.elL = P.elR = -0.5; P.torsoX = 0.3; P.smile = 0.5; P.brow = -0.4;
     this.yaw = this.yaw0 + d * smooth(k); this.root.position.set(r.x, r.z, -r.y); this.root.rotation.set(0, this.yaw, 0); this.pose(dt, P, 5);

@@ -293,7 +293,7 @@ export class Race {
       const g = r.rag, h = R.headingAt(r.s ?? 0), v = r.out === 'slide' ? this.slide.v * 0.9 : 0, k = Math.min(1, dt * 6), rise = r.out === 'slide' ? 1.2 + 1.2 * Math.sin(r.t * 5 + r.i) : 0;
       if (v) g.kick((Math.cos(h) * v - g.v.x) * k, 0, (-Math.sin(h) * v - g.v.z) * k);
       g.step(dt, (x, z) => L.terrainHeight(x, -z) + rise, []);
-      r.x = g.c.x; r.y = -g.c.z; r.z = g.c.y - 0.5; r.vx = g.v.x; r.vy = -g.v.z; r.vz = g.v.y; r.t += dt; r.hoo?.tumble(dt, g);
+      r.x = g.c.x; r.y = -g.c.z; r.z = g.c.y - 0.5; r.vx = g.v.x; r.vy = -g.v.z; r.vz = g.v.y; r.t += dt; r.hoo?.tumble(dt, g, 1);
       if (r.t > SWEPT) { r.state = 'gone'; g.active = false; sk.clearLoose(); if (r.hoo) r.hoo.root.visible = false; for (const m of [...sk.skis, ...sk.poles]) m.visible = false; return; }
     } else if (r.state === 'down') {
       const g = r.rag, spots = L.obstaclesNear(g.c.x, -g.c.z);
@@ -302,7 +302,7 @@ export class Race {
       const sp = g.v.length();
       if (g.hit > 3 && near < 90 && (r.puffT = (r.puffT ?? 0) - dt) <= 0) { r.puffT = 0.12; ctx.puffs.burst(r.x, -r.y, L.terrainHeight(r.x, r.y) + 0.2, Math.round(Math.min(45, 8 + g.hit * 3)), Math.min(1.4, 0.4 + g.hit / 14)); if (near < 40) ctx.sound?.thud(Math.min(1, g.hit / 12) * (1 - near / 50)); }
       if (sk.ctx.trail && sp > 1 && g.c.y - L.terrainHeight(r.x, r.y) < 0.9 && (r.markT = (r.markT ?? 0) + sp * dt) > 0.5) { r.markT = 0; ctx.trail.furrow(r.x - g.v.x * 0.04, g.c.z - g.v.z * 0.04, r.x, g.c.z, 0.7, 0.7, 0.4); }
-      r.hoo?.tumble(dt, g);
+      r.hoo?.tumble(dt, g, L.snowDepthAt(r.x, r.y));
       if (g.still > 0.35 || r.t > 6) { g.active = false; r.state = 'sit'; r.t = 0; r.vx = r.vy = r.vz = 0; r.hoo?.sit(r.x, r.y, L); }
     } else if (r.state === 'sit') {
       r.t += dt; r.hoo?.dazed(dt);

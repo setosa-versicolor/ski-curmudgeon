@@ -36,8 +36,10 @@ export class HooRag {
     for (const k of [0, 1]) this.bones.push([SH[k], EL[k], L.up, L.up], [EL[k], HA[k], L.fore, L.fore], [HIP[k], KN[k], L.th, L.th], [KN[k], AN[k], L.sh, L.sh],
       [SH[k], HA[k], (L.up + L.fore) * 0.4, (L.up + L.fore) * 0.98], [HIP[k], AN[k], (L.th + L.sh) * 0.4, (L.th + L.sh) * 0.97]);
     this.c = new THREE.Vector3(); this.v = new THREE.Vector3(); this.R = new THREE.Quaternion(); this.x = new THREE.Vector3(); this.y = new THREE.Vector3(); this.z = new THREE.Vector3();
-    this.active = false;
+    this.touched = new Float64Array(N).fill(-1); this.active = false;
   }
+  // What's hit the snow since it was last asked, and how fast (m/s): f(point, speed).
+  marks(f) { for (let i = 0; i < N; i++) if (this.touched[i] >= 0) { f(i, this.touched[i]); this.touched[i] = -1; } }
 
   // Off they go, from the pose their rig is in: moving at vel, and turning at spin (rad/s, about their middle).
   // With no rig (tests): standing at pos, turned to face yaw.
@@ -58,7 +60,7 @@ export class HooRag {
       a3.fromArray(p, i * 3).sub(this.c); a4.crossVectors(spin, a3).add(vel);
       for (let k = 0; k < 3; k++) this.q[i * 3 + k] = p[i * 3 + k] - a4.getComponent(k) * H;
     }
-    this.t = 0; this.rem = 0; this.still = 0; this.hit = 0; this.active = true; this.v.copy(vel);
+    this.t = 0; this.rem = 0; this.still = 0; this.hit = 0; this.touched.fill(-1); this.active = true; this.v.copy(vel);
     return this;
   }
   // A knock: this much more speed (m/s) for the whole body, more for whatever's high up.
@@ -127,7 +129,7 @@ export class HooRag {
       if (pen <= 0) continue;
       const vx = p[j] - q[j], vy = p[j + 1] - q[j + 1], vz = p[j + 2] - q[j + 2], vn = vx * nx + vy * ny + vz * nz;
       p[j] += nx * pen; p[j + 1] += ny * pen; p[j + 2] += nz * pen;
-      this.hit = Math.max(this.hit, -vn / H);
+      this.hit = Math.max(this.hit, -vn / H); this.touched[i] = Math.max(this.touched[i], -vn / H, 0);
       const push = Math.max(pen, -vn); let tx = vx - vn * nx, ty = vy - vn * ny, tz = vz - vn * nz; const t = Math.hypot(tx, ty, tz) || 1, hold = Math.min(t, GRIP[i] * dug * push) / t;
       p[j] -= tx * hold; p[j + 1] -= ty * hold; p[j + 2] -= tz * hold;
       // (Soft: it gives back only a little of what hits it.)
