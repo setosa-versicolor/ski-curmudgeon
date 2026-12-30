@@ -71,7 +71,7 @@ export class BrunoRig extends CharacterRig {
     const boot = mat('#a9682a', { normalMap: hide.normal, normalScale: NS(0.35), roughness: 0.55 }), dark = mat('#4a2812', { normalMap: hide.normal, normalScale: NS(0.35), roughness: 0.6 }), sole = mat('#241a14', { roughness: 0.85 }), welt = mat('#e8cf9a', { roughness: 0.8 }), lace = mat('#d8322c', { ...braid, normalScale: NS(1), roughness: 0.85 }), wool = mat(BRUNOS.cream, { map: V, roughness: 1 }), band2 = mat(BRUNOS.red, { map: V, roughness: 1 });
     const brass = mat('#d8a23a', { metalness: 0.7, roughness: 0.3 }), rope = mat('#d9bd86', { ...braid, normalScale: NS(1.3), roughness: 0.95 }), thread = mat('#fff0c8', { roughness: 0.8 }), nail = mat('#cfc79a', { roughness: 0.4 }), wood = mat(BRUNOS.pine, { ...pine, normalScale: NS(0.6), roughness: 0.55 }), teal = mat(BRUNOS.teal, { map: V, roughness: 1 }), twig = mat('#6a4526', { roughness: 0.95 });
     const mane = mat('#c05a18', { roughness: 0.9, vertexColors: true });
-    this.skinMats = [skin, face, furMat, headFur, mane]; this.bare = [skin, face, boot];
+    this.skinMats = [skin, face, furMat, headFur, mane];
     const own = (o) => { o.userData.own = true; return o; }, fur = (...a) => own(grow(...a)), coatOf = { material: furMat, strand }, beardly = { material: headFur, strand: ginger }, turn = (t) => -Math.PI + t * Math.PI * 2, facing = (a) => [Math.sin(a), 0, Math.cos(a)];
 
     // ---- the whole of him ----

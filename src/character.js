@@ -421,7 +421,8 @@ export class CharacterRig {
     if (this.size !== 1) { const all = [...this.root.children]; this.shrunk = new THREE.Group(); this.shrunk.scale.setScalar(this.size); this.root.add(this.shrunk); this.shrunk.add(...all); }
 
     this.root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
-    // Snow coat on skin (face, hands, feet): patches of white that fade with the fur's.
+    // Snow coat on skin (face, hands, feet), and on anyone else's clothes: patches of white that fade with the fur's. (Never on eyes, or glasses.)
+    if (this.other) { const dry = new Set([this.other.glass, ...this.other.eyes.flatMap((e) => [e.eye, ...e.bits].map((o) => o.material))]); this.bare = []; this.root.traverse(({ material: m }) => { if (m?.isMeshStandardMaterial && !m.transparent && !m.userData.fur && !dry.has(m)) { this.bare.push(m); m.userData.sheds = !this.skinMats.includes(m); } }); }
     for (const m of this.bare) m.userData.skinSnow = this.coverU;   // (gpumats.js)
     // Clumps of snow stuck on him, each dropping off at its own point as the coat fades.
     const clumpMat = new THREE.MeshStandardMaterial({ color: '#f6f9ff', roughness: 0.9 });
@@ -445,7 +446,7 @@ export class CharacterRig {
   }
 
   // Chuck himself, on his joints. (Anyone else is built on the same ones, the same lengths apart, so that whatever he can do, they
-  // can: gert.js.) Leaves: hips, torso, head, arms, legs, ears, lids, bodySpheres; skinMats (lifted a little at night); bare (caked with snow).
+  // can: gert.js.) Leaves: hips, torso, head, arms, legs, ears, lids, bodySpheres; skinMats (lifted a little at night); bare (Chuck's skin: what's caked with snow. Of anyone else, it's all of them).
   build(furScale) {
     const strand = strandGeometry(), furMat = furMaterial(this.uniforms);
     const coat = undercoat();

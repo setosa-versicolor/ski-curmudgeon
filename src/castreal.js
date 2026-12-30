@@ -5,6 +5,7 @@ import { uv, vec3, float, normalView, positionViewDirection } from 'three/tsl';
 import { knitMaterial } from './chuckscarf.js';
 import { headMaterial, eyeMaterial } from './chuckhead.js';
 import { withSnowCover } from './chuckreal.js';
+import { skinSnowNodeMaterial, SHED } from './gpumats.js';
 import { strays } from './sdf.js';
 import { levels } from './lod.js';
 
@@ -14,9 +15,9 @@ export function realizeOther(rig) {
   const m = withSnowCover(headMaterial(sheen), rig.coverU), fine = new THREE.Mesh(sculpted(1), m); fine.castShadow = fine.receiveShadow = true; head.add(fine);
   skull.material = m; levels([fine, skull], strays(part).slice(0, 2), head);
   // Wool: in one colour, or in stripes of two.
-  const now = new Map(wool.map(([was, hex]) => { const c = hex.map((h) => new THREE.Color(h)); return [was, knitMaterial(uv(), c.length > 1 ? 0.064 : 1, { colours: [c[0], c.at(-1)], lift: 0.0045 })]; }));
+  const now = new Map(wool.map(([was, hex]) => { const c = hex.map((h) => new THREE.Color(h)); return [was, withSnowCover(knitMaterial(uv(), c.length > 1 ? 0.064 : 1, { colours: [c[0], c.at(-1)], lift: 0.0045 }), rig.coverU, SHED)]; }));
   // Other cloth: with the light caught in the nap of it (how much, and what colour).
-  for (const [was, much, hex] of rig.other.cloth ?? []) { const n = new THREE.MeshPhysicalNodeMaterial({ color: was.color, map: was.map, normalMap: was.normalMap, normalScale: was.normalScale, roughness: was.roughness, side: was.side, vertexColors: was.vertexColors, sheen: much, sheenRoughness: 0.45, sheenColor: new THREE.Color(hex) }); now.set(was, n); }
+  for (const [was, much, hex] of rig.other.cloth ?? []) { const n = new THREE.MeshPhysicalNodeMaterial({ sheenRoughness: 0.45 }), c = new THREE.Color(hex); n.sheenNode = vec3(c.r, c.g, c.b).mul(much); now.set(was, skinSnowNodeMaterial(was, n)); }
   // Eyes, and what they're seen through.
   const eyeM = eyeMaterial(...iris);
   for (const e of eyes) { for (const o of [e.eye, ...e.bits]) o.visible = false; e.look.add(new THREE.Mesh(new THREE.SphereGeometry(e.r, 40, 28), eyeM)); }

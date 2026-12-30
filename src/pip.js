@@ -64,7 +64,7 @@ export class PipRig extends CharacterRig {
     const suit = mat(PIPS.suit, { ...nylon, normalScale: NS(0.55), roughness: 0.42, vertexColors: true }), thread = mat('#a81f55', { roughness: 0.8 }), cuff = mat(PIPS.teal, { ...rib, normalScale: NS(0.9), roughness: 0.95 });
     const boot = mat(PIPS.teal, { ...nylon, normalScale: NS(0.4), roughness: 0.38, vertexColors: true }), sole = mat('#fdf7ea', { roughness: 0.75 }), cord = mat(PIPS.hat, { roughness: 0.8 }), strap = mat('#ffd23a', { ...web, normalScale: NS(0.8), roughness: 0.8, side: THREE.DoubleSide });
     const hatty = mat('#ffffff', { map: stitches([PIPS.hat, PIPS.cream]), roughness: 1, side: THREE.DoubleSide }), yellow = mat(PIPS.hat, { map: V, roughness: 1 }), teal = mat(PIPS.teal, { map: V, roughness: 1 }), woolly = mat('#f2abc6', { roughness: 1 }), steel = mat('#d9dee3', { metalness: 0.8, roughness: 0.3 }), plaster = mat('#f0a878', { roughness: 0.85 });
-    this.skinMats = [skin, face, furMat, headFur]; this.bare = [skin, face, boot];
+    this.skinMats = [skin, face, furMat, headFur];
     const own = (o) => { o.userData.own = true; return o; }, fur = (...a) => own(grow(...a)), out = (p, n) => n, headOf = { material: headFur, strand };
 
     // ---- the snowsuit ----

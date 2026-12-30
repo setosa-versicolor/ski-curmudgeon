@@ -11,7 +11,7 @@
 //                key light that casts shadows, a cool rim from behind, ambient occlusion in
 //                every crease, and film-like tone mapping.
 import * as THREE from 'three/webgpu';
-import { texture, uv, attribute, vec2, vec3, vec4, float, mix, dot, smoothstep, clamp, normalMap, pass, mrt, output, normalView } from 'three/tsl';
+import { texture, uv, attribute, vec2, vec3, vec4, float, mix, dot, smoothstep, clamp, normalMap, pass, mrt, output, normalView, instanceColor } from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
 import { cakeWithSnow, furNodeMaterial, prepFurMesh } from './gpumats.js';
 
@@ -79,7 +79,7 @@ export function prepRealFur(mesh, { len = 1.55 } = {}) {
 // own: left the colours it has (Gert's greens and greys), not graded as Chuck's are.
 // lamps: as for furNodeMaterial (at night, lamps behind him glow through the tips).
 export function realFurMaterial(src, { color = null, lamps = null, own = false } = {}) {
-  const base = furNodeMaterial(src, { lamps }), C = hairCardTextures();
+  const base = furNodeMaterial(src, { lamps, tint: own ? instanceColor : null }), C = hairCardTextures();
   const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide });
   m.vertexNode = base.vertexNode;
   m.emissiveNode = base.emissiveNode;
@@ -113,8 +113,8 @@ export function olive(c) {
 // His bare skin (palms, soles, face) in the same olive.
 export function realSkinMaterial(m) { m.colorNode = olive(m.colorNode); return m; }
 // Snow caked on skin as he gets covered (coverU.value goes from 0 to 1).
-export function withSnowCover(m, coverU) {
-  return coverU ? cakeWithSnow(m, coverU) : m;
+export function withSnowCover(m, coverU, thin) {
+  return coverU ? cakeWithSnow(m, coverU, thin) : m;
 }
 
 // ---------- the studio ----------

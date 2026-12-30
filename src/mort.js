@@ -41,7 +41,7 @@ export class MortRig extends CharacterRig {
     const furMat = furMaterial(this.uniforms), headFur = furMaterial(this.headU), coat = undercoat(), skin = mat(GREEN, { map: coat.map, normalMap: coat.normal, normalScale: new THREE.Vector2(0.4, 0.4) }), face = mat('#ffffff', { vertexColors: true, roughness: 0.8 });
     const johns = mat('#ffffff', { map: stitches([BLUE, CREAM]), roughness: 1, side: THREE.DoubleSide }), V = stitches(), cream = mat(CREAM, { map: V, roughness: 1 }), blue = mat(BLUE, { map: V, roughness: 1 }), flap = mat(PLAID, { map: V, roughness: 1, side: THREE.DoubleSide });
     const slipper = mat(PLAID, { roughness: 0.95 }), fluff = mat('#f4ead6', { roughness: 1 }), sole = mat('#5b4636', { roughness: 0.9 }), bone = mat('#e9e0c4', { roughness: 0.4 }), nail = mat('#e4e2b4', { roughness: 0.4 });
-    this.skinMats = [skin, face, furMat, headFur]; this.bare = [skin, face, slipper];
+    this.skinMats = [skin, face, furMat, headFur];
     const coatOf = { material: furMat, strand }, hairOf = { material: headFur, strand: wisp }, own = (o) => { o.userData.own = true; return o; }, fur = (...a) => own(grow(...a));
 
     // ---- the long johns, and whoever that is in them ----

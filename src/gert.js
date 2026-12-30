@@ -60,7 +60,7 @@ export class GertRig extends CharacterRig {
     const brass = mat(BRASS, { metalness: 0.75, roughness: 0.32 }), horn = mat('#3a1f14', { roughness: 0.3 }), wood = mat('#d9a866', { roughness: 0.5 });
     const V = stitches();
     const wool = (hex) => mat(hex, { map: V, roughness: 1 }), heather = wool(WOOL.heather), cream = wool(WOOL.cream);
-    this.skinMats = [skin, face, furMat, headFur]; this.bare = [skin, face, boot];
+    this.skinMats = [skin, face, furMat, headFur];
     const coatOf = { material: furMat, strand }, headOf = { material: headFur, strand }, hairOf = { material: headFur, strand: grey };
     const own = (o) => { o.userData.own = true; return o; }, fur = (...a) => own(grow(...a));
 

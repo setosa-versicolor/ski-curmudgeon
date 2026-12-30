@@ -74,7 +74,7 @@ export class DukeRig extends CharacterRig {
     const vest = mat(VEST, { ...airtex, ...N(0.9), roughness: 0.88, vertexColors: true, side: THREE.DoubleSide }), panel = mat(SHORTS, { ...airtex, ...N(0.9), roughness: 0.85, vertexColors: true, side: THREE.DoubleSide }), shorts = mat(SHORTS, { ...nylon, ...N(0.7), roughness: 0.58, vertexColors: true, side: THREE.DoubleSide }), stripe = mat(WHITE, { ...nylon, ...N(0.8), roughness: 0.5, vertexColors: true });
     const white = mat(WHITE, { ...rib, ...N(1), roughness: 0.95 }), orange = mat(VEST, { ...rib, ...N(1), roughness: 0.95 }), towel = mat(WHITE, { ...terry, ...N(1.2), roughness: 1 }), towelling = mat(VEST, { ...terry, ...N(1.2), roughness: 1 }), string = mat(WHITE, { ...braid, ...N(1), roughness: 0.85 }), lanyard = mat('#c8202a', { ...braid, ...N(1), roughness: 0.75 }), thread = mat('#fff3d6', { roughness: 0.8 }), blue = mat('#8fa0cf', { roughness: 0.8 }), nail = mat('#d8cf9e', { roughness: 0.4 });
     const shoe = mat('#39415a', { ...duck, ...N(1.1), roughness: 0.9 }), rubber = mat('#efece0', { roughness: 0.55 }), tyre = mat('#b98a4e', { roughness: 0.8 }), ridge = mat('#d9d4c2', { roughness: 0.6 }), steel = mat('#e3e7ea', { metalness: 0.45, roughness: 0.22 }), pit = mat('#15161a', { roughness: 0.9 });
-    this.skinMats = [skin, face, furMat, headFur]; this.bare = [skin, face];
+    this.skinMats = [skin, face, furMat, headFur];
     const coatOf = { material: furMat, strand }, hairOf = { material: headFur, strand: dark }, own = (o) => { o.userData.own = true; return o; }, fur = (...a) => own(grow(...a));
 
     // ---- the body of the man ----
