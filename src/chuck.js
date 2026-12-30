@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { clamp, V } from './util3d.js';
 import { Ragdoll } from './ragdoll.js';
+import { SPRAY } from './caked.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
 const SKI_G = 16;   // (gravity thrown off his skis: the same as in the air on them, skis.js)
 const SPIN = 10;    // how fast that sends him head over heels, at most (rad/s)
 
@@ -208,7 +210,10 @@ export class Player {
     if (this.tumble || this.ride) this.pressJump = false;
     if (this.tumble) { this.updateTumble(dt); return; }
     // On skis: they move him, poses him and drives the camera.
-    if (this.ride) { this.dive = null; this.ride.step(dt); return; }
+    if (this.ride) {
+      this.dive = null; this.ride.step(dt); const v = Math.hypot(this.hv.x, this.hv.y);
+      this.rig.wearSnow(dt, v); if (v > 1) this.rig.snow = Math.max(0, this.rig.snow - dt * (0.05 + v * 0.01)); return;
+    }
     if (this.model.quaternion.x || this.model.quaternion.z) this.model.quaternion.set(0, 0, 0, 1);
     if (!this.belly && !(this.rig.S?.belly.v > 0.01)) this.lay = null;
     const k = this.keys;
@@ -360,7 +365,8 @@ export class Player {
     else if (this.rig.snow > 0.18 && this.rig.shakeT === 0) { this.rig.shakeT = 0.7; this.onShake?.(this.pos.x, this.pos.y, this.pos.z, this.rig.snow); }
     if (this.rig.shakeT > 0) this.rig.snow = Math.max(0, this.rig.snow - dt * 2.2);
     else if (moving) this.rig.snow = Math.max(0, this.rig.snow - dt * 0.05);
-    if (this.rig.cover > 0) this.rig.setCover(this.rig.cover - dt / 16);
+    if (this.belly && this.onGround && hsp > 1) { const deep = this.snowAt(this.pos.x, this.pos.y); if (deep > 0.03) { this.rig.caked.press(this.rig.caked.lying, DOWN, 0.75, deep); this.rig.snowedOn(); } }   // (on his front, on his front)
+    this.rig.wearSnow(dt, hsp);
     // Snow clumps on his feet in powder.
     this.rig.footSnow = Math.max(0, Math.min(1, (this.rig.footSnow ?? 0) + dt * (moving && depth > 0.3 ? 0.25 * depth : -0.12)));
     this.breathT = (this.breathT ?? 1) - dt;
@@ -404,7 +410,7 @@ export class Player {
     this.tumble = { t: 0, reason, furrow: 0, rested: false };
     this.rag.start({ vel: new THREE.Vector3(cx * v, vy, -cy * v), ground: this.ragGround(), trip: !hard, push: null, spin, pose: 'brace',
       fromGravity: hard && !skiing ? 22 : null, give: hard ? 0.15 : null,
-      onImpact: (c, speed) => { this.rig.setCover(0.88); this.onTumbleImpact?.(c.x, -c.z, this.pos.z, speed); } });
+      onImpact: (c, speed) => { this.rig.caked.dust(SPRAY); this.rig.snowedOn(); this.onTumbleImpact?.(c.x, -c.z, this.pos.z, speed); } });
     this.onTumble?.(reason);
   }
 
@@ -457,6 +463,8 @@ export class Player {
       R.c.x += dx; R.c.z += dz;
     }
     R.apply();
+    // Snow sticks to whatever of him has touched it: more, the harder; and further round him, the deeper it is.
+    { const deep = this.snowAt(R.c.x, -R.c.z), c = this.rig.caked; if (!R.driven) R.marks((i, v) => c.press(c.points[i], DOWN, Math.min(0.96, 0.66 + v * 0.035), deep)); this.rig.snowedOn(); }
     // Where he is: over his middle (the camera follows that).
     const { up } = R.axes();
     const hd = new THREE.Vector3(up.x, 0, up.z);
@@ -488,7 +496,7 @@ export class Player {
       const r = Math.random();
       if (r < 0.45) { this.rig.shakeT = 0.7; this.onShake?.(this.pos.x, this.pos.y, this.pos.z, 0.8); }
       else this.rig.startQuirk(r < 0.75 ? 'brush' : 'dizzy');
-      this.rig.setCover(this.rig.cover * 0.65);
+      this.rig.caked.shed(0.85); this.rig.snowedOn();
       this.onGetUp?.();
     }
     this.lay = null;

@@ -224,7 +224,7 @@ const onQuirk = player.rig.onQuirk = (name) => {
   if (name === 'shake') puffs.shakeOff(player.pos.x, -player.pos.y, player.pos.z, 0.2);
   if (name === 'brush' && (r.cover > 0.05 || r.snow > 0.05)) {
     for (const sd of [-1, 1]) { const p = r.handWorld(sd); for (let k = 0; k < 4; k++) puffs.spawn(p.x, p.y, p.z, (rnd() - 0.5) * 1.5, rnd(), (rnd() - 0.5) * 1.5, 0.7, 0.06 + rnd() * 0.06, 0.8, 5, 1.2); }
-    r.setCover(r.cover * 0.85); r.snow *= 0.8;
+    r.caked.shed(0.85); r.snowedOn(); r.snow *= 0.8;
   }
 };
 // Clumps of snow dropping off him as his coat fades.

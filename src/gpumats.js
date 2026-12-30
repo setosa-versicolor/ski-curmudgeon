@@ -104,7 +104,7 @@ export function copyBasics(m, src) {
 // ---------- Chuck's fur and his snow coat ----------
 // Strands sway downwind, flutter in gusts and catch snow on their tips (as in character.js).
 // Per-strand values the GLSL took from instanceMatrix are precomputed into instanced attributes.
-import { cameraProjectionMatrix, cameraViewMatrix, cos, uniformArray, Loop, int, instanceColor } from 'three/tsl';
+import { cameraProjectionMatrix, cameraViewMatrix, cos, uniformArray, Loop, int, instanceColor, uniform, positionLocal } from 'three/tsl';
 export function prepFurMesh(mesh) {
   if (!mesh.isInstancedMesh || mesh.geometry.attributes.aLen) return;
   mesh.geometry = mesh.geometry.clone();
@@ -138,13 +138,23 @@ function packFur(g) {
   pack(['position', 'normal', 'uv', 'color', 'aT', 'tangent'], false);
   pack(['aLen', 'aUp', 'aPatch'], true);
 }
+// How much of a fall's snow there is just here on him (0 to 1): what this part of him has on the side it's on (caked.js). In a vertex.
+const covers = new WeakMap();
+export function coverOn(U) {
+  if (!U.on) return reference('value', 'float', U);
+  if (covers.has(U)) return covers.get(U);
+  const of = (start, get) => uniform(start).onObjectUpdate(({ object }) => (U.value > 0 ? get(U.on, object) : undefined)), any = reference('value', 'float', U);
+  const place = of(new THREE.Matrix4(), (on, o) => on.place(o)), low = of(new THREE.Vector4(), (on, o) => on.partOf(o).low), high = of(new THREE.Vector4(), (on, o) => on.partOf(o).high), ends = of(new THREE.Vector2(0, 1), (on, o) => on.partOf(o).y);
+  const p = place.mul(vec4(positionLocal, 1)).xyz, r = length(p.xz), u = p.xz.div(max(r, 0.001)), side = max(vec4(u.y, u.y.negate(), u.x.negate(), u.x), 0), w = mix(vec4(0.25), side.mul(side), clamp(r.div(0.06), 0, 1));
+  const c = mix(dot(low, w), dot(high, w), smoothstep(ends.x, ends.y, p.y)).mul(step(0.0001, any)); covers.set(U, c); return c;
+}
 // lamps: the uniforms holding the lamps nearest the camera (uLamps, uLampCount), for backlight.
 // tint: what three then multiplies all this by (each strand's own colour), which snow has to allow for, to be white.
 export function furNodeMaterial(src, { lamps = null, tint = vertexColor().rgb.mul(instanceColor) } = {}) {
   const U = src.userData.fur, m = new THREE.MeshStandardNodeMaterial();
   copyBasics(m, src);
   const uWind = reference('value', 'vec3', U.uWind), uTime = reference('value', 'float', U.uTime), uGust = reference('value', 'float', U.uGust);
-  const uSnow = reference('value', 'float', U.uSnow), uCover = reference('value', 'float', U.uCover);
+  const uSnow = reference('value', 'float', U.uSnow), uCover = coverOn(U.uCover);
   const aT = attribute('aT', 'float'), hairLen = attribute('aLen', 'float'), upness = attribute('aUp', 'float'), patchK = attribute('aPatch', 'float');
   const wp = positionWorld, tip = aT.mul(aT);
   const ph = dot(wp, vec3(13.1, 7.7, 5.3));
@@ -199,7 +209,7 @@ const snowPatchT = (p) => {
 export const SHED = 0.17;
 // (p: whereabouts on it. Cloth that flaps says so for itself, or the snow would swim about on it.)
 export function cakeWithSnow(m, coverU, thin = 0, p = positionGeometry) {
-  const cover = reference('value', 'float', coverU);
+  const cover = varying(coverOn(coverU));
   const patch = varying(snowPatchT(p));   // (big and smooth: once per corner is enough)
   // x: how much snow (0 to 1), y: its height in metres, z: its grain
   const snow = Fn(() => {

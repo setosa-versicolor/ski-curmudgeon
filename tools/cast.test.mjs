@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const page = (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), own = { createImageData: page, getImageData: (x, y, w, h) => page(w, h), measureText: () => ({ width: 1 }), createLinearGradient: () => ({ addColorStop() {} }), createRadialGradient: () => ({ addColorStop() {} }), createPattern: () => null };
 globalThis.document ??= { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => new Proxy({}, { get: (o, k) => own[k] ?? o[k] ?? (() => {}) }) }) };
 const THREE = await import('three/webgpu'), { CAST, castOf, rigFor } = await import('../src/cast.js'), { Ragdoll } = await import('../src/ragdoll.js'), { lookOf } = await import('../src/pals.js'), { HooBody } = await import('../src/hoobody.js');
-const rigs = await Promise.all(CAST.map((c) => rigFor(c, { lite: true })));
+const rigs = await Promise.all(CAST.map((c) => rigFor(c, { lite: true }))); for (const r of rigs) assert.ok(r.caked.parts.every((p) => [p.low, p.high].every((v) => v.toArray().every((k) => k === 0))), 'snow on them from the start');
 const JOINTS = ['hips', 'torso'];   // (and their limbs. A head's wherever it suits them: headAt)
 
 test('each has a name, a portrait, skis and a look of their own', () => {
@@ -42,6 +42,18 @@ test('covered in snow after a fall: all they have on, but not their eyes', () =>
     const eyes = new Set(r.other.eyes.flatMap((e) => [e.eye, ...e.bits])); let n = 0; r.setCover(0.88);
     r.root.traverse((o) => { const m = o.material; if (!m?.isMeshStandardMaterial || m.transparent || r.clodMats.includes(m)) return; if (eyes.has(o)) assert.ok(!m.userData.skinSnow, `${CAST[i].name}'s eyes`); else { n++; assert.equal((m.userData.skinSnow ?? m.userData.fur?.uCover)?.value, 0.88, `${CAST[i].name}: something ${m.color.getHexString()} stays clean`); } });
     assert.ok(n > 20 && r.clumps.every((c) => c.mesh.visible === (c.th < 0.88))); r.setCover(0);
+  }
+});
+test('snow sticks where they hit the ground, and comes off again', () => {
+  const sum = (v) => v.x + v.y + v.z + v.w, down = new THREE.Vector3(0, -1, 0);
+  for (const [i, r] of rigs.entries()) {
+    const { caked } = r, { low, high } = caked.torso, lie = (x) => { r.setCover(0); r.root.position.set(0, 1, 0); r.root.rotation.set(x, 0, 0); r.root.updateMatrixWorld(true); caked.press(caked.lying, down, 0.9, 0.1); r.snowedOn(); }, name = CAST[i].name;
+    lie(Math.PI / 2); assert.ok(low.x > 0.8 && high.x > 0.8 && low.y < 0.05 && high.y < 0.05, `${name}, on their front: ${low.toArray()}`); assert.ok(r.cover > 0.8);
+    lie(-Math.PI / 2); assert.ok(low.y > 0.8 && low.x < 0.05, `${name}, on their back: ${low.toArray()}`);
+    assert.ok(caked.at(caked.torso, { x: 0, y: 0.4, z: -0.3 }) > 0.8 && caked.at(caked.torso, { x: 0, y: 0.4, z: 0.3 }) < 0.05); assert.equal(caked.points.length, new Ragdoll(r).p.length);
+    // (Spray gets everywhere; and it's all gone in a while stood about, and sooner on the move.)
+    caked.dust(0.36); assert.ok(caked.parts.every((p) => sum(p.low) >= 1.44 - 1e-9)); const long = (v) => { r.setCover(0.9); let t = 0; while (r.cover > 0 && t < 60) { r.wearSnow(0.1, v); t += 0.1; } return t; };
+    const stood = long(0), off = long(14); assert.ok(stood > 12 && stood < 20 && off > 5 && off < 10, `${name}: ${stood}, ${off} s`); assert.ok(r.clumps.every((c) => !c.mesh.visible));
   }
 });
 test('and friends see them, in one light mesh', () => { for (const c of CAST) { const h = new HooBody(lookOf(c.id), 1); assert.ok(h.mesh.isSkinnedMesh); assert.ok(h.tris > 3000 && h.tris < 16000, `${c.name}: ${h.tris}`); } });

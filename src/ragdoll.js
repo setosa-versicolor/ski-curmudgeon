@@ -61,8 +61,10 @@ export class Ragdoll {
     this.rest = this.restShape();
     this.R = new THREE.Quaternion(); this.c = V3();   // torso: rotation from rest, centre
     this.twist = {};                                  // last good twist of each limb (straight limbs have none)
-    this.active = false;
+    this.active = false; this.hits = new Array(N).fill(-1);   // (what's touched the ground since anybody asked: marks)
   }
+  // What has, each time, and how fast it was going (m/s).
+  marks(f) { this.hits.forEach((v, i) => { if (v >= 0) f(i, v); }); this.hits.fill(-1); }
 
   // The torso's points (and the head's) in the hips' frame, from the rig at rest.
   restShape() {
@@ -118,7 +120,7 @@ export class Ragdoll {
     }
     this.pin.fill(null); this.target.fill(null);
     this.ground = ground; this.onImpact = onImpact;
-    this.t = 0; this.stage = 'fall'; this.stageT = 0; this.braceT = 0; this.give = give; this.restT = 0; this.landed = false; this.active = true; this.twist = {};
+    this.t = 0; this.stage = 'fall'; this.stageT = 0; this.braceT = 0; this.give = give; this.restT = 0; this.landed = false; this.active = true; this.twist = {}; this.hits.fill(-1);
     if (trip) {
       // The foot coming through from behind catches (in the snow, on a kerb): it stops dead for
       // a moment, and the rest of him carries on over it.
@@ -351,6 +353,7 @@ export class Ragdoll {
       // (Put back on the snow, not thrown off it: being pushed out isn't speed.)
       if (!this.driven) { const off = V3().subVectors(pt, q[i]).dot(n); if (off > 0) q[i].addScaledVector(n, off); }
       if (i < 31) this.touching |= 1 << i;
+      this.hits[i] = Math.max(this.hits[i], V3().subVectors(q[i], pt).length() / this.h);   // (how fast it was going)
       if (i >= 21 || i === P.head) this.bodyTouch = true;
       // Coulomb friction (position-based): the slip along the ground this step is cancelled up
       // to mu times the push out of it.

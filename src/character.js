@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js';
 import { canvasTexture } from './util3d.js';
 import { clodGeometry } from './snowcoat.js';
+import { Caked } from './caked.js';
 import { Spring, Gait, PointTracker, solveLeg, ANKLE_H } from './locomotion.js';
 const lerp = (a, b, t) => a + (b - a) * t;
 const LEAN = 0.95;   // (rad: how far he bends over his skis, going for speed)
@@ -412,7 +413,7 @@ export class CharacterRig {
     this.uniforms = { uWind: { value: new THREE.Vector3() }, uInertia: { value: new THREE.Vector3() }, uTime: { value: 0 }, uGust: { value: 0 }, uSnow: { value: 0 }, uCover: { value: 0 }, uWet: { value: 0 }, uFeetY: { value: 0 } };
     // The head's fur (and the mop and ears) gets its own inertia, so it flings when he shakes his head.
     this.headU = { ...this.uniforms, uInertia: { value: new THREE.Vector3() } };
-    this.coverU = { value: 0 }; this.cover = 0;
+    this.coverU = this.uniforms.uCover; this.cover = 0;
     this.snow = 0; this.shakeT = 0;
     this.root = new THREE.Group(); this.clothGroup = new THREE.Group(); this.tails = []; this.anchors = [];
     this.headAt = [0, 0.93, 0.05]; this.girths = null; this.armOut = 0; this.size = 1; this.quirks = QUIRKS;   // (as Chuck is. size: how big all of them is, next to him; girths: ragdoll.js; armOut: how far from the body the arms hang, rad)
@@ -425,6 +426,7 @@ export class CharacterRig {
     if (this.other) { const dry = new Set([this.other.glass, ...this.other.eyes.flatMap((e) => [e.eye, ...e.bits].map((o) => o.material))]); this.bare = []; this.root.traverse(({ material: m }) => { if (m?.isMeshStandardMaterial && !m.transparent && !m.userData.fur && !dry.has(m)) { this.bare.push(m); m.userData.sheds = !this.skinMats.includes(m); } }); }
     else { const { ring, knot } = this.scarfParts, tail = this.tails[0].mesh.material; tail.userData.flaps = [0.15, 0.78]; for (const m of [ring.material, knot.material, tail]) { m.userData.sheds = true; this.bare.push(m); } }   // (Chuck's scarf)
     for (const m of this.bare) m.userData.skinSnow = this.coverU;   // (gpumats.js)
+    const caked = this.caked = this.coverU.on = new Caked(this);   // (where on him it is)
     // Clumps of snow stuck on him, each dropping off at its own point as the coat fades.
     const clumpMat = new THREE.MeshStandardMaterial({ color: '#f6f9ff', roughness: 0.9 });
     this.clodMats = [clumpMat, ...this.legs.flatMap((l) => l.clumps.children.map((c) => c.material))];
@@ -432,7 +434,7 @@ export class CharacterRig {
     for (const [parent, x, y, z, r, th] of this.sticking()) {
       const g = clodGeometry(r, [1.3, 0.8, 1.12], x * 31 + y * 17 + z * 7);
       const m = new THREE.Mesh(g, clumpMat); m.position.set(x, y, z); m.rotation.set(Math.random(), Math.random() * 6, Math.random());
-      m.castShadow = m.receiveShadow = true; m.visible = false; parent.add(m); this.clumps.push({ mesh: m, th });
+      m.castShadow = m.receiveShadow = true; m.visible = false; parent.add(m); this.clumps.push({ mesh: m, th, part: caked.partOf(m), at: null });
     }
     // Floppy limbs for tumbles: each joint angle is a damped spring.
     this.J = null;
@@ -773,17 +775,19 @@ export class CharacterRig {
   // ---------- snow coat ----------
   // After a fall he's caked in snow: fur and face whitened in patches, with clumps stuck on.
   // As cover fades the patches thin out and the clumps drop off one by one.
-  setCover(v) {
-    const before = this.cover ?? 0;
-    this.cover = Math.max(0, Math.min(1, v));
-    this.uniforms.uCover.value = this.cover;
-    this.coverU.value = this.cover;
+  // (Wherever it is on him: caked.js. setCover: this much, all over.)
+  setCover(v) { this.caked.set(v); this.snowedOn(); }
+  snowedOn() {
+    this.cover = this.coverU.value = this.caked.most;
     for (const cl of this.clumps) {
-      const was = before > cl.th, now = this.cover > cl.th;
+      const was = cl.mesh.visible, now = this.cover > 0 && this.caked.at(cl.part, cl.at ??= this.clumpAt(cl)) > cl.th;
       cl.mesh.visible = now;
       if (was && !now) this.onClumpFall?.(cl.mesh.getWorldPosition(new THREE.Vector3()));
     }
   }
+  clumpAt({ mesh, part }) { mesh.updateWorldMatrix(true, false); return mesh.getWorldPosition(new THREE.Vector3()).applyMatrix4(part.o.matrixWorld.clone().invert()); }
+  // Off it comes, a little at a time: soon enough stood about in it, sooner with the wind of his going, and a good jolt helps.
+  wearSnow(dt, speed = 0) { if (this.cover > 0) { this.caked.wear(dt * (1 / 18 + speed * 0.0045)); this.snowedOn(); } }
 
   // Where the mouth is, in world space (for breath puffs).
   mouthWorld(out = new THREE.Vector3()) { this.head.updateWorldMatrix(true, false); return out.set(0, 0.14, 0.42).applyMatrix4(this.head.matrixWorld); }
@@ -825,6 +829,7 @@ export class CharacterRig {
   land(impact) {
     const S = this.springs(), k = Math.min(impact, 14);
     S.hipY.vel -= k * 0.2; S.headX.vel += k * 0.35; S.hunch.vel += k * 0.25;
+    if (this.cover > 0 && impact > 5) { this.caked.wear(Math.min(0.08, impact * 0.007)); this.snowedOn(); }
     S.squash.vel -= k * 0.045;                     // squash on impact, then spring back
     for (const s of ['L', 'R']) S['shX' + s].vel += k * 0.25;
   }
