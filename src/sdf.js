@@ -227,6 +227,28 @@ export function pipField() {
   return { f: (x, y, z) => parts(x, y, z).d, parts, nose };
 }
 
+// ---------- Bruno's head (bruno.js) ----------
+// About right for somebody half his size: a bald pebble, set down on a neck as wide as it is. A potato of a nose, two small eyes with a
+// shelf over them to keep the snow off, and from there on down it's beard.
+export const BRUNO = { eyes: [-1, 1].map((side) => ({ c: [side * 0.066, 0.222, 0.128], r: 0.042, side })), tusks: [[-0.056, 0.082, 0.182], [0.056, 0.082, 0.182]] };
+export function brunoField() {
+  const nose = { c: [0, 0.166, 0.206], r: [0.062, 0.05, 0.056] }, { eyes } = BRUNO, mouth = [[-0.07, 0.05, 0.142], [-0.035, 0.066, 0.158], [0, 0.071, 0.163], [0.035, 0.066, 0.158], [0.07, 0.05, 0.142]];
+  const parts = (x, y, z) => {
+    let d = ellipsoid(x, y, z, [0, 0.215, -0.015], [0.165, 0.172, 0.17]);                                                       // skull
+    d = smin(d, ellipsoid(x, y, z, [0, 0.08, 0.02], [0.155, 0.11, 0.14]), 0.06);                                                // jaw, he supposes
+    d = smin(d, cone(x, y, z, [0, -0.22, -0.05], [0, 0.05, -0.03], 0.2, 0.145), 0.06);                                          // neck
+    for (const [y0, r] of [[0.075, 0.026], [0.01, 0.03]]) d = smin(d, torus(x, y, z, [0, y0, -0.035], [0, 1, 0.12], 0.128, r), 0.02);   // rolls of it, at the back
+    for (const s of [-1, 1]) { d = smin(d, sphere(x, y, z, [s * 0.103, 0.158, 0.098], 0.056), 0.04); d = smin(d, ellipsoid(x, y, z, [s * 0.066, 0.174, 0.148], [0.04, 0.014, 0.02]), 0.02); }
+    d = smin(d, segment(x, y, z, [-0.115, 0.276, 0.112], [0.115, 0.276, 0.112], 0.036), 0.035);                                  // the shelf
+    for (const e of eyes) d = smax(d, -(sphere(x, y, z, e.c, e.r + 0.004)), 0.011);
+    d = smin(d, ellipsoid(x, y, z, [0, 0.046, 0.15], [0.056, 0.018, 0.024]), 0.02);
+    const dm = along(x, y, z, mouth); d = smax(d, -(dm - 0.007), 0.009);
+    let dn = ellipsoid(x, y, z, nose.c, nose.r); dn = smin(dn, sphere(x, y, z, [0.02, 0.182, 0.24], 0.024), 0.02); for (const s of [-1, 1]) dn = smin(dn, sphere(x, y, z, [s * 0.046, 0.15, 0.192], 0.028), 0.018); d = smin(d, dn, 0.018);
+    return { d, dn, dm };
+  };
+  return { f: (x, y, z) => parts(x, y, z).d, parts, nose };
+}
+
 // ---------- his hands and feet (each part in its joint's own space) ----------
 // Three toes (toes space: hinged at the ball), each chubby with a pad beneath.
 export const TOES = [-1, 0, 1].map((t) => [t * 0.056, -0.002, 0.066 - Math.abs(t) * 0.028]);
@@ -290,6 +312,7 @@ const PARTS = {
   head: (face = FACE) => [headField(face.eyes, face.brows).f, [-0.32, -0.17, -0.3], [0.32, 0.58, 0.46], 0.0055],
   gert: () => [gertField().f, [-0.4, -0.26, -0.33], [0.4, 0.54, 0.42], 0.0065],
   duke: () => [dukeField().f, [-0.27, -0.24, -0.29], [0.27, 0.6, 0.32], 0.0055], mort: () => [mortField().f, [-0.2, -0.24, -0.24], [0.2, 0.7, 0.3], 0.005], pip: () => [pipField().f, [-0.37, -0.29, -0.36], [0.37, 0.58, 0.41], 0.0065],
+  bruno: () => [brunoField().f, [-0.24, -0.26, -0.27], [0.24, 0.43, 0.3], 0.005],
   palm: palmField, finger: () => fingerField(true), fingertip: () => fingerField(false), foot: footField, toes: toesField,
 };
 // Each comes in three sizes of grain: as fine as it gets, then coarser, for when he's a few metres off (lod.js); and how
@@ -299,7 +322,7 @@ export const strays = (part) => { const h = PARTS[part]()[3]; return SIZES.map((
 const make = (part, size, face) => { const [f, min, max, h] = PARTS[part](face); return surfaceNets(f, min, max, h * size); };
 
 // (Shared out so that each worker has about as much to do: the head at its finest is half of it.)
-const JOBS = { ...Object.fromEntries(['gert', 'duke', 'mort', 'pip'].map((who) => [who, [[who, 1], [who, 2]]])), head: [['head', 1]], hands: [['palm', 1], ['finger', 1], ['fingertip', 1], ['head', 2]], feet: [['foot', 1], ['toes', 1], ...['palm', 'finger', 'fingertip', 'foot', 'toes'].flatMap((p) => [[p, 2], [p, 4]])] };
+const JOBS = { ...Object.fromEntries(['gert', 'duke', 'mort', 'pip', 'bruno'].map((who) => [who, [[who, 1], [who, 2]]])), head: [['head', 1]], hands: [['palm', 1], ['finger', 1], ['fingertip', 1], ['head', 2]], feet: [['foot', 1], ['toes', 1], ...['palm', 'finger', 'fingertip', 'foot', 'toes'].flatMap((p) => [[p, 2], [p, 4]])] };
 const inWorker = 'WorkerGlobalScope' in globalThis && typeof document === 'undefined', ready = new Map();
 if (inWorker) { for (const [part, size] of JOBS[self.name]) { const g = make(part, size); postMessage({ part, size, g }, [g.pos.buffer, g.nrm.buffer, g.idx.buffer]); } postMessage(null); }
 

@@ -124,8 +124,9 @@ test('a Hoo run into on one screen goes over on all of them', () => {
   say(`Hoos knocked over: seen on both screens ${seen} times in 6 (${all.map((d) => d.join('+')).join(' ')} frames)`); assert.ok(all.length === 6 && seen >= 5);
 });
 for (const id of ['the-hootenanny', 'the-big-whoomph']) test(`${id}: whoever has the Hoos drops out of it, and somebody else has them; and they’re back, and there’s only one of them at it`, () => {
+  // (Where he is, not how far down the course: lying inside a bend, a foot one way or the other can be fifty metres of that.)
   const L = course(id), out = (slot, t) => slot === 0 && t > 12 && t < 19, own = [], jolt = []; let last = null, gap = 0, two = 0;
-  const { screens } = racing(L, 3, 45, (S, t) => { const has = S.filter((s) => s.guests.mine && !out(s.slot, t)).map((s) => s.slot); if (t > 1 && !has.length) gap += DT; if (has.length > 1) two += DT; own.push(has[0]); const q = S[1].race.slide?.s ?? S[1].guests.hoos[0].s; if (last !== null && t > 1) jolt.push(Math.abs(q - last)); last = q; }, { off: out });
+  const { screens } = racing(L, 3, 45, (S, t) => { const has = S.filter((s) => s.guests.mine && !out(s.slot, t)).map((s) => s.slot); if (t > 1 && !has.length) gap += DT; if (has.length > 1) two += DT; own.push(has[0]); const h = S[1].guests.hoos[0], q = S[1].race.slide ? [S[1].race.slide.s] : [h.x, h.y, h.z]; if (last && t > 1) jolt.push(Math.hypot(...q.map((v, i) => v - last[i]))); last = q; }, { off: out });
   say(`${id}: nobody had them for ${gap.toFixed(2)} s, two for ${two.toFixed(2)} s; from ${own[600]} to ${own[15 * 60 + 228]}, and at the end ${own.at(-1)}; most it jumped ${Math.max(...jolt).toFixed(2)} m`);
   assert.ok(gap > 0.5 && gap < 1.6 && two < 0.5); assert.equal(own[15 * 60 + 228], 1); assert.ok(Math.max(...jolt) < 3); assert.equal(screens.filter((s) => s.guests.mine).length, 1);
 });

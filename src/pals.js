@@ -1,10 +1,10 @@
 // The curmudgeons as friends see them: built like the Hoos (hoobody.js), one light mesh each, so seven of them racing cost no more than
-// the Hoos did, and ski, hop, sit and fall as they do. In shape and colours, the same as they are close to (character.js, gert.js, duke.js, mort.js, pip.js).
+// the Hoos did, and ski, hop, sit and fall as they do. In shape and colours, the same as they are close to (character.js, gert.js, duke.js, mort.js, pip.js, bruno.js).
 // Two of the same? Their skis and their numbers tell them apart.
 import * as THREE from 'three/webgpu';
 import { Hoo } from './hoo.js';
 import { HooRag } from './hoorag.js';
-import { taperTube, fuzzTex, knitTex, stripeTex } from './hoobody.js';
+import { taperTube, fuzzTex, knitTex, stripeTex, checkTex, mineTex } from './hoobody.js';
 import { castOf } from './cast.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -129,6 +129,44 @@ const LOOKS = {
         }
         tusk(c, -R * 0.2, R * 0.46, R * 1.02, 0.046); tusk(c, R * 0.2, R * 0.43, R * 1.02, 0.028); c.mesh(new THREE.SphereGeometry(R * 0.15, 10, 7), c.mat({ color: '#f0603f', roughness: 0.45 }), H).position.set(0, R * 0.74, R * 1.02);
         for (const e of c.person.eyes) { e.brow.scale.set(1.9, 1.3, 1.6); e.browY = R * 1.16; } c.person.browMax = -0.2;
+      }],
+    },
+  },
+  bruno: {
+    body: { height: 1.7, girth: 2.15, shape: 'pear', head: 0.86, arm: 1.55, leg: 2.0 }, skin: '#2f7350', eyes: '#c9952a', brow: '#d0641c', cheek: '#c4685c', grump: true, pitch: 0.5, bib: [0.0, 0.36],
+    outfit: {
+      top: [(c) => {
+        const { m, rig, person } = c, shirt = c.mat({ map: checkTex('#c22a25', '#1d1a20', 13, 7), roughness: 0.95 }), roll = c.mat({ map: checkTex('#c22a25', '#1d1a20', 5, 1), roughness: 0.95 }), skin = c.mat({ map: fuzzTex('#2f7350'), roughness: 0.9 }), cords = c.mat({ color: '#6b4a2e', roughness: 0.95 }), brace = c.mat({ color: '#f0b429', roughness: 0.8 }), wood = c.mat({ color: '#e0ad66', roughness: 0.6 }), rope = c.mat({ color: '#d9bd86', roughness: 0.95 }), teal = c.mat({ map: knitTex('#1f8f9c'), roughness: 1 });
+        person.armOut = 0.62; rig.belly = c.outline(0.006, shirt); c.sleeves(c.mat({ map: checkTex('#c22a25', '#1d1a20', 4, 3), roughness: 0.95 }), skin);
+        for (const a of person.arms) { const f = c.mesh(new THREE.CylinderGeometry(m.armR * 1.14, m.armR * 1.02, m.foreArm * 0.74, 14), skin, a.elbow); f.position.y = -m.foreArm * 0.62; const o = c.mesh(new THREE.CylinderGeometry(m.armR * 1.34, m.armR * 1.34, m.foreArm * 0.26, 16), roll, a.elbow); o.position.y = -m.foreArm * 0.13; }
+        // The seat of his trousers, the top of them, and the braces that hold them up.
+        const on = (y, a, off) => { const r = m.rAt(m.T * y) + off; return V(Math.sin(a) * r, m.T * y, Math.cos(a) * r); }, seat = m.prof.filter(([, v]) => v < 0.1).map(([r, v]) => new THREE.Vector2(r ? r * m.R + 0.022 : 0, v * m.T)); c.mesh(new THREE.LatheGeometry(seat, 24), cords, rig.torso); const w = c.mesh(new THREE.TorusGeometry(m.rAt(m.T * 0.07) + 0.014, 0.018, 6, 26), cords, rig.torso); w.rotation.x = Math.PI / 2; w.position.y = m.T * 0.07;
+        for (const s of [-1, 1]) for (const back of [0, Math.PI]) c.mesh(taperTube([0.06, 0.24, 0.42, 0.6, 0.78, 0.9].map((y) => on(y, back + s * (0.62 + 0.25 * y * y), 0.012)), 0.018, 0.018, 5), brace, rig.torso);
+        // And the chair. His number goes on that, behind.
+        const chair = new THREE.Group(), y0 = m.T * 0.2, box = (x, y, z, w, h, d, mt = wood) => { const o = c.mesh(new THREE.BoxGeometry(w, h, d), mt, chair); o.position.set(x, y, z); return o; }; chair.position.set(0, y0, -m.rAt(y0) - 0.04); chair.rotation.x = 0.3; rig.torso.add(chair);
+        for (const s of [-1, 1]) { box(s * 0.135, 0.09, 0, 0.03, 0.58, 0.03); box(s * 0.14, -0.095, -0.24, 0.03, 0.22, 0.03); box(s * 0.138, -0.11, -0.12, 0.018, 0.018, 0.22); c.mesh(new THREE.SphereGeometry(0.021, 8, 6), wood, chair).position.set(s * 0.135, 0.39, 0); }
+        box(0, 0.02, -0.125, 0.32, 0.028, 0.27); box(0, 0.14, 0, 0.25, 0.034, 0.014); box(0, 0.21, 0, 0.25, 0.034, 0.014); box(0, 0.32, 0, 0.26, 0.105, 0.014); const sign = c.mesh(new THREE.PlaneGeometry(0.24, 0.1), c.mat({ map: mineTex('#e0ad66', '#35160a'), roughness: 0.8 }), chair); sign.position.set(0, 0.32, -0.009); sign.rotation.y = Math.PI;
+        const pad = c.mesh(new THREE.SphereGeometry(0.13, 14, 8), teal, chair); pad.scale.set(1.05, 0.24, 0.86); pad.position.set(0, 0.052, -0.125); if (c.bib) { const o = c.mesh(new THREE.PlaneGeometry(0.21, 0.19), c.bib, chair); o.position.set(0, -0.105, -0.262); o.rotation.y = Math.PI; }
+        for (const y of [0.3, 0.56]) { const o = c.mesh(new THREE.TorusGeometry(m.rAt(m.T * y) + 0.02, 0.0105, 5, 28), rope, rig.torso); o.rotation.x = Math.PI / 2 + 0.06; o.position.y = m.T * y; }
+      }],
+      legs: [(c) => { const { m, person } = c, cords = c.mat({ color: '#6b4a2e', roughness: 0.95 }), wool = c.mat({ map: knitTex('#f3ead2'), roughness: 1 }), red = c.mat({ color: '#c22a25', roughness: 0.9 }); c.legSleeves(cords, 1.3); for (const l of person.legs) { c.mesh(new THREE.CylinderGeometry(m.legR * 1.7, m.legR * 1.5, m.thigh, 14), cords, l.hip).position.y = -m.thigh * 0.45; c.mesh(new THREE.CylinderGeometry(m.legR * 1.5, m.legR * 1.4, m.shin * 0.5, 14), cords, l.knee).position.y = -m.shin * 0.16; c.mesh(new THREE.CylinderGeometry(m.legR * 1.58, m.legR * 1.58, m.shin * 0.16, 14), cords, l.knee).position.y = -m.shin * 0.42; for (const [y, mt] of [[0.58, red], [0.7, wool]]) { const o = c.mesh(new THREE.TorusGeometry(m.legR * 1.2, 0.022, 6, 16), mt, l.knee); o.rotation.x = Math.PI / 2; o.position.y = -m.shin * y; } } }],
+      feet: ['shiny', { color: '#a9682a' }], hands: ['gloves', { color: '#2f7350' }],
+      hair: [(c) => {
+        const { rig, m, person } = c, R = m.headR, H = rig.head, hair = c.mat({ map: fuzzTex('#d0641c'), roughness: 1 }), deep = c.mat({ map: fuzzTex('#a84a10'), roughness: 1 }), mats = [hair, deep, hair];
+        const lock = (parent, x, y, z, len, r, rx, rz, i) => { const g = new THREE.ConeGeometry(r, len, 6); g.translate(0, -len * 0.42, 0); g.rotateX(0); const o = c.mesh(g, mats[i % 3], parent); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); return o; };
+        for (let i = 0; i < 13; i++) { const a = Math.PI + (i / 12 - 0.5) * 3.3; lock(H, Math.sin(a) * R * 0.94, R * (0.72 + 0.1 * (i % 2)), Math.cos(a) * R * 0.9, R * 0.85, R * 0.2, -Math.cos(a) * 0.25, Math.sin(a) * 0.25, i); }   // the fringe
+        for (const x of [-0.12, 0.02, 0.14]) c.mesh(taperTube([V(x * R, R * 1.7, 0), V(x * R * 1.6, R * 1.95, 0.01), V(x * R * 3.4, R * 2.02, 0.03)], 0.008, 0.002, 4), hair, H);
+        // The beard: what's on his chin, and what hangs off it, which swings.
+        const bush = c.mesh(new THREE.SphereGeometry(R, 16, 10), hair, H); bush.scale.set(1.14, 0.62, 0.9); bush.position.set(0, R * 0.12, R * 0.3); for (let i = 0; i < 11; i++) { const a = (i / 10 - 0.5) * 3.5; lock(H, Math.sin(a) * R * 1.02, R * (0.2 + 0.42 * Math.abs(i / 5 - 1)), R * 0.2 + Math.cos(a) * R * 0.86, R * 0.95, R * 0.26, -0.3 * Math.cos(a), Math.sin(a) * 0.3, i); }
+        const link = new THREE.Group(); link.position.set(0, m.T * 0.82, m.rAt(m.T * 0.76) + 0.01); link.rotation.x = -0.36; rig.torso.add(link); person.wobble(link); person.gearK = 1.14; const L = m.T * 0.6; const mound = c.mesh(new THREE.SphereGeometry(1, 14, 10), hair, rig.torso); mound.scale.set(R * 1.22, R * 0.5, R * 1.05); mound.position.set(0, m.T * 0.88, m.rAt(m.T * 0.86) * 0.86); mound.rotation.x = 0.62; for (let i = 0; i < 7; i++) { const x = (i - 3) / 3; lock(rig.torso, x * R * 1.0, m.T * 0.93 - Math.abs(x) * 0.03, m.rAt(m.T * 0.86) + R * 0.14 * (1 - x * x), R * 1.0, R * 0.26, -0.85, x * 0.12, i); } const drop = c.mesh(new THREE.SphereGeometry(1, 14, 10), hair, link); drop.scale.set(R * 1.12, L * 0.6, R * 0.42); drop.position.y = -L * 0.4;
+        for (let row = 0; row < 4; row++) for (let i = 0; i < 6; i++) { const x = (i - 2.5 + (row % 2) * 0.4) / 2.6, k = 1 - row * row * 0.045; lock(link, x * R * 1.0 * k, -L * (0.02 + row * 0.2), R * 0.43 * Math.sqrt(Math.max(0.1, 1 - x * x * 0.8)), L * 0.4, R * 0.23, 0.1, -x * 0.1, i * 2 + row); }
+        const bird = new THREE.Group(); bird.position.set(-R * 0.45, -L * 0.3, R * 0.52); link.add(bird); c.mesh(new THREE.SphereGeometry(0.03, 8, 6), c.mat({ color: '#ffdc4a', roughness: 0.8 }), bird); c.mesh(new THREE.SphereGeometry(0.025, 8, 6), c.mat({ color: '#fbfbf4', roughness: 0.8 }), bird).position.y = 0.036; c.mesh(new THREE.SphereGeometry(0.0262, 8, 4, 0, Math.PI * 2, 0, 1.2), c.mat({ color: '#3f9be0', roughness: 0.8 }), bird).position.y = 0.037; const nest = c.mesh(new THREE.TorusGeometry(0.036, 0.013, 5, 12), c.mat({ map: fuzzTex('#6a4526'), roughness: 1 }), bird); nest.rotation.x = Math.PI / 2; nest.position.y = -0.016;
+      }],
+      face: [(c) => {
+        const { rig, m } = c, R = m.headR, H = rig.head, hair = c.mat({ map: fuzzTex('#dc7426'), roughness: 1 }), rosy = c.mat({ color: '#cf6a52', roughness: 0.5 });
+        const n = c.mesh(new THREE.SphereGeometry(R * 0.3, 12, 9), rosy, H); n.scale.set(1.15, 0.9, 1); n.position.set(0, R * 0.74, R * 1.08);
+        for (const s of [-1, 1]) { c.mesh(taperTube([V(0, R * 0.5, R * 1.1), V(s * R * 0.4, R * 0.4, R * 1.12), V(s * R * 0.86, R * 0.26, R * 0.88), V(s * R * 1.16, R * 0.5, R * 0.7)], R * 0.24, R * 0.05, 8), hair, H); tusk(c, s * R * 0.3, R * 0.2, R * 1.3, 0.05); }
+        for (const e of c.person.eyes) { e.brow.scale.set(2.9, 1.5, 2.6); e.browY = R * 1.36; } c.person.browMax = 0.05;
       }],
     },
   },

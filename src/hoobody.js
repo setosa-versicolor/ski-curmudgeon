@@ -19,11 +19,12 @@ export class Spring {
 // ---------- weaves ----------
 // Layers of one texture. Red: how much of the first colour's brightness is left; green: how far it's lightened toward
 // white; blue: how much of the second colour there is instead.
-const PX = 128, WEAVES = ['plain', 'knit', 'cloth', 'fuzz', 'stripe', 'seam'], BIBS = 7;
+const PX = 128, WEAVES = ['plain', 'knit', 'cloth', 'fuzz', 'stripe', 'seam', 'check', 'mine'], BIBS = 7;
 const shade = (hex, k) => '#' + new THREE.Color(hex).multiplyScalar(k).getHexString();
 export const knitTex = (a) => ({ weave: 'knit', a, rep: [3, 2] }), fuzzTex = (a) => ({ weave: 'fuzz', a, rep: [1, 1] });
 const clothTex = (a) => ({ weave: 'cloth', a, rep: [9, 9] });
 export const stripeTex = (a, b, n) => ({ weave: 'stripe', a, b, rep: [1, n / 2] }), seamTex = (a, b) => ({ weave: 'seam', a, b, rep: [1, 1] });
+export const checkTex = (a, b, across, up) => ({ weave: 'check', a, b, rep: [across, up] }), mineTex = (a, b) => ({ weave: 'mine', a, b, rep: [1, 1] });
 const bibTex = (n, ink) => ({ weave: WEAVES.length + n - 1, a: '#fbfaf4', b: ink, rep: [1, 1] });
 function weaves() {
   const c = document.createElement('canvas'); c.width = c.height = PX;
@@ -36,6 +37,8 @@ function weaves() {
     () => { for (let i = 0; i < 900; i++) { const x = Math.random() * PX, y = Math.random() * PX, a = Math.random() * 6.28; line(Math.random() < 0.5 ? 'rgba(255,64,0,0.6)' : 'rgba(214,0,0,0.6)', 1, [x, y], [x + Math.cos(a) * 6, y + Math.sin(a) * 6]); } },
     () => { g.fillStyle = '#ff00ff'; g.fillRect(0, 0, PX, PX / 2); },
     () => { for (let k = -PX; k < PX; k += 4) line('#d00000', 1, [k, 0], [k + PX, PX]); g.fillStyle = '#ff00ff'; g.fillRect(PX * 0.72, 0, PX * 0.06, PX); },
+    () => { g.fillStyle = '#ff008c'; g.fillRect(0, 0, PX / 2, PX); g.fillRect(0, 0, PX, PX / 2); g.fillStyle = '#ff00ff'; g.fillRect(0, 0, PX / 2, PX / 2); },
+    () => { g.fillStyle = '#ff00ff'; g.save(); g.scale(1, 2.6); g.font = '900 46px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('MINE', PX / 2, PX / 5.2 + 1, PX * 0.9); g.restore(); },   // (whose chair it is: pals.js)
     ...Array.from({ length: BIBS }, (_, i) => () => { g.strokeStyle = g.fillStyle = '#ff00ff'; g.lineWidth = 7; g.strokeRect(6, 6, PX - 12, PX - 12); g.font = '900 92px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(i + 1, PX / 2, PX / 2 + 6); }),
   ];
   draw.forEach((d, k) => { g.fillStyle = '#ff0000'; g.fillRect(0, 0, PX, PX); d(); const px = g.getImageData(0, 0, PX, PX).data; for (let y = 0; y < PX; y++) data.set(px.subarray(y * PX * 4, (y + 1) * PX * 4), (k * PX + PX - 1 - y) * PX * 4); });
@@ -320,6 +323,7 @@ export class HooBody {
     // ---- dressing: the helpers garments build with ----
     this.tails = []; this.poms = []; this.hairLinks = [];
     const c = this.ctx = {
+      bib: bib ? mat({ map: bibTex(bib, ink), roughness: 0.7 }) : null,
       m, rig, person: this, mat, mesh,
       // The body's own outline, offset outward: a lathe from the hem to the neck.
       outline: (off, mt) => mesh(new THREE.LatheGeometry(m.prof.map(([r, v]) => new THREE.Vector2(r ? r * m.R + off : 0, v * m.T)), 24), mt, this.torso),
@@ -398,8 +402,8 @@ export class HooBody {
     }
     this.belly = rig.belly;
     // The race bib: front and back.
-    if (bib) for (const back of [0, Math.PI]) {
-      const pts = [], y0 = m.T * 0.24, y1 = m.T * 0.7, wide = 0.12 / m.R; for (let i = 0; i <= 6; i++) { const y = y0 + (y1 - y0) * (i / 6); pts.push(new THREE.Vector2(m.rAt(y) + 0.03 + 0.012 * Math.sin((i / 6) * Math.PI), y)); }
+    if (bib) for (const back of spec.bib ? [0] : [0, Math.PI]) {   // (spec.bib: from how high to how high, on somebody who's something on his back)
+      const pts = [], [v0, v1] = spec.bib ?? [0.24, 0.7], y0 = m.T * v0, y1 = m.T * v1, wide = 0.12 / m.R; for (let i = 0; i <= 6; i++) { const y = y0 + (y1 - y0) * (i / 6); pts.push(new THREE.Vector2(m.rAt(y) + 0.03 + 0.012 * Math.sin((i / 6) * Math.PI), y)); }
       mesh(new THREE.LatheGeometry(pts, 10, back - wide * 1.5, wide * 3), mat({ map: bibTex(bib, ink), roughness: 0.7 }), this.torso);
     }
     // Seeing stars.

@@ -1,5 +1,5 @@
 // Whoever isn't Chuck, where there's WebGPU: their heads as finely as they're sculpted, wool with every stitch in it, eyes that shine, and
-// glass in any glasses. (What to do it to is rig.other: gert.js, duke.js, mort.js, pip.js. Chuck's: chuckrealize.js.)
+// glass in any glasses. (What to do it to is rig.other: gert.js, duke.js, mort.js, pip.js, bruno.js. Chuck's: chuckrealize.js.)
 import * as THREE from 'three/webgpu';
 import { uv, vec3, float, normalView, positionViewDirection } from 'three/tsl';
 import { knitMaterial } from './chuckscarf.js';

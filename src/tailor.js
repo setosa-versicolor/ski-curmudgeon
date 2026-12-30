@@ -1,4 +1,4 @@
-// What the other curmudgeons are made with (gert.js, duke.js, mort.js, pip.js): knitting and cloth by the metre, bodies of any shape, hands, eyes.
+// What the other curmudgeons are made with (gert.js, duke.js, mort.js, pip.js, bruno.js): knitting and cloth by the metre, bodies of any shape, hands, eyes.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mat, capsule } from './character.js';
@@ -110,6 +110,10 @@ export const CLOTH = {
   duck: () => cloth(0.034, 128, (g, W) => { for (let y = 0; y < W; y += 8) for (let x = 0; x < W; x += 8) { const over = (x + y) / 8 % 2, q = over ? g.createLinearGradient(x, 0, x + 8, 0) : g.createLinearGradient(0, y, 0, y + 8); q.addColorStop(0, grey(40)); q.addColorStop(0.5, grey(over ? 255 : 205)); q.addColorStop(1, grey(40)); g.fillStyle = q; g.fillRect(x, y, 8, 8); } }, { deep: 1.4, dark: 0.5 }),
   // Towelling: loops, thousands of them.
   terry: () => cloth(0.044, 128, (g, W, r) => { g.fillStyle = grey(60); g.fillRect(0, 0, W, W); for (let k = 0; k < 1500; k++) { const x = r() * W, y = r() * W, v = 120 + r() * 135; for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) { g.strokeStyle = grey(v); g.lineWidth = 2; g.beginPath(); g.arc(x + ox, y + oy, 3, r() * 0.2 + 3.1, 6.4); g.stroke(); } } }, { deep: 1.8, dark: 0.5 }),
+  // Flannel: a slant to it, and brushed.
+  flannel: () => cloth(0.06, 128, (g, W, r) => { g.fillStyle = grey(170); g.fillRect(0, 0, W, W); g.lineWidth = 2.6; for (let k = -W; k < W * 2; k += 8) { g.strokeStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.moveTo(k, 0); g.lineTo(k + W, W); g.stroke(); } for (let k = 0; k < 900; k++) { const x = r() * W, y = r() * W, a = r() * 6.28, v = r() < 0.5 ? 40 : 255; g.strokeStyle = `rgba(${v},${v},${v},0.3)`; g.lineWidth = 1.1; for (const ox of [-W, 0, W]) for (const oy of [-W, 0, W]) { g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox + Math.cos(a) * 6, y + oy + Math.sin(a) * 6); g.stroke(); } } }, { deep: 1.3, dark: 0.3 }),
+  // Pine, planed: grain, and a knot or two.
+  pine: () => cloth(0.3, 256, (g, W, r) => { g.fillStyle = grey(215); g.fillRect(0, 0, W, W); for (let y = 0; y < W; y += 3 + r() * 5) { g.strokeStyle = `rgba(60,60,60,${0.12 + r() * 0.3})`; g.lineWidth = 0.8 + r() * 1.8; g.beginPath(); for (let x = -8; x <= W + 8; x += 8) { const b = 14 * Math.exp(-(((x - 150) / 34) ** 2)) * Math.sign(y - 118) * Math.exp(-(((y - 118) / 60) ** 2)); g.lineTo(x, y + b + 2.4 * Math.sin((x / W) * 6.283 + y)); } g.stroke(); } g.fillStyle = 'rgba(40,40,40,0.75)'; g.beginPath(); g.ellipse(150, 118, 13, 7, 0, 0, 7); g.fill(); }, { deep: 0.8, dark: 0.6 }),
   // Cord: plaited.
   braid: () => cloth(0.02, 64, (g, W) => { g.fillStyle = grey(50); g.fillRect(0, 0, W, W); g.lineCap = 'round'; for (let y = -16; y < W + 16; y += 16) for (let x = 0; x < W; x += 32) for (const s of [0, 1]) { g.strokeStyle = grey(235); g.lineWidth = 9; g.beginPath(); g.moveTo(x + (s ? 30 : 2), y + (s ? 8 : 0)); g.lineTo(x + 16, y + 9 + (s ? 8 : 0)); g.stroke(); } }, { deep: 1.6, dark: 0.55 }),
 };
