@@ -4,7 +4,7 @@ Chuck, a green curmudgeon on red skis, against the mountain. A plain web page: n
 game engine beyond [three.js](https://threejs.org), which comes from a CDN.
 
 **Playing:** steer with A/D (or the left half of a touch screen), W to lean in and tuck, S to snowplough, Space
-to jump: a tap is a quick hop (over a log, onto a rail), and held it's a high one, all of it within a quarter of a second. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis (no need to wait till he's up); R goes back
+to jump: a tap is a quick hop (over a log, onto a rail), and held it's a high one, all of it within a quarter of a second. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis (no need to wait till he's up, but in the back country: see below); R goes back
 to the top (in a race, Reset: back on the course, about where he was, from a standstill). N turns day to night, and C (or the skier button) picks the course.
 
 **Poling:** on the snow, tap Shift or J (or the Pole button, which is Grab in the air) to push with both poles.
@@ -51,6 +51,10 @@ snow funnel him into a corridor with three jumps, and a wall of snow behind each
 other two are ice underneath, and he doesn't. Which is which changes every time and nothing gives it away, though the Hoos will hang back to
 see what becomes of him. (Cracked ice shatters after a moment, so nobody's stuck.) Then jaws of ice, snow cannons over sheet ice, and a giant
 snowman to be skied through, whose head comes off and rolls after him all the way to the last jump.
+
+**The back country:** in Grumble Gulch and The Groaner a fall has to be paid for. He has all of it, gets up, and walks (well, stamps) to one of his skis
+or poles; any one will do, and then he can clip in. There's a marker over the nearest, and the arrow at the top points to it, with how far it is. The clock doesn't wait. If there's no
+getting to any of it, something slides down after him. (`search` in the course file, and `src/search.js`.)
 
 **Last Light:** pitch dark, but for the lamp on his head and a line of torches. The lamp burns down, and its light draws in; ski
 close by a torch to light it afresh. Let it go out, and he has four seconds to get to one before it's back to the top. Read the ice by its glint, and listen: the wind howls over a drop. Where the torches come to
@@ -100,6 +104,7 @@ copy of your own. To try a change first, `npx wrangler dev` there, and open the 
 | `src/topple.js`, `src/topplelook.js` | Tumbledown: the walls of snow and dead trees that fall across the track, by their own weight, and what they break into; and how they look. |
 | `src/traps.js`, `src/trapslook.js` | The Rigmarole's contraptions: where each is, what it's doing, who's run into it, and what the Hoos make of it; and how they look. What it does to whoever's hit is `rigging()` in `race.js`. |
 | `src/lamp.js`, `src/lamplook.js` | Last Light: his lamp, the torches and the northern lights; and how they look. |
+| `src/search.js` | The back country: finding a ski or a pole after a fall. |
 | `src/wild.js` | The back country (The Groaner): snow that breaks off and comes down, and what it does to Chuck: rides under him, sweeps him away, flattens him. |
 | `src/snow/lips.js`, `src/snow/slide.js`, `src/snow/lipslook.js`, `src/snow/cloud.js` | Its physics: lips and bridges of snow, each slab breaking when it bears more than it can, the crack running on along the row; then the slide, an avalanche model (friction and drag after Voellmy) worked out in 1 m squares over the whole ravine, on the processor. It digs up snow, finds its own way down and comes to rest in heaps. Near Chuck it drives the graphics card's snow (`pack.js`). And how all that's drawn. |
 | `src/cave.js` | The ice tunnel, its icicles, and the towers of ice on the glacier. |

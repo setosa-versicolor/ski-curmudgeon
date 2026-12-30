@@ -20,6 +20,7 @@
 //   signs     more banners, across it: { at, text, half: how far out its posts are }
 //   race      { field }: how many Hoos race him down it, side by side from a gate at the start (race.js)
 //   start     where he sets off (s), and finish, where the slope runs out onto the flat
+//   search    true: after a fall he has to walk to one of his skis or poles before he can clip in again (search.js)
 //   bounds    how far he may go before he's brought back to the top
 //   powder    how deep the deep snow is, and where it fades in and out; drag: how hard it is to plough through
 //             (/m, for each metre deeper than 0.4), if it is

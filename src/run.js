@@ -9,6 +9,7 @@ import { Race, ordinal } from './race.js';
 import { Wild } from './wild.js';
 import { clamp } from './util3d.js';
 import { Lamp, DARK } from './lamp.js';
+import { Search } from './search.js';
 import { Snowballs } from './snow/balls.js';
 import { Story, medalFor, nextMedal, grumble, MEDALS, SKI, AIR, RAIL, FALL } from './story.js';
 
@@ -69,6 +70,7 @@ export class SkiRun {
     }
     if (ctx.L.course.night) { this.lamp = new Lamp(ctx); this.lamp.onLost = () => this.blackout(); }   // (in the dark)
     if (ctx.L.ravine?.lips) this.wild = new Wild(ctx, this);   // (snow that comes down on him)
+    if (ctx.L.course.search) this.search = new Search(ctx, this.skis);   // (his things, to be found after a fall)
     // Deep snow clumps, and rolls (snow/balls.js).
     if (ctx.L.course.powder.depth >= 0.5) {
       const B = this.balls = new Snowballs(ctx.L, { trail: ctx.trail, many: ctx.lite ? 50 : 90, most: ctx.lite ? 3 : 6, big: this.wild ? 0.85 : 0.6, seeds: (ctx.L.course.balls ?? 1) * (ctx.lite ? 1.6 : 2.4) });
@@ -79,7 +81,7 @@ export class SkiRun {
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
     this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Steer to turn, but it tips you over: steer back before you fall!'); } };
     this.skis.onCrash = (c) => {
-      ctx.onRail?.(false); this.lost = this.tricks?.crash() ?? 0; this.ownChain = null;
+      this.search?.lost(); ctx.onRail?.(false); this.lost = this.tricks?.crash() ?? 0; this.ownChain = null;
       this.wipe = { ...c, from: { x: c.x, y: c.y } }; this.crashes++; if (!this.done) this.story.mark('wipe', c.sp ?? 0, crashOf(c)[1]);
       if (c.why !== 'avalanche') ctx.toast(crashOf(c)[0]);   // (that one has its own: swallowed)
     };
@@ -135,7 +137,7 @@ export class SkiRun {
   // (real: seconds as the clock on the wall has them, where time's been slowed.)
   update(dt, real = dt) {
     const { player, L, toast } = this.ctx, R = L.run;
-    this.skis.updateLoose(dt);
+    this.skis.updateLoose(dt); if (!this.done) this.search?.update(dt); else if (this.search) this.search.rest();
     if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
     if (this.wantReset && !(player.tumble?.t < LIE)) this.reset();
     if (this.say && this.skis.on && this.skis.s.slip > 0.4 && !this.skis.s.spun) this.say('slip', 'He’s sliding! Steer the other way!');
@@ -376,15 +378,19 @@ export class SkiRun {
       if (this.lamp && !this.lamp.lights) { const k = this.lamp.level; return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h · ${k < 0.3 ? 'FIND A TORCH!' : `LAMP ${Math.round(k * 100)}%`}`, value: k, warn: k < 0.3, alarm: k < 0.3 }; }
       return { label: `${this.time !== null ? clock(this.time, this.done ? 1 : 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h${s.air ? ` · AIRBORNE ${s.airT.toFixed(1)} s` : s.sliding > 0.8 ? ' · SLIDE!' : s.ice > 0.5 ? ' · ICE' : ''}`, value: sp / (L.run.track ? 36 : 30), warn: L.run.track ? s.ice > 0.5 || s.sliding > 0.8 : sp > 22 };
     }
+    if (this.search?.got && !this.done) return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}Got a ${this.search.got.pole ? 'pole' : 'ski'}!`, value: 1, warn: false };
+    if (this.search?.looking && !player.tumble && !this.done) return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}${this.search.label}`, value: this.search.target ? 1 - this.search.d / 30 : 0, warn: false };
     const r = this.rec;
     return { label: `Best: ${r.air ? `${r.air} s of air` : 'no air yet'}${r.wipeout ? ` · ${r.wipeout.toFixed(0)} m tumble` : ''}${r.spin ? ` · ${r.spin}°` : ''}${r.rail ? ` · ${r.rail} m slide` : ''}`, value: 0, warn: false, rest: true };
   }
 
   // Off his skis, he can clip back in as soon as the worst is over: no need to lie there, or get up first.
-  // (But not in mid-air, off a cliff, nor while a slide's still carrying him off.)
+  // (But not in mid-air, off a cliff, nor while a slide's still carrying him off. And in the back country, only once he's up, and
+  // has found something of his: search.js.)
   get canClipIn() {
     const { player, L } = this.ctx, T = player.tumble, g = player.rag;
     if (this.skis.on || this.race?.chuck.out || this.lamp?.lost) return false;
+    if (this.search && !this.done) return !T && !this.search.looking;
     if (!T) return true;
     if (T.t <= LIE) return false;
     if (this.race) return true;
@@ -398,7 +404,7 @@ export class SkiRun {
     if (early) { if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble(); }
     const { s, w } = R.frame(player.pos.x, player.pos.y);
     if (!R.track || s < 0 || s > R.finish) {
-      this.skis.unequip(); const h = (this.race || early) && s < R.finish ? R.headingAt(s) + Math.atan((R.centre(s + 3) - R.centre(s - 3)) / 6) : player.heading;   // (not up yet, he has no way he's facing: down the run, or the way the ravine winds)
+      this.skis.unequip(); const h = (this.race || early || this.search) && s < R.finish ? R.headingAt(s) + Math.atan((R.centre(s + 3) - R.centre(s - 3)) / 6) : player.heading;   // (not up yet, he has no way he's facing: down the run, or the way the ravine winds)
       this.skis.equip(player.pos.x, player.pos.y, h);
       if (this.race?.slide && s < R.finish) { this.skis.s.vx = Math.cos(h) * 6; this.skis.s.vy = Math.sin(h) * 6; }   // (no time to lose)
       return;

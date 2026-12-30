@@ -669,11 +669,11 @@ export class Skis {
         // Its long axis: a ski's tip (+z), a pole's tip (-y).
         const axis = this.tmpV.set(0, it.pole ? -1 : 0, it.pole ? 0 : 1).applyQuaternion(it.q);
         const spear = sp > 4 && axis.dot(it.v) / sp > 0.6 && axis.y < -0.45;
-        if (spear || (it.t > 0.3 && sp > 6 && Math.random() < 0.25 && !it.pole)) {
+        if (spear || (this.showy && it.t > 0.3 && sp < 4) || (it.t > 0.3 && sp > 6 && Math.random() < 0.25 && !it.pole)) {
           // Speared into the snow, standing up out of it.
           const up = new THREE.Vector3(0, 1, 0), along = axis.clone(); if (!spear) along.set(it.v.x * 0.2, -1, it.v.z * 0.2).normalize();
           it.q.setFromUnitVectors(it.pole ? new THREE.Vector3(0, -1, 0) : new THREE.Vector3(0, 0, 1), along);
-          it.p.y = g - (it.pole ? 0 : 0.45) + (it.pole ? 0.55 : 0); void up;
+          it.p.y = g + (this.showy ? (it.pole ? 0.9 : 0.3) : it.pole ? 0.55 : -0.45); void up;   // (showy: well up out of it, to be found by. search.js)
           it.rest = true;
         } else {
           it.p.y = g + 0.02;

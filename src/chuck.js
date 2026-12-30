@@ -223,7 +223,7 @@ export class Player {
     const mag = Math.min(1, Math.hypot(this.stick.x, this.stick.y));
     const usingStick = mag > 0.12;
     if (usingStick) { fwd = this.stick.y; strafe = this.stick.x; }
-    let run = k.has('ShiftLeft') || k.has('ShiftRight') || mag > 0.92;
+    let run = k.has('ShiftLeft') || k.has('ShiftRight') || mag > 0.92 || (this.hurry && !usingStick);   // (hurry: search.js)
     // Deep powder slows him down.
     const depth = this.snowAt(this.pos.x, this.pos.y);
     let speed = (run ? 11 : 2.5) * (1 - 0.32 * Math.max(0, Math.min(1, (depth - 0.2) / 0.2))) * (1 - 0.45 * Math.max(0, Math.min(1, (depth - 0.55) / 0.5))) * (usingStick && !run ? Math.max(0.35, mag / 0.92) : 1);
@@ -441,6 +441,11 @@ export class Player {
     }
     return this.ragG;
   }
+  // Got up in the middle of a tree (or a post, or a boulder)? Out beside it, the nearest way: in there, he couldn't take a step.
+  clearOf() {
+    const P = this.pos, free = (x, y) => this.groundAt(x, y, this.L.terrainHeight(P.x, P.y)) !== null; if (free(P.x, P.y)) return;
+    for (let r = 0.2; r < 5; r += 0.2) for (let k = 0; k < 16; k++) { const a = this.heading + (k * Math.PI) / 8, x = P.x + Math.cos(a) * r, y = P.y + Math.sin(a) * r; if (free(x, y)) { P.x = x; P.y = y; return; } }
+  }
   // Is he up against a tree (or a boulder) at (x, y)?
   inTree(x, y, z) { for (const t of this.L.obstaclesNear(x, y)) if (z < t.z + t.h && Math.hypot(x - t.x, y - t.y) < t.trunk + 0.4) return true; return false; }
 
@@ -486,7 +491,7 @@ export class Player {
       // Up again: back to his own feet, facing the way he got up facing.
       const st = R.standing();
       R.handBack(); this.rig.endFlop();
-      this.pos.x = st.x; this.pos.y = -st.z;
+      this.pos.x = st.x; this.pos.y = -st.z; this.clearOf();
       this.pos.z = this.L.terrainHeight(this.pos.x, this.pos.y);
       this.heading = Math.atan2(-Math.cos(st.yaw), Math.sin(st.yaw));
       this.hv.x = this.hv.y = 0; this.vz = 0; this.tumble = null; this.lay = null;

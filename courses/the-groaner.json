@@ -2,6 +2,7 @@
   "id": "the-groaner",
   "name": "The Groaner",
   "music": "outlaw",
+  "search": true,
   "mountain": {
     "peak": [0, 1900], "height": 1000, "radius": 1400, "steepness": 1.3,
     "shelf": { "at": [0, 1906], "z": 991, "inner": 9, "outer": 20 }
