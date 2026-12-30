@@ -80,7 +80,7 @@
     "id": "apex-line",
     "name": "Apex Line",
     "kind": "Slopestyle",
-    "about": "Five called tricks in 32 seconds. Match the arrow and rotation, hold the named grab while turning and land inside blue. Start grabs before you spin.",
+    "about": "Five called tricks in 32 seconds. Match the arrow and rotation, hold the named grab while turning and land inside blue.",
     "medals": { "score": [5000, 1800, 400] }
   }
 ]

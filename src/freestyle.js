@@ -30,7 +30,10 @@ const recipes = [
   ['Full Orbit', 'Straight', 'Inverted', 'Straight'],
 ];
 export class GrabChain {
-  constructor() {
+  // steady: the buttons are always the same four grabs, whichever way up he is. (Everywhere but the halfpipe. How
+  // he's turned when he takes hold still counts for the bonuses.)
+  constructor(steady = false) {
+    this.steady = steady;
     this.names = new Set();
     this.history = [];
     this.bonuses = new Map();
@@ -38,6 +41,8 @@ export class GrabChain {
     this.active = null;
     this.slot = null;
   }
+  // The four grabs to be had, turned as he is.
+  offers(row) { return moves[this.steady ? 'Straight' : row]; }
   press(dt, slot, state) {
     const { spinAcc: spin, flipAcc: flip } = state;
     if (slot !== this.slot) {
@@ -46,7 +51,7 @@ export class GrabChain {
       this.startSpin = spin;
       this.startFlip = flip;
     }
-    this.update(dt, slot == null ? null : moves[this.row][slot]);
+    this.update(dt, slot == null ? null : this.offers(this.row)[slot]);
     if (this.active && this.held >= 0.15) {
       const yaw = Math.abs(spin - this.startSpin), pitch = Math.abs(flip - this.startFlip);
       if (yaw >= Math.PI) this.award('Wrap 180', 150);

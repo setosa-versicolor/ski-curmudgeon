@@ -11,8 +11,8 @@ to the top (in a race, Reset: back on the course, about where he was, from a sta
 Tap again just as his hands come back up and each push is stronger; hold it for a steady plod. It's worth most
 when he's slow, nothing much over 85 km/h, and he can't tuck meanwhile. (Not in the halfpipe, where he has no poles.)
 
-**Grabs:** on a proper jump, four buttons come up (or press 1 to 4): hold one for a grab, and go from one to another. Which four
-they are changes as he spins and flips, 28 in all; holding on through a turn, or the right ones in a row, earns a bonus. Shift or J
+**Grabs:** on a proper jump, four buttons come up (or press 1 to 4): hold one for a grab, and go from one to another. They're always
+the same four, but in Neon Gully, where they change as he spins and flips, 28 in all. Holding on through a turn, or the right ones in a row, earns a bonus. Shift or J
 (or the Grab button) does one of them too, on any jump.
 
 **Rails and logs:** ski on at the flagged end, or hop on. Nothing pulls him

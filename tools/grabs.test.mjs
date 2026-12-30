@@ -51,6 +51,16 @@ test('each of the 28 moves can be selected, including on later revolutions', () 
   });
   assert.equal(selected.size, 28);
 });
+test('steady: the same four grabs whichever way up he is, and the bonuses still go by how he is turned', () => {
+  for (const [yaw, pitch] of [[0,0],[-90,0],[180,0],[0,90],[0,-90],[10,-180],[-80,70]])
+    for (let k = 0; k < 4; k++) assert.equal(new GrabChain(true).press(0.2, k, orientation(yaw, pitch)), grabs[k]);
+  const c = new GrabChain(true);
+  c.press(0.2, 0, orientation(0, -90)); c.press(0.2, 1, orientation(0, -180));
+  assert.deepEqual([...c.names], ['Nose', 'Tail']);
+  assert.ok(c.bonuses.has('Moonwalk') && c.bonuses.has('Inverted'));
+  const t = new Tricks(() => {}, 0.5, true);   // (and it stays that way from one jump to the next)
+  t.air({ t: 1 }, '', 0, 0); assert.ok(t.chain.steady); t.crash(); assert.ok(t.chain.steady);
+});
 test('a held move locks, a re-press selects the new orientation, bonuses pay once', () => {
   const c = new GrabChain();
   c.press(0.16, 0, orientation(0, 90));

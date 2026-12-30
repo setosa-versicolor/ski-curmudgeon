@@ -69,7 +69,8 @@ const clamp = (x, limit) => Math.max(-limit, Math.min(limit, x));
 import { GrabChain, moves } from '../src/freestyle.js';
 
 // Drive only the stick and grab buttons. Use the real snow, takeoff, spin and touchdown physics.
-function ride(fps, rotation, steer = true) {
+// (late: how far round he is, in radians, before he takes hold.)
+function ride(fps, rotation, steer = true, late = null) {
   const c = new GateRun(course), jumps = [];
   const [x, y] = R.at(R.top, 0), h = R.headingAt(R.top);
   const player = { pos: {z: L.terrainHeight(x, y)}, keys: new Set(), stick: {x: 0, y: 0},
@@ -80,7 +81,7 @@ function ride(fps, rotation, steer = true) {
   });
   k.grind = new Grind(k);
   k.equip(x, y, h);
-  const a = k.s, chain = new GrabChain();
+  const a = k.s, chain = new GrabChain(true);
   for (let i = 0; i < fps * 35 && k.on && !c.finished; i++) {
     const target = c.gates[c.cleared]?.across ?? 0;
     const heading = Math.atan2(Math.sin(a.h - h), Math.cos(a.h - h));
@@ -88,7 +89,8 @@ function ride(fps, rotation, steer = true) {
     const air = a.air;
     const g = c.gates[c.cleared];
     const goal = rotation ?? (g?.spin ?? 0) * Math.PI / 180;
-    const slot = air && g?.grab && a.airT > 0.25 && a.airT < 0.8 ? moves.Straight.indexOf(g.grab) : null;
+    const reach = late === null ? a.airT > 0.25 && a.airT < 0.8 : Math.max(Math.abs(a.spinAcc), Math.abs(a.flipAcc)) > late;
+    const slot = air && g?.grab && reach ? moves.Straight.indexOf(g.grab) : null;
     a.grab = chain.press(1 / fps, slot, a);
     const turn = a.airT > 0.32 && Math.abs(a.spinAcc) < Math.abs(goal) - 0.76;
     if (steer) player.stick.x = air ? (turn ? Math.sign(goal) : 0) : clamp(-error * 3, 1);
@@ -112,6 +114,12 @@ for (const fps of [30, 60]) test(`five called tricks within the clock at ${fps} 
   assert.ok(c.finished && c.cleared === 5);
   assert.equal(jumps.length, 5);
   for (const j of jumps) assert.ok(j.t > 2);
+});
+
+test('the called grab can be taken well into the spin: its button never changes', () => {
+  const { c } = ride(60, undefined, true, Math.PI / 2);
+  assert.equal(c.failure, '');
+  assert.equal(c.cleared, 5);
 });
 
 test('Apex rail needs a centered approach along the steel', () => {

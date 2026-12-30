@@ -1,6 +1,6 @@
 // Ski Curmudgeon: the page's one entry point. Builds the mountain and everything on it, then runs
 // the game: Chuck, his skis, the snow and the weather, day and night, the buttons and settings.
-import { moves, sector } from './freestyle.js';
+import { sector } from './freestyle.js';
 import { num } from './tricks.js';
 import * as THREE from 'three';
 import { buildMountain } from './mountain.js';
@@ -252,8 +252,8 @@ const run = new SkiRun({ L, scene, player, lite, puffs, trail, sound, toast, fad
 const lampLook = run.lamp ? new (await import('./lamplook.js')).LampLook(L, run.lamp, { scene, player, hemi, sun, sky: scenery.sky, lite }) : null;
 
 
-// Grabs, in the air: a button each for four of them, or 1 to 4; and which four they are goes by how far round he's
-// turned and flipped (freestyle.js). The Grab button (or Shift, or J) is always the third.
+// Grabs, in the air: a button each for four of them, or 1 to 4. In the halfpipe, which four they are goes by how
+// far round he's turned and flipped; anywhere else they stay put (freestyle.js). The Grab button (or Shift, or J) is always the third.
 // (Touch and keyboard are kept apart, so releasing one finger can't cancel a key.)
 const grabPad = $('grabPad'), callout = $('grabCall'), fingers = new Map(), PAD_AIR = 0.75;   // (the pad's not worth bringing up for less than this in the air, s)
 let shownRow, padUp = false, lookT = 0, grabbed = 0;
@@ -291,10 +291,10 @@ function updateGrab(dt) {
   if (!padUp) fingers.clear();
   // (Each new one he gets hold of: a sound, higher every time.)
   const n = flying ? chain.history.length : 0; if (n > grabbed) sound.grab(n - 1); grabbed = n;
-  const labels = moves[row].map((name, i) => flying && i === slot ? s.grab : name);
+  const labels = chain.offers(row).map((name, i) => flying && i === slot ? s.grab : name);
   const challenge = run.challenge;
   const requested = challenge?.gates[challenge.cleared]?.grab;
-  const hint = row + '  ·  ' + labels.map((name, i) => (i + 1) + ' ' + name).join('   ');
+  const hint = (chain.steady ? '' : row + '  ·  ') + labels.map((name, i) => (i + 1) + ' ' + name).join('   ');
   if (hint + requested !== shownRow) {
     shownRow = hint + requested;
     $('grabHint').textContent = hint;

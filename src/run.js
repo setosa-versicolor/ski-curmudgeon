@@ -40,7 +40,7 @@ export class SkiRun {
     this.ctx = ctx;
     this.skis = new Skis(ctx); if (ctx.me) this.be(ctx.me);
     this.rec = records(); this.story = new Story();
-    this.tricks = ctx.L.run.park ? new Tricks(ctx.toast, ctx.L.run.pipe ? 1 : 0.5) : null;   // (in a park, tricks score)
+    this.tricks = ctx.L.run.park ? new Tricks(ctx.toast, ctx.L.run.pipe ? 1 : 0.5, !ctx.L.run.pipe) : null;   // (in a park, tricks score)
     if (this.tricks) this.tricks.onAdd = (name, points) => { if (!this.done) this.story.mark('trick', points, name, `+${num(points)}`, { best: true }); };
     if (ctx.L.course.race) {
       this.race = new Race(ctx, this.skis, ctx.makeHoo);
@@ -332,7 +332,7 @@ export class SkiRun {
   }
 
   // His grabs, this time up.
-  get chain() { return this.tricks?.chain ?? (this.ownChain ??= new GrabChain()); }
+  get chain() { return this.tricks?.chain ?? (this.ownChain ??= new GrabChain(!this.ctx.L.run.pipe)); }
 
   onTrack(s, w) { const T = this.ctx.L.run.track; return Math.abs(w) < T.bank(s, w < 0 ? -1 : 1).lip + 2; }
 

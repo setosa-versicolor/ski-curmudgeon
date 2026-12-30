@@ -8,8 +8,9 @@ const num = (n) => Math.round(n).toLocaleString('en-US');
 
 export class Tricks {
   // worth: how much a grab counts for (all of it in a halfpipe; less where there are rails to be had as well).
-  constructor(toast, worth = 1) { this.toast = toast; this.worth = worth; this.reset(); }
-  reset() { this.chain = new GrabChain(); this.total = 0; this.list = []; this.t = 0; }
+  // steady: the same four grabs all the time (freestyle.js).
+  constructor(toast, worth = 1, steady = false) { this.toast = toast; this.worth = worth; this.steady = steady; this.reset(); }
+  reset() { this.chain = new GrabChain(this.steady); this.total = 0; this.list = []; this.t = 0; }
   get held() { return this.chain.points * this.worth; }
   get pending() { return this.list.reduce((n, t) => n + t.points, 0); }
 
@@ -20,7 +21,7 @@ export class Tricks {
   }
   // A jump landed (or come down on a rail). a: from skis.js's onLand; name: its spins and flips. (The grabs: chain.)
   air(a, name, spins, flips) {
-    const { chain, held } = this; this.chain = new GrabChain();
+    const { chain, held } = this; this.chain = new GrabChain(this.steady);
     name = [name, ...chain.told].filter(Boolean).join(' + ');
     if (!name && (a.t < 0.7 || a.hop)) return;   // (hop: only a tap of the button)
     const half = spins / 180;
@@ -41,7 +42,7 @@ export class Tricks {
     const got = this.pending * n; this.total += got; this.list = []; this.t = 0;
     if (n > 1) this.toast({ kind: 'trick', title: `Combo ×${n}`, points: `+${num(got)}` });
   }
-  crash() { this.chain = new GrabChain(); const lost = this.pending * this.list.length; this.list = []; return lost; }
+  crash() { this.chain = new GrabChain(this.steady); const lost = this.pending * this.list.length; this.list = []; return lost; }
   get label() { const n = this.list.length; return `${num(this.total)}${n ? ` + ${num(this.pending)}${n > 1 ? ` ×${n}` : ''}` : ''}`; }
 }
 export { num };
