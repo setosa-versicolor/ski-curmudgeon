@@ -56,6 +56,11 @@ const DEAD = new Set(['cliff', 'icewall', 'jaws', 'post']);
 // Rails: how near its line he has to come down (and how near he's drawn in toward it), friction along
 // it with the skis lengthways and across. (Balance: rails.js.)
 const RAIL_CATCH = 0.5, RAIL_PULL = 1.3, RAIL_MU = 0.02, RAIL_MU_ACROSS = 0.05;
+// Coming down in the halfpipe, once he's stopped spinning and flipping, he brings himself round for the landing: skis along the
+// way he's going, forwards or backwards, and right way up. Only if he's near enough already (NEAR: how far off, rad), and only so
+// fast (SETTLE, rad/s), getting going between these two moments (s) after he lets go: too far round, or too late, and it won't save him.
+const NEAR_SPIN = 1.05, NEAR_FLIP = 1.3, SETTLE = 2.4, LET_GO = [0.05, 0.3];
+const STEER_EASE = 9;   // (how quickly the steering answers, /s)
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // A ski: +z toward the tip, its sole at y = 0 under the boot. A pole: hanging down -y from the grip.
@@ -143,7 +148,7 @@ export class Skis {
     let steer = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
     let fwd = k.has('KeyW') || k.has('ArrowUp'), back = k.has('KeyS') || k.has('ArrowDown');
     if (Math.hypot(player.stick.x, player.stick.y) > 0.15) { steer = clamp(player.stick.x * 1.3, -1, 1); fwd = player.stick.y > 0.4; back = player.stick.y < -0.4; }
-    s.steer += (steer - s.steer) * Math.min(1, dt * 9);
+    s.steer += (steer - s.steer) * Math.min(1, dt * STEER_EASE);
     s.tuck += ((fwd && !s.air && !s.pole?.k ? 1 : 0) - s.tuck) * Math.min(1, dt * 5);
     s.lean += ((fwd && !s.pole?.k ? 1 : 0) - s.lean) * Math.min(1, dt * 8);   // (how far he leans into it, to look at: in the air too, on his way over)
     s.plough += ((back && !s.air ? 1 : 0) - s.plough) * Math.min(1, dt * 6);
@@ -167,6 +172,7 @@ export class Skis {
       }
     }
     const flipIn = s.air ? (fwd && !s.held ? 1 : 0) - (back && !s.heldBack ? 1 : 0) : 0;
+    s.idle = !s.air || flipIn || Math.abs(steer) > 0.2 ? 0 : (s.idle ?? 0) + dt;   // (how long since he last spun or flipped himself)
     if (this.popReq) {
       const whole = this.popReq === 'high', late = s.air && !run.pipe && !s.hopped && s.airT < NEARLY, wait = s.air && !late && !whole && !run.pipe && (this.popT = (this.popT ?? 0) + dt) < NEARLY;
       if (!wait) { this.popReq = false; this.popT = 0; }   // (race.js's Hoos: no button to hold)
@@ -272,9 +278,11 @@ export class Skis {
     if (g === null) { this.crash('wall'); return; }
     s.vx = speed * dx - s.cross * dy; s.vy = speed * dy + s.cross * dx;
     s.vz = (g - s.z) / dt; s.x = x; s.y = y; s.z = g;
-    s.h += wrap(Math.atan2(s.vy, s.vx) - s.h) * Math.min(1, dt * 12);
-    s.pitch = Math.atan2(-s.vz, Math.hypot(speed, s.cross));
-    s.bank = Math.atan(slope); s.roll = lerp(s.roll, s.bank, dt * 10);
+    // (Landed backwards, he rides backwards, till he next turns round in the air: so his tips and his left are the other way about.)
+    const way = s.fakie ? -1 : 1;
+    s.h += wrap(Math.atan2(s.vy, s.vx) + (s.fakie ? Math.PI : 0) - s.h) * Math.min(1, dt * 12);
+    s.pitch = way * Math.atan2(-s.vz, Math.hypot(speed, s.cross));
+    s.bank = way * Math.atan(slope); s.roll = lerp(s.roll, s.bank, dt * 10);
     s.lat = -s.bank; s.flip *= Math.exp(-10 * dt);
     if (a <= P.floor || wall * lateral <= 0) s.pump = false;
     // Leave just inside the rim so both skis come down on the steep face.
@@ -293,6 +301,14 @@ export class Skis {
       s.lateral = s.cross = 0; s.pump = false;
       this.takeOff();
     }
+  }
+
+  // Bringing himself round for the landing (NEAR_SPIN and the rest, above). coast: how much farther round he'll go yet by himself.
+  settle(dt, coast) {
+    const s = this.s, most = SETTLE * smoothstep(...LET_GO, s.idle) * dt; if (!most) return;
+    const x = s.spinAcc + coast, off = x - Math.PI * Math.round(x / Math.PI), over = wrap(s.flip);
+    if (Math.abs(off) < NEAR_SPIN) { const d = clamp(off, -most, most); s.spinAcc -= d; s.h += d; }
+    if (Math.abs(over) < NEAR_FLIP) { const d = clamp(over, -most, most); s.flip -= d; s.flipAcc -= d; }
   }
 
   sub(dt, flipIn, push) {
@@ -369,9 +385,12 @@ export class Skis {
       // (There too, left alone, his skis come round to the way he's flying, or square backwards.)
       if (!this.expert && !run.pipe && steady && Math.abs(s.steer) < 0.25 && sp > 4) { const off = wrap(s.h - Math.atan2(s.vy, s.vx)), to = (Math.abs(off) > Math.PI / 2 ? wrap(off - Math.PI) : off) * Math.min(1, dt * 3.5); s.h -= to; s.spinAcc += to; }
       // Square up to the line of flight, leaving deliberate spins intact.
-      if (run.pipe) s.h += wrap(Math.atan2(s.vy, s.vx) - s.spinAcc - s.h) * dt * 6;
+      if (run.pipe) {
+        s.h += wrap(Math.atan2(s.vy, s.vx) + (s.fakie ? Math.PI : 0) - s.spinAcc - s.h) * dt * 6;
+        if (s.vz < 0) this.settle(dt, s.steer * SPIN * rate / STEER_EASE);
+      }
       const fl = flipIn * FLIP * rate * dt; s.flip += fl; s.flipAcc += fl;
-      s.pitch += (Math.atan2(-s.vz, Math.max(4, sp)) * 0.6 - s.pitch) * Math.min(1, dt * 3);
+      s.pitch += (Math.atan2(-s.vz, Math.max(4, sp)) * 0.6 * (run.pipe ? Math.cos(s.h - Math.atan2(s.vy, s.vx)) : 1) - s.pitch) * Math.min(1, dt * 3);
       s.roll += (0 - s.roll) * Math.min(1, dt * 4);
     }
     const nx = s.x + s.vx * dt, ny = s.y + s.vy * dt;
@@ -566,6 +585,7 @@ export class Skis {
     const keep = 1 - Math.min(0.3, -into * 0.015);
     if (this.ctx.L.run.pipe) {
       // Keep the component of impact velocity tangent to the landing wall.
+      s.fakie = d > Math.PI / 2;
       const run = this.ctx.L.run, h = run.headingAt(run.frame(s.x, s.y).s);
       const crossSlope = sl.y * Math.cos(h) - sl.x * Math.sin(h);
       const crossSpeed = s.vy * Math.cos(h) - s.vx * Math.sin(h);
@@ -806,7 +826,8 @@ export class Skis {
     player.rig.animate(dt, {
       pole: this.poleK > 0.01 ? { k: this.poleK, sweep: this.sweep } : null,
       moving: false, run: false, onGround: !s.air && !grinding, slide: 0, speed: sp, vx: s.vx, vy: s.vy, vz: s.vz, heading: s.h, pos: player.pos, rootZ: m.position.y, depth: 0,
-      look: s.steer * 0.45, accF, accL: -s.lat * G * 0.5, crouch: s.air ? 0.35 : grinding ? 0.6 : rail ? 0.75 : 0.4 + 0.7 * s.tuck + 0.15 * Math.abs(s.lat), tuck: s.tuck, lean: s.lean, quirks: sp < 1,
+      look: s.fakie && !s.air ? 1.25 : s.steer * 0.45, accF,   // (backwards: over his shoulder)
+      accL: -s.lat * G * 0.5, crouch: s.air ? 0.35 : grinding ? 0.6 : rail ? 0.75 : 0.4 + 0.7 * s.tuck + 0.15 * Math.abs(s.lat), tuck: s.tuck, lean: s.lean, quirks: sp < 1,
       ground: player.footGround, mood: {}, belly: 0, grip: 0, onIce: false, throwT: -1, skiFeet: feet, bodyPitch,
       cheer: this.cheerK = (this.cheerK ?? 0) + ((s.air || s.rail ? 0 : this.cheer ?? 0) - (this.cheerK ?? 0)) * Math.min(1, dt * 6),
       balance: this.balK = (this.balK ?? 0) + ((s.rail ? 1 : smoothstep(0.3, 0.7, s.slip ?? 0)) - (this.balK ?? 0)) * Math.min(1, dt * 8), tip: s.rail ? s.rail.bal * Math.cos(s.rail.rel) : (s.slip ?? 0) > 0.3 ? clamp((s.yaw ?? 0) * 0.35, -0.8, 0.8) : 0,
@@ -841,7 +862,7 @@ export class Skis {
     }
     player.vel.set(s.vx, s.vz, -s.vy);
     if (player.wind) player.rig.updateWind(dt, player.wind.vec, player.vel, player.wind.gust, s.z);
-    player.lean = s.air || s.rail ? 0 : -(s.bank ?? 0) * 0.42;   // (the camera's, on a wall)
+    player.lean = s.air || s.rail ? 0 : -(s.bank ?? 0) * (s.fakie ? -0.42 : 0.42);   // (the camera's, on a wall)
     if (!s.air && (s.ice ?? 0) > 0.5 && sp > 8) player.camShake = Math.max(player.camShake ?? 0, 0.16);   // (ice rattles)
     player.updateCamera(dt);
   }

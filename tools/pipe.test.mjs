@@ -97,3 +97,66 @@ test('small misses get wall-only forgiveness, larger misses still crash', () => 
   assert.equal(touchdown(0, Math.PI + 0.65, 0), 'across');
   assert.equal(touchdown(0, 0, 0.83), 'flip');
 });
+
+// Up the wall and off it. off: how far he's turned (or, flip, flipped) at the moment he stops, early (s) before he'd be down.
+// Then ridden on for a while, with his skis' angle to the way he's going all along.
+const FLIGHT = {};
+function fly(fps, off = 0, early = 0, flip = false, then = () => {}) {
+  const player = { pos: { z: 500 }, keys: new Set(), stick: { x: 0, y: 0 }, surf: L.surfaces, hv: {}, rig: { land() {} }, stumble() {} };
+  const lands = [], angles = []; let crash = null, letGo = false;
+  const k = Object.assign(Object.create(Skis.prototype), { park: true, ctx: { player, L, puffs: { burst() {} } }, skis: [], poles: [], pose() {}, effects() {},
+    onLand(a) { lands.push(a); }, crash(why) { crash = this.lastAir?.crash ?? why; this.on = false; } });
+  k.equip(...R.at(R.top, 2), R.headingAt(R.top));
+  for (let i = 0; i < 30 * fps && k.on; i++) {
+    const s = k.s, down = R.frame(s.x, s.y).s;
+    player.keys.clear();
+    if (!lands.length) {
+      if (!s.air) { if (down > 60) player.keys.add('KeyA'); }
+      else if (off && !letGo) {
+        if (s.airT >= FLIGHT.t - early) { letGo = true; if (flip) s.flip = s.flipAcc = off; else { s.h -= off - s.spinAcc; s.spinAcc = off; } }
+        s.idle = 0;
+      }
+    } else if (then(k, player, lands) === false) break;
+    k.step(1 / fps);
+    if (k.on && lands.length && !s.air) angles.push(Math.cos(s.h - Math.atan2(s.vy, s.vx)));
+  }
+  return { crash, lands, angles };
+}
+FLIGHT.t = fly(60, 0, 0, false, () => false).lands[0].t;
+const deg = Math.PI / 180, briefly = (n) => (k, p, lands) => (k.count = (k.count ?? 0) + 1) < n;
+
+test('stop spinning near enough and early enough, and he comes round to land', () => {
+  for (const fps of [30, 60, 120]) for (const [off, flip] of [[180 + 55, false], [180 - 55, false], [-360 - 55, false], [360 + 70, true], [-360 + 70, true]])
+    assert.equal(fly(fps, off * deg, 0.7, flip, briefly(1)).crash, null, `${off} at ${fps} fps`);
+});
+test('sideways, half over, or let go too late, he still falls', () => {
+  for (const early of [0.1, 0.7]) {
+    assert.equal(fly(60, 90 * deg, early).crash, 'across');
+    assert.equal(fly(60, 180 * deg, early, true).crash, 'flip');
+  }
+  assert.equal(fly(60, 235 * deg, 0.1).crash, 'across');
+  assert.equal(fly(60, 430 * deg, 0.1, true).crash, 'flip');
+});
+test('nothing brings him round while he is still spinning', () => {
+  const s = { idle: 0, spinAcc: 3, h: 0, flip: 0.5, flipAcc: 0.5 };
+  Skis.prototype.settle.call({ s }, 0.1, 0);
+  assert.deepEqual(s, { idle: 0, spinAcc: 3, h: 0, flip: 0.5, flipAcc: 0.5 });
+});
+test('landed backwards he rides out backwards, off the next wall too, and a 180 turns him forwards again', () => {
+  for (const fps of [20, 60, 120]) {
+    const back = fly(fps, Math.PI, 0.7, false, briefly(fps * 1.5));
+    assert.equal(back.crash, null);
+    assert.ok(back.angles.length > fps && back.angles.every((c) => c < -0.75), 'stays backwards');
+    // (Up the other wall and off it: straight, then with a half turn.)
+    for (const turn of [0, Math.PI]) {
+      let turned = false, n = 0, last = null;
+      const r = fly(fps, Math.PI, 0.7, false, (k, p, lands) => {
+        const s = k.s;
+        if (lands.length === 1) { if (!s.air) p.keys.add('KeyD'); else if (!turned && s.airT > 0.6) { turned = true; s.h -= turn; s.spinAcc += turn; } }
+        else { last = Math.cos(s.h - Math.atan2(s.vy, s.vx)); if (++n > fps / 2) return false; }
+      });
+      assert.equal(r.crash, null); assert.equal(r.lands.length, 2);
+      assert.ok(turn ? last > 0.9 : last < -0.9, `turned ${turn}: ${last}`);
+    }
+  }
+});

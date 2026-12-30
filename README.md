@@ -161,6 +161,12 @@ Tap Jump (or Space) on the climb for an extra kick. Brake to slow down.
 
 After takeoff, release and press A/D to spin or W/S to flip. Combine both for a cork.
 On touchscreens use the stick and slide your other thumb between the four moves.
+
+Land with your skis along the way you're going, forwards or backwards, and right way up. Backwards, he rides
+out backwards, and stays that way till you turn him round in the air. Stop spinning on the way down and he brings himself round, if he's within
+about 60° of straight (75° for a flip) and there's time: it takes most of half a second. Sideways, or still spinning, he falls.
+(`NEAR_SPIN`, `NEAR_FLIP`, `SETTLE` and `LET_GO` in `src/skis.js`.)
+
 Press when the pose you want appears. Hold for 0.15 seconds to score, keep holding
 to carry that pose through a rotation, or release and press again for a new move.
 
