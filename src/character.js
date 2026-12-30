@@ -423,6 +423,7 @@ export class CharacterRig {
     this.root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !o.material.transparent) { o.castShadow = true; o.receiveShadow = true; } });
     // Snow coat on skin (face, hands, feet), and on anyone else's clothes: patches of white that fade with the fur's. (Never on eyes, or glasses.)
     if (this.other) { const dry = new Set([this.other.glass, ...this.other.eyes.flatMap((e) => [e.eye, ...e.bits].map((o) => o.material))]); this.bare = []; this.root.traverse(({ material: m }) => { if (m?.isMeshStandardMaterial && !m.transparent && !m.userData.fur && !dry.has(m)) { this.bare.push(m); m.userData.sheds = !this.skinMats.includes(m); } }); }
+    else { const { ring, knot } = this.scarfParts, tail = this.tails[0].mesh.material; tail.userData.flaps = [0.15, 0.78]; for (const m of [ring.material, knot.material, tail]) { m.userData.sheds = true; this.bare.push(m); } }   // (Chuck's scarf)
     for (const m of this.bare) m.userData.skinSnow = this.coverU;   // (gpumats.js)
     // Clumps of snow stuck on him, each dropping off at its own point as the coat fades.
     const clumpMat = new THREE.MeshStandardMaterial({ color: '#f6f9ff', roughness: 0.9 });
@@ -446,7 +447,7 @@ export class CharacterRig {
   }
 
   // Chuck himself, on his joints. (Anyone else is built on the same ones, the same lengths apart, so that whatever he can do, they
-  // can: gert.js.) Leaves: hips, torso, head, arms, legs, ears, lids, bodySpheres; skinMats (lifted a little at night); bare (Chuck's skin: what's caked with snow. Of anyone else, it's all of them).
+  // can: gert.js.) Leaves: hips, torso, head, arms, legs, ears, lids, bodySpheres; skinMats (lifted a little at night); bare (of Chuck, what's caked with snow; of anyone else, that's all of them).
   build(furScale) {
     const strand = strandGeometry(), furMat = furMaterial(this.uniforms);
     const coat = undercoat();
@@ -477,12 +478,12 @@ export class CharacterRig {
     const muzzleMat = this.muzzleMat = mat('#6fae42', { map: coat.map, normalMap: coat.normal, normalScale: new THREE.Vector2(0.5, 0.5) });   // (short fine fur)
     head.add(parts.muzzle = new THREE.Mesh(muzzleGeo, muzzleMat)); this.skinMats.push(muzzleMat); this.bare.push(muzzleMat);
     // A big lumpy potato nose, ruddy from the cold.
-    const noseMat = mat('#94604c', { roughness: 0.55 });
+    const noseMat = mat('#94604c', { roughness: 0.55 }); this.bare.push(noseMat);
     const nose = new THREE.Mesh(new THREE.SphereGeometry(0.056, 16, 12), noseMat); nose.scale.set(1.25, 0.92, 1); nose.position.set(0, 0.195, 0.345); head.add(nose);
     const lump = new THREE.Mesh(new THREE.SphereGeometry(0.024, 10, 8), noseMat); lump.position.set(0.04, 0.172, 0.368); head.add(lump);
     parts.nose = [nose, lump];
     // A lopsided frown over a pouty underbite, with one snaggle tooth poking up.
-    const lipMat = mat('#5c9636');
+    const lipMat = mat('#5c9636'); this.bare.push(lipMat);
     const mouth = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
       new THREE.Vector3(-0.13, 0.04, 0.29), new THREE.Vector3(-0.05, 0.078, 0.338), new THREE.Vector3(0.05, 0.082, 0.338), new THREE.Vector3(0.135, 0.058, 0.295)]), 16, 0.011, 6), mat('#24381a'));
     head.add(mouth);
@@ -519,7 +520,7 @@ export class CharacterRig {
       const ear = new THREE.Mesh(earGeo, skin);
       ear.rotation.set(-0.35, 0, -s * 1.35); pivot.add(ear);
       const inner = new THREE.Mesh(innerGeo, this.earInner ??= mat('#86a85a', { roughness: 0.7 })); ear.add(inner);
-      parts.ears.push({ side: s, ear, inner, earGeo });
+      parts.ears.push({ side: s, ear, inner, earGeo }); if (s > 0) this.bare.push(this.earInner);
       // Fur round the rim and on the back (not in the cup), and a soft tuft at the tip.
       grow(ear, earGeo, Math.round(80 * furScale), { ...headFurOpts, len: [0.03, 0.055], lie: 0.2, skip: (p, n) => n.z > 0.55 && Math.abs(p.x) < 0.05 });
       grow(ear, earGeo, Math.round(26 * furScale), { ...headFurOpts, len: [0.05, 0.08], lie: 0, lock: 6, skip: (p) => p.y < 0.31 });

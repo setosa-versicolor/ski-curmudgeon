@@ -79,7 +79,7 @@ export function prepRealFur(mesh, { len = 1.55 } = {}) {
 // own: left the colours it has (Gert's greens and greys), not graded as Chuck's are.
 // lamps: as for furNodeMaterial (at night, lamps behind him glow through the tips).
 export function realFurMaterial(src, { color = null, lamps = null, own = false } = {}) {
-  const base = furNodeMaterial(src, { lamps, tint: own ? instanceColor : null }), C = hairCardTextures();
+  const base = furNodeMaterial(src, { lamps, tint: instanceColor }), C = hairCardTextures();
   const m = new THREE.MeshPhysicalNodeMaterial({ side: THREE.DoubleSide });
   m.vertexNode = base.vertexNode;
   m.emissiveNode = base.emissiveNode;
@@ -91,6 +91,7 @@ export function realFurMaterial(src, { color = null, lamps = null, own = false }
   let col = (own ? base.colorNode : olive(base.colorNode)).mul(mix(float(0.62), float(1), depth)).mul(a.r.mul(1.5));
   if (!own) col = mix(col, col.mul(vec3(1.12, 1.1, 0.72)), smoothstep(0.55, 1.0, t).mul(0.55));
   if (color) col = vec3(...color).mul(mix(float(0.7), float(1.05), depth)).mul(a.r.mul(0.5).add(0.6));
+  if (!own) col = mix(col, base.snowWhite.mul(mix(float(0.7), float(1), depth)).mul(a.r.mul(0.5).add(0.6)), base.snowK);   // (snow's white, whatever it's on)
   const sheen = color ? vec3(...color).mul(1.6) : own ? vec3(0.2) : vec3(0.25, 0.32, 0.18);
   m.colorNode = col;
   m.aoNode = mix(float(color ? 0.7 : 0.35), float(1), depth);

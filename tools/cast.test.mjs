@@ -37,6 +37,7 @@ test('somebody small stands on the snow, keeps her feet where she put them, and 
   let low = 9; for (let f = 0; f < 60 * 3; f++) { rag.step(1 / 60); rag.apply(); } low = r.hips.getWorldPosition(v).y; assert.ok(low > 0.08 && low < 0.45, `lies at ${low}`);
 });
 test('covered in snow after a fall: all they have on, but not their eyes', () => {
+  { const r = rigs[0], { ring, knot } = r.scarfParts; r.setCover(0.88); for (const o of [ring, knot, ...r.tails.map((t) => t.mesh)]) assert.equal(o.material.userData.skinSnow?.value, 0.88, 'Chuck’s scarf stays clean'); r.setCover(0); }
   for (const [i, r] of rigs.entries()) if (r.other) {
     const eyes = new Set(r.other.eyes.flatMap((e) => [e.eye, ...e.bits])); let n = 0; r.setCover(0.88);
     r.root.traverse((o) => { const m = o.material; if (!m?.isMeshStandardMaterial || m.transparent || r.clodMats.includes(m)) return; if (eyes.has(o)) assert.ok(!m.userData.skinSnow, `${CAST[i].name}'s eyes`); else { n++; assert.equal((m.userData.skinSnow ?? m.userData.fur?.uCover)?.value, 0.88, `${CAST[i].name}: something ${m.color.getHexString()} stays clean`); } });

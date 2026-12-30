@@ -7,6 +7,7 @@
 // thickness, rebuilt each frame round the cloth simulation, with the fringe left as it was.
 import * as THREE from 'three/webgpu';
 import { uv, vec2, vec3, float, fract, floor, mod, mix, step, clamp, sqrt, sin, max, positionLocal, normalLocal, bumpMap, texture, attribute, mx_noise_float } from 'three/tsl';
+import { cakeWithSnow, SHED } from './gpumats.js';
 
 const MUSTARD = new THREE.Color('#d39a2c'), PLUM = new THREE.Color('#651c44');
 const W = 0.021, H = 0.016;   // a stitch (metres): across, along
@@ -115,19 +116,19 @@ class ThickTail {
 
 // Knit his scarf. Call after the rig is built; returns { update() } to call after each wind step.
 export function knitScarf(rig) {
-  const { ring, knot } = rig.scarfParts;
+  const { ring, knot } = rig.scarfParts, snowed = (m, at) => cakeWithSnow(m, rig.coverU, SHED, at);
   ring.geometry.dispose(); ring.geometry = ringGeometry();
   const ringLen = 2 * Math.PI * 0.17 * 1.09, tubeLen = 2 * Math.PI * 0.082;
-  ring.material = knitMaterial(vec2(uv().y.mul(tubeLen), uv().x.mul(ringLen)), ringLen / 6);
+  ring.material = snowed(knitMaterial(vec2(uv().y.mul(tubeLen), uv().x.mul(ringLen)), ringLen / 6));
   knot.scale.set(1.15, 1.05, 1.1);
   const kg = knot.geometry; knot.geometry = new THREE.SphereGeometry(0.07, 40, 30); kg.dispose();
-  knot.material = knitMaterial(vec2(uv().x.mul(0.44), uv().y.mul(0.22)), 1);
+  knot.material = snowed(knitMaterial(vec2(uv().x.mul(0.44), uv().y.mul(0.22)), 1));
   // Tails: thick knitted bodies, and the original strips kept for their fringe alone.
-  const tailMat = knitMaterial(uv(), 0.075, { lift: 0.003 });
+  const tailMat = snowed(knitMaterial(uv(), 0.075, { lift: 0.003 }), vec3(uv(), 0));
   const fringeTex = rig.tails[0].mesh.material.map;
   const fringe = new THREE.MeshStandardNodeMaterial({ side: THREE.DoubleSide, roughness: 1 });
   fringe.colorNode = vec3(MUSTARD.r, MUSTARD.g, MUSTARD.b).mul(0.85);
-  fringe.opacityNode = texture(fringeTex, uv()).a.mul(step(uv().y, 0.1)); fringe.alphaTest = 0.5;
+  fringe.opacityNode = texture(fringeTex, uv()).a.mul(step(uv().y, 0.1)); fringe.alphaTest = 0.5; snowed(fringe, vec3(uv().mul(vec2(0.15, 0.78)), 0));
   const thick = rig.tails.map((t) => { t.mesh.material = fringe; const k = new ThickTail(t, tailMat); rig.clothGroup.add(k.mesh); return k; });
   return { update() { for (const k of thick) if (k.strip.ready) k.update(); } };
 }

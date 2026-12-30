@@ -161,7 +161,8 @@ export function furNodeMaterial(src, { lamps = null, tint = vertexColor().rgb.mu
   snowy = max(snowy, frost.mul(mix(0.55, 0.97, smoothstep(0.1, 0.9, aT))));
   // Slush soaks the fur on his feet and lower legs: darker, slicker, clumped.
   const wetK = U.uWet ? reference('value', 'float', U.uWet).mul(float(1).sub(smoothstep(0.15, 0.55, wp.y.sub(reference('value', 'float', U.uFeetY))))) : float(0);
-  m.colorNode = mix(mix(vertexColor().rgb, vertexColor().rgb.mul(0.55), wetK), tint ? vec3(0.97, 0.98, 1.0).div(max(tint, 0.004)) : vec3(0.97, 0.98, 1.0), clamp(varying(snowy), 0, 1).mul(float(1).sub(wetK)));
+  const snowK = m.snowK = clamp(varying(snowy), 0, 1).mul(float(1).sub(wetK)), white = m.snowWhite = vec3(0.97, 0.98, 1.0).div(max(tint, 0.004));
+  m.colorNode = mix(mix(vertexColor().rgb, vertexColor().rgb.mul(0.55), wetK), white, snowK);
   m.roughnessNode = mix(float(0.85), float(0.45), wetK);
   // At night he must read against the dark snow: lamps behind him shine through his fur tips (a
   // warm glowing outline), the moon rims him cool, and a little lift keeps him from going black.
@@ -196,8 +197,9 @@ const snowPatchT = (p) => {
 };
 // (thin: how much less of it holds. Clothes shed a little: enough to see whose they are.)
 export const SHED = 0.17;
-export function cakeWithSnow(m, coverU, thin = 0) {
-  const cover = reference('value', 'float', coverU), p = positionGeometry;
+// (p: whereabouts on it. Cloth that flaps says so for itself, or the snow would swim about on it.)
+export function cakeWithSnow(m, coverU, thin = 0, p = positionGeometry) {
+  const cover = reference('value', 'float', coverU);
   const patch = varying(snowPatchT(p));   // (big and smooth: once per corner is enough)
   // x: how much snow (0 to 1), y: its height in metres, z: its grain
   const snow = Fn(() => {
@@ -235,14 +237,15 @@ export function clodNodeMaterial(src) {
 export function skinSnowNodeMaterial(src, m = new THREE.MeshStandardNodeMaterial()) {
   copyBasics(m, src);
   // (Chuck's skin has his undercoat: a fur map and its normal map.)
-  let base = materialColor.rgb;
-  if (src.map) {
-    const uvR = uvT().mul(vec2(src.map.repeat.x, src.map.repeat.y));
-    m.map = null;   // (applied here, with its repeat)
+  let base = materialColor.rgb; const flaps = src.userData.flaps;   // (a scarf's end: [how wide, how long])
+  if (flaps) { m.map = null; const t = texture(src.map, uvT()); base = base.mul(t.rgb); m.opacityNode = t.a; } else if (src.map) {
+    const { repeat, rotation } = src.map, turned = vec2(uvT().x.mul(Math.cos(rotation)).add(uvT().y.mul(Math.sin(rotation))), uvT().y.mul(Math.cos(rotation)).sub(uvT().x.mul(Math.sin(rotation))));
+    const uvR = (rotation ? turned : uvT()).mul(vec2(repeat.x, repeat.y));
+    m.map = null;   // (applied here, with its repeat, and turned as it is)
     base = base.mul(texture(src.map, uvR).rgb);
     if (src.normalMap) m.normalNode = normalMapT(texture(src.normalMap, uvR), vec2(src.normalScale.x, src.normalScale.y));
   }
   if (src.vertexColors) { m.vertexColors = false; base = base.mul(vertexColor().rgb); }   // (under the snow, not over it)
   m.colorNode = base;
-  return cakeWithSnow(m, src.userData.skinSnow, src.userData.sheds ? SHED : 0);
+  return cakeWithSnow(m, src.userData.skinSnow, src.userData.sheds ? SHED : 0, flaps && vec3(uvT().mul(vec2(...flaps)), 0));
 }
