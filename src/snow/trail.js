@@ -107,6 +107,13 @@ export class TrailMap {
   // A mound of snow (e.g. a clump that fell off a tree).
   mound(x, z, radius, height) { this.queue.push({ x, z, rot: 0, len: radius * 2, wid: radius * 2, press: 0, rim: height, mode: 1, side: 0, kick: 0, seed: Math.random() }); }
 
+  // One of everything, as many as it draws at once, and the lot wiped off again: what draws them is built now, behind the loading
+  // screen. (Else it's at the first mark in the snow, just after the off, and that can hold everything up for seconds.)
+  warmUp(renderer) {
+    for (let i = 0; i < this.pool.length; i++) this.stamp(0, 0, 0, 0.5, 0.3, 1, 0.5, { boot: i % 2 === 1 }); this.mound(0, 0, 0.5, 0.2);
+    this.update(renderer, 0.5); this.update(renderer, 0.01); this.needsClear = true; this.awake = 0;
+  }
+
   update(renderer, dt) {
     // Refilling is slow (minutes), so it's applied in steps of half a second rather than every frame:
     // one pass over the map instead of thirty. (Per frame the change was also below what the map's

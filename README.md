@@ -5,7 +5,7 @@ game engine beyond [three.js](https://threejs.org), which comes from a CDN.
 
 **Playing:** steer with A/D (or the left half of a touch screen), W to lean in and tuck, S to snowplough, Space
 to jump: a tap is a quick hop (over a log, onto a rail), and held it's a high one, all of it within a quarter of a second. In the air, A/D spins and W/S flips. After a wipeout, E clips back into the skis (no need to wait till he's up); R goes back
-to the top. N turns day to night, and C (or the skier button) picks the course.
+to the top (in a race, Reset: back on the course, about where he was, from a standstill). N turns day to night, and C (or the skier button) picks the course.
 
 **Poling:** on the snow, tap Shift or J (or the Pole button, which is Grab in the air) to push with both poles.
 Tap again just as his hands come back up and each push is stronger; hold it for a steady plod. It's worth most
@@ -32,7 +32,7 @@ he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis
 **Racing friends:** *Play with friends*, at the top, shows the courses that can be raced together: The Hootenanny, The Big Whoomph, Tumbledown and
 The Rigmarole. Pick one, then Race friends, and send them the link. Up to seven, each on their own screen; anyone there can start it, and everyone's off together.
 Hoos fill the places that are left. Friends are as solid as anyone: shove them, bowl them over, land on them. Walls, baubles, doors and the avalanche do the same on
-everyone's screen, and come down for the lot of you. *Change*, where friends gather, takes everybody to another course. The race doesn't stop for a menu.
+everyone's screen, and come down for the lot of you. It can't start till everyone's screen is ready. *Change*, where friends gather, takes everybody to another course. The race doesn't stop for a menu.
 (Times and places against friends aren't kept as records.)
 
 **The Big Whoomph:** a race against the Hoos and an avalanche. One of them yodels, the mountain lets go, and it's

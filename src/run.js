@@ -7,6 +7,7 @@ import { Tricks, num } from './tricks.js';
 import { GrabChain } from './freestyle.js';
 import { Race, ordinal } from './race.js';
 import { Wild } from './wild.js';
+import { clamp } from './util3d.js';
 import { Lamp, DARK } from './lamp.js';
 import { Snowballs } from './snow/balls.js';
 import { Story, medalFor, nextMedal, grumble, MEDALS, SKI, AIR, RAIL, FALL } from './story.js';
@@ -84,13 +85,30 @@ export class SkiRun {
     };
   }
 
+  // In a race there's no going back to the top: he's put back on the course, about where he is, from a standstill. It's what's done
+  // with him, too, when he's somewhere he can't ski out of. (In the middle of a crash: once he's had the best of it, as for the top.)
+  reset() {
+    const { player } = this.ctx, { race } = this; if (this.putting || this.end || race.held || race.chuck.out || this.lamp?.lost) return;
+    if (player.tumble && player.tumble.t < LIE) { this.wantReset = true; return; } this.wantReset = false; this.putting = true;
+    this.ctx.fade(() => { this.putting = false; if (!this.end && !race.held && !race.chuck.out) this.putBack(); });
+  }
+  putBack() {
+    const { player, L, toast } = this.ctx, R = L.run, { race } = this, me = race?.chuck; if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble();
+    const { s } = R.frame(player.pos.x, player.pos.y), kept = R.track || !race ? this.kept : me.kept, hole = L.ravine?.gaps?.find((g) => s > g.at - 8 && s < g.at + g.wide + 3), from = clamp(Math.min(s, kept, hole ? hole.at - 8 : Infinity), R.top, R.finish - 2), at = race?.traps?.clear(from) ?? from, mid = R.track ? 0 : R.centre?.(at) ?? 0;
+    // (Not into a tree: where it's clear, as near the middle as can be.)
+    let w = mid; for (let i = 0; i < 24; i++) { const c = mid + Math.ceil(i / 2) * (i % 2 ? 1 : -1), [x, y] = R.at(at, c); if (L.obstaclesNear(x, y).every((o) => Math.hypot(o.x - x, o.y - y) > o.r + 1.2)) { w = c; break; } if (R.track && i > 6) break; }
+    const [x, y] = R.at(at, w), h = R.headingAt(at) + (R.track ? 0 : Math.atan((R.centre(at + 3) - R.centre(at - 3)) / 6));
+    this.skis.unequip(); player.spawn(x, y, (h * 180) / Math.PI); this.skis.equip(x, y, h); if (me) { me.wobble = 0; me.lx = x; me.ly = y; }
+    if (race?.slide) { this.skis.s.vx = Math.cos(h) * 6; this.skis.s.vy = Math.sin(h) * 6; }   // (no time to lose)
+    toast(R.track ? 'Back on the track.' : 'Back on the run.');
+  }
   // Back to the top of the run, on skis. (quiet: at once, without fading out first.) Asked for in the
   // first moments of a crash, it waits till he's had them, then goes, however long he'd have lain there.
   get lot() { return this.race?.guests ? 'of them' : 'Hoos'; }
   toTop(quiet = false) {
     const { player, L, fade } = this.ctx, R = L.run;
     if (player.tumble && player.tumble.t < LIE && !quiet) { this.wantTop = true; return false; }
-    this.wantTop = false;
+    this.wantTop = this.wantReset = this.putting = false;
     const go = () => {
       if (this.wipe && !this.wipe.told) this.tellWipe(true);
       player.cutTumble(); this.ctx.toast.clear?.();
@@ -119,6 +137,7 @@ export class SkiRun {
     const { player, L, toast } = this.ctx, R = L.run;
     this.skis.updateLoose(dt);
     if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
+    if (this.wantReset && !(player.tumble?.t < LIE)) this.reset();
     if (this.say && this.skis.on && this.skis.s.slip > 0.4 && !this.skis.s.spun) this.say('slip', 'He’s sliding! Steer the other way!');
     this.race?.update(dt); this.wild?.update(dt); if (this.balls) this.roll(dt);
     // With an avalanche: a look back up at it before the off, and again from the far side of the crevasse, once he's slowed down.
@@ -166,6 +185,7 @@ export class SkiRun {
     const stay = R.bounds.stay, out = stay && s > stay.from && s < stay.to && Math.abs(w - R.centre(s)) > stay.side;
     if ((s > R.bounds.bottom || Math.abs(w) > R.bounds.side || out) && !player.tumble && performance.now() > (this.sentAt ?? 0) + 1500) {
       this.sentAt = performance.now(); if (this.end) { this.results(); return; }
+      if (this.race && !this.race.held && !this.race.chuck.out) { this.reset(); return; }
       toast(s > R.bounds.bottom ? 'That’s the end of the snow. Back to the top!' : out ? 'Down the ravine, not round it! Back to the top.' : 'Off the mountain! Back to the top.');
       this.toTop();
     }
@@ -372,7 +392,7 @@ export class SkiRun {
     const f = L.flowAt?.(player.pos.x, player.pos.y); return !(f?.h > 0.15 && Math.hypot(f.u, f.v) > 2);
   }
   clipIn() {
-    const { player, L, fade, toast } = this.ctx, R = L.run;
+    const { player, L, fade } = this.ctx, R = L.run;
     if (!this.canClipIn) return; this.lamp?.again();
     const early = !!player.tumble;
     if (early) { if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble(); }
@@ -387,9 +407,7 @@ export class SkiRun {
     if (this.onTrack(s, w)) { this.skis.unequip(); this.skis.equip(player.pos.x, player.pos.y, R.headingAt(s)); return; }
     fade(() => {
       if (!this.canClipIn) return;
-      const back = Math.min(s, this.kept), [x, y] = R.at(back), h = R.headingAt(back);
-      this.skis.unequip(); player.spawn(x, y, (h * 180) / Math.PI); this.skis.equip(x, y, h);
-      toast('Back on the track.');
+      this.putBack();
     });
   }
 }

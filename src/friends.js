@@ -88,13 +88,14 @@ export function unpack(bytes) {
 //   world   the Hoos, whatever's after everybody (after: numbers, AFTER of them), which walls and trees have gone (falls), and which doors: from whoever has them
 //   bump    somebody's run into somebody: to (their place; a Hoo's is HOO more), which way (nx, ny), how much faster it leaves them going (dv), how hard; over: they're down; flat: he landed on them
 //   gone    walls and trees (falls), as soon as they go
+//   ready   whether they've got everyone who's there drawn, and are looking (yes); n: who that was, near enough (lobby.js)
 //   course  where they're all off to next, and when that was decided (at)
 export const AFTER = 14, HOO = 16;
-const KIND = { world: 0x81, bump: 0x82, gone: 0x83, course: 0x84 }, HEAD = 12 + AFTER * 4, EACH = 5 + SIZE;
+const KIND = { world: 0x81, bump: 0x82, gone: 0x83, course: 0x84, ready: 0x85 }, HEAD = 12 + AFTER * 4, EACH = 5 + SIZE;
 export function tell(kind, m) {
   if (kind === 'course') { const text = new TextEncoder().encode(m.id), b = new Uint8Array(10 + text.length); b[1] = KIND.course; new DataView(b.buffer).setFloat64(2, m.at, true); b.set(text, 10); return b.buffer; }
   const v = new DataView(new ArrayBuffer(kind === 'world' ? HEAD + EACH * m.hoos.length : kind === 'bump' ? 22 : 6)); v.setUint8(1, KIND[kind]); v.setUint8(2, m.n & 255);
-  if (kind === 'gone') v.setUint16(4, m.falls, true);
+  if (kind === 'gone') v.setUint16(4, m.falls, true); if (kind === 'ready') v.setUint8(3, m.yes ? 1 : 0);
   if (kind === 'bump') { v.setUint8(3, m.to); v.setUint8(4, (m.over ? 1 : 0) | (m.flat ? 2 : 0)); ['nx', 'ny', 'dv', 'hard'].forEach((k, i) => v.setFloat32(6 + i * 4, m[k] ?? 0, true)); }
   if (kind === 'world') {
     v.setUint8(3, m.term & 255); v.setFloat32(4, m.t, true); v.setUint16(8, m.falls, true); v.setUint8(10, m.doors); v.setUint8(11, m.hoos.length); for (let i = 0; i < AFTER; i++) v.setFloat32(12 + i * 4, m.after[i] ?? 0, true);
@@ -106,7 +107,7 @@ export function tell(kind, m) {
 export function told(bytes) {
   if (bytes.byteLength < 6 || bytes.byteLength === SIZE) return null; const v = new DataView(bytes), kind = Object.keys(KIND).find((k) => KIND[k] === v.getUint8(1)), size = bytes.byteLength, m = { kind, slot: v.getUint8(0) }; if (!kind) return null;
   if (kind === 'course') { if (size < 11 || size > 60) return null; m.at = v.getFloat64(2, true); m.id = new TextDecoder().decode(new Uint8Array(bytes, 10)); return Number.isFinite(m.at) ? m : null; }
-  m.n = v.getUint8(2); if (kind === 'gone') { m.falls = v.getUint16(4, true); return m; }
+  m.n = v.getUint8(2); if (kind === 'gone') { m.falls = v.getUint16(4, true); return m; } if (kind === 'ready') { m.yes = v.getUint8(3) === 1; return m; }
   if (kind === 'bump') { if (size !== 22) return null; m.to = v.getUint8(3); m.over = !!(v.getUint8(4) & 1); m.flat = !!(v.getUint8(4) & 2); ['nx', 'ny', 'dv', 'hard'].forEach((k, i) => { m[k] = v.getFloat32(6 + i * 4, true); }); return Math.hypot(m.nx, m.ny) < 1.1 && m.dv >= 0 && m.dv < 40 && m.hard >= 0 && m.hard < 80 ? m : null; }
   if (size < HEAD || size !== HEAD + EACH * v.getUint8(11)) return null; Object.assign(m, { term: v.getUint8(3), t: v.getFloat32(4, true), falls: v.getUint16(8, true), doors: v.getUint8(10), after: Array.from({ length: AFTER }, (_, i) => v.getFloat32(12 + i * 4, true)), hoos: [] }); if (![m.t, ...m.after].every(Number.isFinite)) return null;
   for (let o = HEAD; o < size; o += EACH) { const p = unpack(bytes.slice(o + 5, o + EACH)); if (!p) return null; p.slot = v.getUint8(o); p.finished = v.getFloat32(o + 1, true) || null; m.hoos.push(p); }

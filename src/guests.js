@@ -51,8 +51,11 @@ export class Guests {
   hide(r) { r.rag.active = false; r.skis.unequip(); if (r.hoo) r.hoo.root.visible = false; }
 
   // They're off in a moment. room: the race, as the relay tells it; slot: which of them is him.
-  begin({ n, at, racers }, slot) {
-    this.lend(); this.n = n; this.at = at; this.slot = slot; this.fresh = true; const rand = this.rand = rng(`${n} ${at}`), place = (i) => (i - (racers.length - 1) / 2) * SPACE; this.gate = place(racers.findIndex((r) => r.slot === slot));
+  begin({ n, at, racers }, slot) { this.seat(racers, slot, `${n} ${at}`); this.n = n; this.at = at; if (this.order[0] === slot) this.take(); }
+  // Nobody's off anywhere yet: who's there so far, at the gate. (Drawn for the first time now, and not as they set off: that can take seconds.)
+  gather(racers, slot) { this.seat(racers, slot, 'waiting'); this.at = null; for (const r of this.race.racers) r.skis.pose(0.016); }
+  seat(racers, slot, chance) {
+    this.lend(); this.slot = slot; this.fresh = true; const rand = this.rand = rng(chance), place = (i) => (i - (racers.length - 1) / 2) * SPACE; this.gate = place(racers.findIndex((r) => r.slot === slot));
     const { race } = this, them = racers.map((o, i) => ({ o, w: place(i) })).filter(({ o }) => o.slot !== slot && race.bots[o.slot]);
     this.turn = Math.floor(rand() * 7); this.order = racers.map((r) => r.slot);
     for (const { o, w } of them) this.ready(race.bots[o.slot], o, w);
@@ -60,8 +63,7 @@ export class Guests {
     const hoos = race.bots.filter((r) => !racers.some((o) => o.slot === r.i)).map((r) => [rand(), r]).sort((a, b) => a[0] - b[0]).map(([, r]) => r);
     hoos.forEach((r, i) => { r.weighs ??= r.mass; this.asHoo(r); race.gate(r, ((racers.length + 1) / 2 + Math.floor(i / 2)) * SPACE * (i % 2 ? 1 : -1)); this.away(r); });
     this.pals = them.map(({ o }) => race.bots[o.slot]); this.hoos = hoos; this.field([...this.pals, ...hoos]);
-    // (To begin with, whoever's first on the list has them.)
-    if (this.order[0] === slot) this.take();
+    // (To begin with, whoever's first on the list has them: begin.)
     const all = [...racers].map((o) => (o.slot === slot ? race.chuck : race.bots[o.slot])); this.yodeller = all[Math.floor(rand() * all.length)];
   }
   ready(r, o, w) {

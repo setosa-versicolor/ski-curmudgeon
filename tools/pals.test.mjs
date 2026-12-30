@@ -49,7 +49,7 @@ test('what’s said comes out as it went in; nonsense doesn’t', () => {
   const hoo = { i: 5, finished: null, lost: 'gap', on: true, x: 1.5, y: 2, z: 3, vx: 1, vy: 0, vz: 0, h: 1 }, w = told(tell('world', { n: 259, term: 7, t: 12.5, falls: 5, doors: 2, after: [1, 2, 3], hoos: [hoo, { ...hoo, i: 6, finished: 50.25, lost: null }] }));
   assert.deepEqual([w.kind, w.n, w.term, w.t, w.falls, w.doors, w.after[2], w.after[9], w.hoos.length, w.hoos[0].slot, w.hoos[0].lost, w.hoos[0].finished, w.hoos[1].finished, w.hoos[1].x], ['world', 3, 7, 12.5, 5, 2, 3, 0, 2, 5, 'gap', null, 50.25, 1.5]);
   const b = told(tell('bump', { n: 1, to: 18, nx: 0.6, ny: -0.8, dv: 3, hard: 5, over: true })); assert.ok(b.to === 18 && b.over && !b.flat && b.dv === 3 && Math.abs(b.ny + 0.8) < 1e-6); assert.equal(told(tell('bump', { n: 1, to: 1, nx: 9, ny: 0, dv: 3, hard: 5 })), null);
-  assert.equal(told(tell('course', { at: 1.7e12, id: 'tumbledown' })).id, 'tumbledown'); assert.equal(told(tell('gone', { n: 1, falls: 1025 })).falls, 1025); assert.equal(told(new ArrayBuffer(53)), null); assert.equal(told(new ArrayBuffer(20)), null); assert.equal(told(tell('world', { n: 1, term: 0, t: 0, falls: 0, doors: 0, after: [], hoos: [hoo] }).slice(0, 90)), null);
+  assert.equal(told(tell('course', { at: 1.7e12, id: 'tumbledown' })).id, 'tumbledown'); assert.deepEqual([true, false].map((yes) => { const m = told(tell('ready', { n: 77, yes })); return [m.kind, m.n, m.yes]; }), [['ready', 77, true], ['ready', 77, false]]); assert.equal(told(tell('gone', { n: 1, falls: 1025 })).falls, 1025); assert.equal(told(new ArrayBuffer(53)), null); assert.equal(told(new ArrayBuffer(20)), null); assert.equal(told(tell('world', { n: 1, term: 0, t: 0, falls: 0, doors: 0, after: [], hoos: [hoo] }).slice(0, 90)), null);
 });
 
 for (const [id, long] of [['the-hootenanny', 62], ['tumbledown', 75], ['the-rigmarole', 180], ['the-big-whoomph', 60]]) test(`${id}: three friends and four Hoos, the same on every screen`, () => {
@@ -73,6 +73,13 @@ for (const [id, long] of [['the-hootenanny', 62], ['tumbledown', 75], ['the-rigm
   for (const s of screens) for (const r of a.guests.hoos) { const q = s.race.bots[r.i]; if (r.finished > long - 1) continue; if (r.finished) assert.ok(Math.abs(q.finished - r.finished) < 0.05, `${r.name} is home everywhere`); else assert.equal(q.out, r.out); }
   // (One of the stand-ins may have got himself stuck somewhere.)
   assert.ok(screens.filter((s) => s.race.chuck.finished || s.race.chuck.out).length >= 2, 'they get there');
+});
+
+test('waiting at the gate, everyone who’s there is there, and nothing’s off; then it’s the race', () => {
+  const L = course('the-hootenanny'); let now = 1000; const s = screen(L, 1, () => now, () => {}), who = [0, 1, 4].map((slot) => ({ slot, who: 'gert', name: '' })); s.guests.gather(who.slice(0, 2), 1); s.start();
+  assert.ok(s.race.held); assert.equal(s.guests.pals.length, 1); s.guests.gather(who, 1); s.start(); assert.deepEqual(s.guests.pals.map((r) => r.i), [0, 4]); assert.equal(s.race.racers.length, 6);
+  for (let i = 0; i < 200; i++) { now += 50; s.race.update(0.05); } assert.ok(s.race.held && !s.guests.mine); assert.ok(s.race.racers.every((r) => r.s < L.run.top + 1));
+  s.guests.begin({ n: 1, at: now + 3800, racers: who }, 1); s.start(); assert.ok(s.race.held); now += 4000; s.race.update(0.016); assert.ok(!s.race.held);
 });
 
 // Two of them, put so, and going so till they touch. (a, b: [how far down, how far across, how fast down, how fast across].)

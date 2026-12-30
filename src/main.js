@@ -383,7 +383,9 @@ function goTo(id, room = null) {
   q.delete('preview'); q.delete('room'); if (room) q.set('room', room);
   location.search = q;
 }
-const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (paused) return; if (run.end) run.results(); else run.toTop(); }, night: () => { if (!lampLook) setNight(!night); } };
+// (In a race it's back onto the course, not to the top of it: run.js.)
+if (course.race) { $('btnTop').firstChild.data = 'Reset'; for (const e of document.querySelectorAll('.toTop')) e.textContent = 'back on the course, if you’re stuck'; for (const e of document.querySelectorAll('.topKey')) e.textContent = 'Reset'; }
+const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if (!paused) run.clipIn(); }, top: () => { if (paused) return; if (run.end) run.results(); else if (run.race) run.reset(); else run.toTop(); }, night: () => { if (!lampLook) setNight(!night); } };
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (carded) {
@@ -592,7 +594,7 @@ function step() {
   flakes.update(dt, camera, P.z, night);
   moveSun(); lampLook?.update(real);
   pickLevels(camera, canvas.height);
-  post.render();
+  post.render(); if (paused) lobby?.idle();
   // Things first drawn just now: let go of their JavaScript copies too (gpumem.js).
   if ((sweepT += dt) > 4) { sweepT = 0; freedMB += freeUploaded(scene, renderer) / 1048576; }
 }
@@ -654,6 +656,7 @@ setNight(true);   // (by night there's more to draw: made ready now, though he s
   try {
     if (renderer.backend?.isWebGPUBackend) freedMB = (await warmUp(scene, renderer, draw, (k) => loadStep('Waxing the skis…', 0.85 + 0.15 * k))) / 1048576;
     else draw();
+    trail.warmUp(renderer);
   } catch (e) { if (window.__gpuTrouble?.(e)) throw e; window.__report?.('Warm-up error: ' + (e?.message ?? e)); }
   finally { renderer.setPixelRatio(dpr); resize(); }
 }
