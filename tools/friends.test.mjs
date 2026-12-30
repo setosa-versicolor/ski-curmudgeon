@@ -86,3 +86,9 @@ test('friends are whoever they said, or Chuck if this game doesn’t know them; 
   guests.begin({ n: 1, at: 1000, racers: list }, 3); assert.deepEqual([...worn].filter(([, w]) => w), [[0, 'chuck'], [1, 'gert'], [2, 'chuck']]); assert.deepEqual(guests.pals.map((r) => r.name), ['Chuck', 'Gert', 'Chuck']);
   guests.off(); assert.ok([...worn.values()].every((w) => w === null)); assert.equal(race.bots[1].name, 'Officer Bristle');
 });
+
+test('the Hoos wait for him less with every fall, where the course says so; never for that with friends, nor anywhere else', () => {
+  const wait = (patience, falls, guests = null) => Object.assign(Object.create(Race.prototype), { L: { course: { race: { patience } } }, chuck: { falls }, guests }).wait;
+  assert.ok(wait(6, 0) > wait(6, 3) && wait(6, 3) > 0); assert.equal(wait(6, 6), 0); assert.equal(wait(6, 20), 0);
+  assert.equal(wait(undefined, 20), wait(6, 0)); assert.equal(wait(6, 20, {}), wait(6, 0));
+});

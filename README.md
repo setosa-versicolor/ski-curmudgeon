@@ -50,7 +50,7 @@ giant baubles swinging across the track; candy-cane poles going round, to be hop
 snow funnel him into a corridor with three jumps, and a wall of snow behind each. One is snow all through: he smashes it, and down it comes. The
 other two are ice underneath, and he doesn't. Which is which changes every time and nothing gives it away, though the Hoos will hang back to
 see what becomes of him. (Cracked ice shatters after a moment, so nobody's stuck.) Then jaws of ice, snow cannons over sheet ice, and a giant
-snowman to be skied through, whose head comes off and rolls after him all the way to the last jump.
+snowman to be skied through, whose head comes off and rolls after him all the way to the last jump. (Fall behind and the Hoos ease off, but not for ever: every fall, they wait for him less.)
 
 **The back country:** in Grumble Gulch and The Groaner a fall has to be paid for. He has all of it, gets up, and walks (well, stamps) to one of his skis
 or poles; any one will do, and then he can clip in. There's a marker over the nearest, and the arrow at the top points to it, with how far it is. The clock doesn't wait. If there's no
@@ -87,10 +87,10 @@ copy of your own. To try a change first, `npx wrangler dev` there, and open the 
 | `src/mountain.js` | Turns a course into ground: heights, snow depth, slopes, what's in the way. |
 | `src/scenery.js` | Trees, jump markings and poles, rails, cliffs and boulders, the banner, far peaks, sky. |
 | `src/hud.js` | What the game says while he skis: messages (shouts, notes, tricks, wipeouts, the finish, each with a look of its own) and the plate along the top with his speed. |
-| `src/story.js` | What happened on the way down: his line, his best jump, his worst falls; what it was worth (medals: `medals` in `courses/index.json`, three times or three scores, gold first; a race's go to its first three); and what he has to say about it. |
+| `src/story.js` | What happened on the way down: his line, his best jump, his worst falls; what it was worth (medals: `medals` in `courses/index.json`, three times, three scores or three counts of gates, gold first; a race's go to its first three); and what he has to say about it. |
 | `src/results.js`, `src/runmap.js`, `src/confetti.js` | The finish: paper in the air; then the sheet with a map of the mountain, drawn from the real one, and his line running down it again. From there he goes again, or (or if he does nothing) on to the courses. When it comes up is in `run.js` (`after`): a few seconds after the line (in a race, time enough to hit some Hoos). |
 | `src/posters.js`, `ui/` | The courses' posters, for the card they're picked from (cut-paper pictures, as SVG; a new course needs one, and a `kind` and `medals` in `courses/index.json`), and the lettering (Londrina Solid, SIL Open Font License). The rest of the menus' looks are in `index.html`. |
-| `tools/card.mjs`, `ui/card.png` | The picture shown when the game's link is sent to someone, and what draws it. |
+| `tools/card.mjs`, `ui/card.png`, `ui/icon-*.png` | The picture shown when the game's link is sent to someone, the icons for a browser's tab and a phone's home screen, and what draws them. |
 | `src/town.js`, `backdrop/` | Hooville in the distance: a flat picture of each building, and of its lit windows. |
 | `src/run.js` | A run: start, finish, bounds, wipeouts, records. |
 | `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
@@ -135,7 +135,7 @@ turns. Then `npm run stamp`, and open it with `?course=its-id`.
 
 For a park, see `courses/candy-cane-park.json`: a straight line, a packed lane (`park`), `kickers` with a
 `deck` and a landing (`run`), and `rails`. A course with a `park` is scored instead of timed;
-one with a `race` (`field`: how many) has Hoos to beat. For an open face with an avalanche down it, see
+one with a `race` (`field`: how many; `patience`: how many falls before they stop holding back for him, if they ever do) has Hoos to beat. For an open face with an avalanche down it, see
 `courses/the-big-whoomph.json`: a wide `ravine` with a crevasse (`gaps`), and an `avalanche` (where it starts and stops, its
 `pace`, and how much of a lead it allows him by how far down he is: `gap`). For a ridge with a drop either side, spines, a glacier,
 a tunnel, and snow that breaks off, see `courses/the-groaner.json`: `lips` hang from a ridge's `edge` or a wall's `rim`, `bridges` cross the

@@ -2,7 +2,7 @@
 // (Kept as he goes by run.js, drawn by runmap.js, shown by results.js.)
 //
 // Medals: a race's go to the first three home. For the rest, courses/index.json says what each takes: `medals: { time: [gold, silver,
-// bronze] }` (s), or `{ score: [...] }`.
+// bronze] }` (s), or `{ score: [...] }`, or `{ gates: [...] }`: how many cleared, whether or not he got to the end.
 export const SKI = 0, AIR = 1, RAIL = 2, FALL = 3;
 const GAP = 2.5, JUMP = 25;   // (m: how far apart the points of his line are; farther than this in one go, he's been carried there)
 export const MEDALS = ['', 'Bronze', 'Silver', 'Gold'];
@@ -39,16 +39,17 @@ export class Story {
   }
 }
 
-// What a run earns: 3 gold, 2 silver, 1 bronze, 0 nothing. goals: the course's `medals`; got: { place, time, score }, or his records.
-export function medalFor(goals, { place, time, score }) {
+// What a run earns: 3 gold, 2 silver, 1 bronze, 0 nothing. goals: the course's `medals`; got: { place, time, score, gates }, or his records.
+export function medalFor(goals, { place, time, score, gates = 0 }) {
   if (place) return Math.max(0, 4 - place);
+  if (goals?.gates) return goals.gates.filter((g) => gates >= g).length;
   if (goals?.score) return score ? goals.score.filter((g) => score >= g).length : 0;
   return goals?.time && time ? goals.time.filter((g) => time <= g).length : 0;
 }
 // And what the next one up takes. (null: there's none.)
 export function nextMedal(goals, medal) {
-  if (medal >= 3 || !(goals?.time ?? goals?.score)) return null;
-  return { name: MEDALS[medal + 1], at: (goals.time ?? goals.score)[2 - medal] };
+  const all = goals?.time ?? goals?.score ?? goals?.gates; if (medal >= 3 || !all) return null;
+  return { name: MEDALS[medal + 1], at: all[2 - medal] };
 }
 
 // What he has to say about it. e: how it went (run.js); luck: 0 to 1.
@@ -61,7 +62,7 @@ export function grumble({ cut, place, of, medal, falls, first, best }, luck = Ma
   if (place) return say('They cheated.', 'I was admiring the view.', 'Next time, no mercy.');
   if (medal === 3) return say('Fine. That was good.', 'Don’t make a fuss.', 'I almost smiled.');
   if (first) return say('So that’s what’s down here.', 'One down. Hmph.', 'I’ve had worse mornings.');
-  if (best) return say('Faster than that other fellow. Me.', 'Hmph. Not bad.', 'Write that one down.');
+  if (best) return say('Faster than the last fool. Me.', 'Hmph. Not bad.', 'Write that one down.');
   if (falls) return say('Snow. Everywhere. Even there.', 'Nobody saw that, right?', 'It’s supposed to hurt a bit.');
   return say('Not a hair out of place. Hmph.', 'I’ve had worse Tuesdays.', 'Is there any soup?');
 }

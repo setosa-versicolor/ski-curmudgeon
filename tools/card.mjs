@@ -1,4 +1,5 @@
-// Draws ui/card.png, the picture that comes up when the game's link is sent to someone (index.html's og:image).
+// Draws ui/card.png, the picture that comes up when the game's link is sent to someone (index.html's og:image); and ui/icon-*.png, for the
+// browser's tab and a phone's home screen.
 //   node tools/card.mjs      (needs Playwright. After a change, raise the ?v= in index.html: phones keep the old one by its address.)
 import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
@@ -24,4 +25,11 @@ const html = `<style>@font-face { font-family: L; src: url(data:font/woff2;base6
 </svg>`;
 const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 1200, height: 630 } });
 await p.setContent(html); await p.evaluate(() => document.fonts.load('20px L').then(() => document.fonts.ready));
-await p.screenshot({ path: root + 'ui/card.png' }); await b.close();
+await p.screenshot({ path: root + 'ui/card.png' });
+// (Just his face, as big as it'll go: it's seen very small. Phones round the corners off themselves.)
+for (const n of [48, 180, 192]) {
+  await p.setViewportSize({ width: n, height: n });
+  await p.setContent(`<style>body { margin: 0; }</style><svg width="${n}" height="${n}" viewBox="0 0 100 100" style="display:block"><defs>${chuck}</defs><path d="M0 0H100V100H0Z" fill="#f6b73c"/><use href="#chuck" x="-52" y="4" width="200" height="217"/></svg>`);
+  await p.screenshot({ path: `${root}ui/icon-${n}.png` });
+}
+await b.close();

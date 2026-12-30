@@ -350,13 +350,13 @@ function forget(rig) { const gone = new Set(); for (const g of [rig.root, rig.cl
 let paused = false, carded = false, lobby = null;   // (lobby: racing friends, lobby.js)
 const cards = ['settings', 'intro', 'courses', 'results', 'lobby', 'who'];
 let covered = 0;   // (when a card that hides the whole game came up. carded: there's one up; paused: and the game's stopped for it. A race against friends stops for nobody.)
-const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); carded = !!id; paused = carded && !lobby?.racing; covered = paused && (id === 'courses' || id === 'results') ? performance.now() : 0; };
+const show = (id) => { for (const c of cards) $(c).classList.toggle('on', c === id); carded = !!id; paused = carded && !lobby?.racing; covered = paused && (id === 'courses' || id === 'results') ? performance.now() : 0; const c = id && $(id); if (c && !c.contains(document.activeElement)) { c.tabIndex = -1; c.focus({ preventScroll: true }); } };   // (so Tab goes to what's on it)
 function openIntro() { $('ctlTouch').style.display = touch ? '' : 'none'; $('ctlKeys').style.display = touch ? 'none' : ''; show('intro'); }
 // The courses to choose from, a poster each. Picking one shows what it's like, and his best on it; then off he goes.
 // (Another one is another mountain: the page starts afresh with it, so it's worth a second tap.)
 let picked = course.id;
-const bestOn = (id) => { const best = records(), t = best[`time.${id}`], place = best[`place.${id}`], pts = best[`score.${id}`]; return pts ? `${num(pts)} points` : t ? `${place ? ordinal(place) + ', ' : ''}${clock(t)}` : ''; };
-const medalOn = (id) => { const r = records(); return medalFor(goalsOf(id), { place: r[`place.${id}`], time: r[`time.${id}`], score: r[`score.${id}`] }); };
+const bestOn = (id) => { const best = records(), t = best[`time.${id}`], place = best[`place.${id}`], pts = best[`score.${id}`]; return pts ? `${num(pts)} points` : best[`gates.${id}`] ? `${best[`gates.${id}`]} of ${goalsOf(id).gates[0]} gates` : t ? `${place ? ordinal(place) + ', ' : ''}${clock(t)}` : ''; };
+const medalOn = (id) => { const r = records(); return medalFor(goalsOf(id), { place: r[`place.${id}`], time: r[`time.${id}`], score: r[`score.${id}`], gates: r[`gates.${id}`] ?? (r[`score.${id}`] ? goalsOf(id)?.gates?.[0] : 0) }); };   // (a score there from before gates were counted: he'd done them all)
 // (withPals: only the ones that can be raced with friends; and that's what they're picked for.)
 let withPals = false;
 const pals = () => { if (picked === course.id) { if (lobby.on) lobby.gather(); else lobby.open(); } else if (lobby?.on) lobby.take(picked); else goTo(picked, 'new'); };
@@ -411,11 +411,13 @@ const actions = { jump: () => { if (!paused) player.jump(); }, skis: () => { if 
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
   if (carded) {
+    // (A button he's got to with Tab: Enter or Space presses it, as anywhere.)
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('.overlay.on button:focus-visible')) { if (results.open) results.stay = true; return; }
     if (results.open) { results.stay = true; const k = e.key === 'Enter' || e.key === 'Escape' ? 'courses' : e.code === 'KeyR' ? 'again' : null; if (k) { e.preventDefault(); results.on[k](); } else if (e.key === ' ') results.skip(); return; }
     const open = $('courses').classList.contains('on'), across = open && /^Arrow/.test(e.key) ? getComputedStyle($('courseList')).gridTemplateColumns.split(' ').length : 0;
     const step = across && { ArrowRight: 1, ArrowLeft: -1, ArrowDown: across, ArrowUp: -across }[e.key];
-    if (step) { e.preventDefault(); const all = shown(), to = all[all.findIndex((c) => c.id === picked) + step]; if (to) { pick(to.id); $('courseList').querySelector('[aria-pressed="true"]').scrollIntoView({ block: 'nearest' }); } }
-    else if (across === 0 && /^Arrow(Left|Right)$/.test(e.key) && $('who').classList.contains('on')) { const all = [...$('whoList').children], i = all.findIndex((b) => b.dataset.who === me.id); become(all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].dataset.who); }
+    if (step) { e.preventDefault(); const all = shown(), to = all[all.findIndex((c) => c.id === picked) + step]; if (to) { pick(to.id); const b = $('courseList').querySelector('[aria-pressed="true"]'); b.scrollIntoView({ block: 'nearest' }); if ($('courseList').contains(document.activeElement)) b.focus(); } }
+    else if (across === 0 && /^Arrow(Left|Right)$/.test(e.key) && $('who').classList.contains('on')) { const all = [...$('whoList').children], i = all.findIndex((b) => b.dataset.who === me.id); const b = all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length]; become(b.dataset.who); if ($('whoList').contains(document.activeElement)) b.focus(); }
     else if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); if (open && e.key === 'Enter') ski(); else closeCard(); }
     return;
   }
@@ -426,7 +428,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Slash') openIntro();
 });
 // Backup: if detection missed a touch screen, switch the touch controls on at the first touch.
-let touchReady = false;
+let touchReady = false; byKey($('btnTop'), () => actions.top());
 const enableTouch = () => { if (!touchReady) { touchReady = true; setupTouch(player, canvas, actions); } };
 if (touch) enableTouch();
 else {
@@ -436,9 +438,11 @@ else {
 }
 // Buttons act on press, for touch and mouse alike; in a card that may scroll, on release, and only
 // if the finger stayed put.
-function tap(el, fn) { el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); }
+// (byKey: with the keyboard, or read out: a click with no press before it.)
+function byKey(el, fn) { el.addEventListener('click', (e) => { if (e.detail === 0) { e.preventDefault(); e.stopPropagation(); fn(); } }); }
+function tap(el, fn) { byKey(el, fn); el.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); fn(); }); }
 function tapScroll(el, fn) {
-  let down = null;
+  let down = null; byKey(el, fn);
   el.addEventListener('pointerdown', (e) => { e.stopPropagation(); down = { id: e.pointerId, x: e.clientX, y: e.clientY }; });
   el.addEventListener('pointermove', (e) => { if (down?.id === e.pointerId && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) down = null; });
   for (const ev of ['pointercancel', 'pointerleave']) el.addEventListener(ev, () => { down = null; });

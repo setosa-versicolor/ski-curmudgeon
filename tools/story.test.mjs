@@ -9,12 +9,13 @@ test('every course has medals to win: a race for its first three, the rest by ti
   for (const c of courses) {
     const own = JSON.parse(readFileSync(new URL(`../courses/${c.id}.json`, import.meta.url)));
     if (own.race) { assert.equal(c.medals, undefined, c.id); continue; }
-    const score = !!own.park || !!own.pipe || !!c.medals.score, g = c.medals[score ? 'score' : 'time']; assert.equal(g.length, 3, c.id); assert.ok(score ? g[0] > g[1] && g[1] > g[2] : g[0] < g[1] && g[1] < g[2], c.id);
+    const score = !!own.park || !!own.pipe, g = c.medals[own.challenge ? 'gates' : score ? 'score' : 'time']; assert.equal(g.length, 3, c.id); assert.ok(score ? g[0] > g[1] && g[1] > g[2] : g[0] < g[1] && g[1] < g[2], c.id);
   }
 });
 test('medals', () => {
   const T = { time: [50, 60, 80] }, S = { score: [900, 500, 100] };
   assert.deepEqual([49, 50, 55, 80, 81].map((time) => medalFor(T, { time })), [3, 3, 2, 1, 0]);
+  const G = { gates: [5, 4, 2] }; assert.deepEqual([0, 1, 2, 4, 5].map((gates) => medalFor(G, { gates })), [0, 0, 1, 2, 3]); assert.equal(medalFor(G, {}), 0); assert.deepEqual(nextMedal(G, 1), { name: 'Silver', at: 4 });
   assert.deepEqual([1000, 500, 99, 0].map((score) => medalFor(S, { score })), [3, 2, 0, 0]);
   assert.deepEqual([1, 2, 3, 4, 8].map((place) => medalFor(undefined, { place, time: 9 })), [3, 2, 1, 0, 0]);
   assert.equal(medalFor(T, {}), 0); assert.equal(medalFor(undefined, {}), 0);

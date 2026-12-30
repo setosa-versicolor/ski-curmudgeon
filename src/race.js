@@ -30,6 +30,7 @@ const TOPPLE = 4.2, CHUCK_TOPPLE = 13, PAL_TOPPLE = 7.5, STEADY = 0.9;   // (PAL
 export const CHUCK_MASS = 1.7;
 // How fast they'll go flat out, and round a bend of 33 m radius (m/s): the least of them, how much skill adds, and trying hard.
 const DARE = [13, 13.5, 5], BEND = [11.5, 10, 3];
+const WAITS = 1.7;                // how far they'll ease off, at most, to let him catch up
 const SWEPT = 2.2;                // swallowed: how long till there's nothing more to be seen of them (s)
 const STUN = 0.9, UP = 0.75;    // sitting there seeing stars, and hopping back up (s)
 // Where they gather once they're down, in the order they come in: how far past the finish, and across (m). Like skittles.
@@ -102,10 +103,12 @@ export class Race {
     order.forEach((r, i) => {
       this.gate(r, (Math.floor(i / 2) + 1) * SPACE * (i % 2 ? 1 : -1));
     });
-    Object.assign(this.chuck, { wobble: 0, s: R.top, kept: R.top, finished: null, downed: 0, cool: 0, out: null, outT: 0 });
+    Object.assign(this.chuck, { wobble: 0, s: R.top, kept: R.top, finished: null, downed: 0, falls: 0, cool: 0, out: null, outT: 0 });
     this.world(); this.yodeller = this.slide ? this.racers[Math.floor(Math.random() * n)] : null; if (this.yodeller?.hoo) this.yodeller.hoo.yodel = 0;
     this.late = this.slide ? LATE : 0; this.t = -COUNT * 3 - 0.4 - this.late; this.lit = 0; this.place = Math.ceil((n + 1) / 2); this.done = 0; this.hold(true);
   }
+  // How much the Hoos hold back for him when he's behind. (A course's `race.patience`: so many falls and they've stopped waiting. Friends they always wait for.)
+  get wait() { const most = this.L.course.race.patience; return most && !this.guests ? WAITS * Math.max(0, 1 - this.chuck.falls / most) : WAITS; }
   // Somebody at the gate, so far across it.
   gate(r, w) {
     const R = this.L.run, [x, y] = R.at(R.top, w), h = R.headingAt(R.top), z = this.L.terrainHeight(x, y);
@@ -367,7 +370,7 @@ export class Race {
     // How fast can the next stretch be taken? (And flat out, how fast do they dare?)
     let most = 0; for (let d = 4; d < 8 + v * 1.1; d += 4) most = Math.max(most, Math.abs(R.bendAt?.(at + d) ?? 0) * (1 - 0.25 * d / (8 + v * 1.1)));
     // (They pull themselves together when he's well ahead, and look round for him when they are: the race stays a race.)
-    const push = clamp((this.pace - at) / 45, -1.7, 1.5) + (r.chasing > 0 ? 0.3 : 0), dare = DARE[0] + DARE[1] * r.skill * r.form + DARE[2] * push;
+    const push = clamp((this.pace - at) / 45, -this.wait, 1.5) + (r.chasing > 0 ? 0.3 : 0), dare = DARE[0] + DARE[1] * r.skill * r.form + DARE[2] * push;
     if (T?.slippery) for (const q of T.slicks) if (at > q.from - 8 - v && at < q.to && r.to > q.across[0] - 1 && r.to < q.across[1] + 1) most = Math.max(most * 1.5, 0.012);   // (gently, over the ice)
     const can = Math.min(dare + 1.5, (BEND[0] + BEND[1] * r.skill * r.form + BEND[2] * push) * Math.sqrt(0.03 / Math.max(most, 1e-4)));
     if (r.dash) { st.y = v < 27 ? 1 : 0; return; }
@@ -403,7 +406,7 @@ export class Race {
     const [px, py] = R.at(at + look, r.to), want = Math.atan2(py - s.y, px - s.x), off = wrap(want - Math.atan2(s.vy, s.vx || 1e-3)), offH = wrap(want - s.h);
     st.x = clamp(-(v > 4 ? 0.65 * off + 0.35 * offH : offH) * 4, -1, 1);
     // (Flat out, but for the trees; and nobody brakes for the crevasse.)
-    const push = clamp((this.pace - at) / 45, -1.7, 1.5) + (r.chasing > 0 ? 0.6 : 0) + (A && at - A.at(w) < 32 ? 0.9 : 0), leap = L.ravine.gaps?.[0], jump = leap && at > leap.at - 130 && at < leap.at + 5;
+    const push = clamp((this.pace - at) / 45, -this.wait, 1.5) + (r.chasing > 0 ? 0.6 : 0) + (A && at - A.at(w) < 32 ? 0.9 : 0), leap = L.ravine.gaps?.[0], jump = leap && at > leap.at - 130 && at < leap.at + 5;
     const can = Math.max(jump ? 24 : 0, (DARE[0] + DARE[1] * r.skill * r.form + DARE[2] * push) * (r.tight > 12 && !jump ? 0.8 : 1));
     st.y = v > can + 5 ? -1 : v > can + 2 ? -0.6 : v < can && (jump || r.nerve > 0.4 + 0.5 * Math.abs(st.x)) ? 1 : 0;
     if (v < 11 && Math.abs(st.x) < 0.5) { k.add('KeyJ'); st.y = 0; }

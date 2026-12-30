@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { GateRun, GATE_POINTS, spinOf } from '../src/challenge.js';
+import { GateRun, spinOf } from '../src/challenge.js';
 import { medalFor } from '../src/story.js';
 
 const read = name => JSON.parse(readFileSync(new URL(`../courses/${name}.json`, import.meta.url)));
 const course = read('apex-line'), goals = read('index').find(c => c.id === course.id).medals;
 
-test('five called tricks and a finish, however long he takes, earn at least bronze', () => {
+test('five called tricks and a finish, however long he takes, earn the gold', () => {
   const c = new GateRun(course);
   c.step(course.banner.at, 0, 12, true);
   assert.equal(c.time, 0);
@@ -25,7 +25,12 @@ test('five called tricks and a finish, however long he takes, earn at least bron
   assert.equal(c.finished, true);
   assert.equal(c.failure, '');
   assert.equal(c.cleared, 5);
-  assert.equal(medalFor(goals, {score: c.cleared * GATE_POINTS}), 1);
+  assert.equal(medalFor(goals, {gates: c.cleared}), 3);
+});
+
+test('every medal can be won, and a run cut short is worth what he cleared', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(gates => medalFor(goals, {gates})), [0, 0, 1, 1, 2, 3]);
+  assert.equal(goals.gates[0], new GateRun(course).gates.length);
 });
 
 test('check the gate edge at the lip, and count it only once', () => {

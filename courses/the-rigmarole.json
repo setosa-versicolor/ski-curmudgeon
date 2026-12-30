@@ -21,7 +21,7 @@
       { "from": 1398, "to": 1444, "across": [-14, -1] }
     ]
   },
-  "race": { "field": 7 },
+  "race": { "field": 7, "patience": 6 },
   "light": { "sky": "#c4e2f0", "shine": "#9cc6e6", "fog": 0.00036, "hemi": ["#c9dcf8", "#e6ecf2", 1.1], "sun": ["#fff0cf", 3.2], "dir": [0.62, 0.5, 0.2], "exposure": 1.02 },
   "start": 34,
   "finish": 1840,

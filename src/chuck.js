@@ -10,6 +10,7 @@ const SPIN = 10;    // how fast that sends him head over heels, at most (rad/s)
 
 // Third-person controller: Chuck on foot (between crashing and clipping back in), his tumbles, and
 // the camera. On skis, `ride` (skis.js) moves and poses him instead.
+const STEADY = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');   // (whoever's asked their machine for less movement: the camera doesn't shake)
 export class Player {
   // rig: whoever he is (cast.js).
   constructor(L, camera, dom, rig) {
@@ -68,7 +69,8 @@ export class Player {
   }
 
   bindInput() {
-    addEventListener('keydown', (e) => { this.keys.add(e.code); if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jump(); } });
+    addEventListener('keydown', (e) => { if (e.target.closest?.('.overlay.on button:focus-visible')) return;   // (a button on a card, reached with Tab: the key's for that)
+      this.keys.add(e.code); if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) this.jump(); } });
     addEventListener('keyup', (e) => { this.keys.delete(e.code); if (e.code === 'Space') this.holdBlock = false; });
     addEventListener('blur', () => this.keys.clear());
     // Mouse look (touch is handled in touch.js). Pointer events, so taps on a phone
@@ -583,7 +585,7 @@ export class Player {
     this.dist = baseDist; this.pitch = basePitch; this.yaw = yaw0;       // (the player's own zoom and tilt stay theirs)
     this.camera.position.copy(this.camPos);
     if (this.camShake > 0) {
-      const a = this.camShake * 0.12, t = performance.now() / 1000;
+      const a = STEADY?.matches ? 0 : this.camShake * 0.12, t = performance.now() / 1000;
       this.camera.position.x += Math.sin(t * 47) * a; this.camera.position.y += Math.sin(t * 61 + 1) * a;
       this.camShake = Math.max(0, this.camShake - dt * 3);
     }
