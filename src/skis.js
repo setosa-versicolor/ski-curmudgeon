@@ -57,6 +57,7 @@ const LIFT = 1.0;   // he rides this far up the snow's depth (at speed skis plan
 // Into a cliff faster than this (m/s, square on) and he's over; slower, he's turned aside.
 const WALL = 7;
 // What stops him dead, and throws him back the way it faces (this.hit: { nx, ny, into }): a cliff; or some of The Rigmarole's contraptions (traps.js).
+const STONY = 4.5;   // the hardest he can come down on bare rock (m/s, into the slope)
 const DEAD = new Set(['cliff', 'icewall', 'jaws', 'post']);
 // Rails: how near its line he has to come down (and how near he's drawn in toward it), friction along
 // it with the skis lengthways and across. (Balance: rails.js.)
@@ -581,6 +582,9 @@ export class Skis {
     const own = s.own ?? Math.abs(s.spinAcc), letOff = this.easygoing ? (s.quick && s.airT < 1) || (this.steady && (s.airT < 0.6 || Math.abs(s.spinAcc) < 1.2))
       : s.airT < BUMP || (own < HARDLY && s.airT < SKID) || (s.railed && own < 1.2);
     const crooked = this.expert ? across > 0.4 : across > (s.quick && !this.easygoing && !pipe ? CROOKED_HOP : CROOKED) + tolerance && !letOff;
+    // (On bare rock, under a cliff (face.js), there's no coming down at all, but off the least little hop.)
+    const F = this.ctx.L.ravine?.face, rocky = F && into < -STONY && this.ctx.L.rockAt(s.x, s.y) > 0.5 && F.rubbly(this.ctx.L.run.frame(s.x, s.y)) > 0.5;
+    if (rocky) { this.lastAir.crash = 'scree'; this.crash('scree', s.vz); return; }
     if (into < -hardest || (sp > 4 && crooked) || flipOff > flipLimit) {
       this.lastAir.crash = into < -hardest ? 'hard' : flipOff > flipLimit ? 'flip' : 'across';
       this.crash(into < -hardest ? 'hard' : 'land', s.vz);

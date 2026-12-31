@@ -7,6 +7,7 @@ import { Tricks, num } from './tricks.js';
 import { GrabChain } from './freestyle.js';
 import { Race, ordinal } from './race.js';
 import { Wild } from './wild.js';
+import { Lines } from './face.js';
 import { clamp } from './util3d.js';
 import { Lamp, DARK } from './lamp.js';
 import { Search } from './search.js';
@@ -26,10 +27,12 @@ const CRASHES = {
   ice: ['CLONK!', 'Into a tower of ice'], slide: ['SWEPT AWAY!', 'Swept away by the snow'], block: ['BONK!', 'Flattened by mountain'], icicle: ['TINKLE!', 'Under a falling icicle'],
   slab: ['SMASHED!', 'Flattened by a wall'], timber: ['TIMBER!', 'Flattened by a tree'], trunk: ['THWACK!', 'Into a fallen tree'],
   icewall: ['CLANG! ICE!', 'Into a wall of ice'], bauble: ['BONG!', 'Under a bauble'], sweep: ['SWEPT OFF YOUR FEET!', 'Tripped by a pole'], post: ['DOINK!', 'Into a post'], jaws: ['CHOMP!', 'Into the jaws'], squeeze: ['SQUISH!', 'Spat out by the jaws'], ball: ['STEAMROLLERED!', 'Rolled flat by a snowman’s head'],
+  scree: ['CRUNCH! ROCKS!', 'Landed on the rocks'],
+  pit: ['MIND THE GAP!', 'Down the hole'],
   dark: ['LIGHTS OUT!', 'Lost in the dark'],
   edge: ['Caught an edge!', 'Caught an edge'],
 };
-const crashOf = (c) => CRASHES[c.ice ? 'ice' : c.why] ?? CRASHES[c.air?.crash] ?? CRASHES.edge;
+const crashOf = (c) => CRASHES[c.pit ? 'pit' : c.ice ? 'ice' : c.why] ?? CRASHES[c.air?.crash] ?? CRASHES.edge;
 export const records = () => { try { return JSON.parse(localStorage.getItem(RECORDS) ?? '{}') ?? {}; } catch { return {}; } };
 export const clock = (t, digits = 1) => `${Math.floor(t / 60)}:${(t % 60).toFixed(digits).padStart(digits ? 3 + digits : 2, '0')}`;
 
@@ -70,6 +73,7 @@ export class SkiRun {
     }
     if (ctx.L.course.night) { this.lamp = new Lamp(ctx); this.lamp.onLost = () => this.blackout(); }   // (in the dark)
     if (ctx.L.ravine?.lips) this.wild = new Wild(ctx, this);   // (snow that comes down on him)
+    if (ctx.L.ravine?.face) this.lines = new Lines(ctx.L.ravine.face, (l) => this.found(l));   // (the ways down it he's found)
     if (ctx.L.course.search) this.search = new Search(ctx, this.skis);   // (his things, to be found after a fall)
     // Deep snow clumps, and rolls (snow/balls.js).
     if (ctx.L.course.powder.depth >= 0.5) {
@@ -81,6 +85,7 @@ export class SkiRun {
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
     this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Steer to turn, but it tips you over: steer back before you fall!'); } };
     this.skis.onCrash = (c) => {
+      if (this.lines) { const { s, w } = ctx.L.run.frame(c.x, c.y); c.pit = !!ctx.L.ravine.face.pit(s, w - ctx.L.run.centre(s)); }
       this.search?.lost(); ctx.onRail?.(false); this.lost = this.tricks?.crash() ?? 0; this.ownChain = null;
       this.wipe = { ...c, from: { x: c.x, y: c.y } }; this.crashes++; if (this.race && !this.done) this.race.chuck.falls++; if (!this.done) this.story.mark('wipe', c.sp ?? 0, crashOf(c)[1]);
       if (c.why !== 'avalanche') ctx.toast(crashOf(c)[0]);   // (that one has its own: swallowed)
@@ -96,7 +101,7 @@ export class SkiRun {
   }
   putBack() {
     const { player, L, toast } = this.ctx, R = L.run, { race } = this, me = race?.chuck; if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble();
-    const { s } = R.frame(player.pos.x, player.pos.y), kept = R.track || !race ? this.kept : me.kept, hole = L.ravine?.gaps?.find((g) => s > g.at - 8 && s < g.at + g.wide + 3), from = clamp(Math.min(s, kept, hole ? hole.at - 8 : Infinity), R.top, R.finish - 2), at = race?.traps?.clear(from) ?? from, mid = R.track ? 0 : R.centre?.(at) ?? 0;
+    const { s } = R.frame(player.pos.x, player.pos.y), kept = L.ravine?.face ? s : R.track || !race ? this.kept : me.kept, hole = [...(L.ravine?.gaps ?? []), ...(L.ravine?.face?.chasms ?? [])].find((g) => s > g.at - 8 && s < g.at + g.wide + 3), from = clamp(Math.min(s, kept, hole ? hole.at - (hole.back ?? 8) : Infinity), R.top, R.finish - 2), at = race?.traps?.clear(from) ?? from, mid = R.track ? 0 : R.centre?.(at) ?? 0;
     // (Not into a tree: where it's clear, as near the middle as can be.)
     let w = mid; for (let i = 0; i < 24; i++) { const c = mid + Math.ceil(i / 2) * (i % 2 ? 1 : -1), [x, y] = R.at(at, c); if (L.obstaclesNear(x, y).every((o) => Math.hypot(o.x - x, o.y - y) > o.r + 1.2)) { w = c; break; } if (R.track && i > 6) break; }
     const [x, y] = R.at(at, w), h = R.headingAt(at) + (R.track ? 0 : Math.atan((R.centre(at + 3) - R.centre(at - 3)) / 6));
@@ -114,7 +119,7 @@ export class SkiRun {
     const go = () => {
       if (this.wipe && !this.wipe.told) this.tellWipe(true);
       player.cutTumble(); this.ctx.toast.clear?.();
-      this.wild?.reset(); this.lamp?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.ownChain = null; this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
+      this.wild?.reset(); this.lines?.reset(); this.lamp?.reset(); this.balls?.reset(); this.skis.unequip(); this.tricks?.reset(); this.ownChain = null; this.wipe = null; this.crashes = 0; this.fastest = 0; this.done = false; this.time = null; this.cut = false; this.kept = R.top; this.sent = false;
       this.goes = (this.goes ?? 0) + 1; this.story.reset(); this.end = null; this.shown = false; this.homeT = 0; this.skis.cheer = 0; this.leapt = null; player.lookBack = 0; player.proud = false;
       if (L.course.challenge) this.challenge = new GateRun(L.course);
       const [x, y] = R.at(R.top, this.race?.guests?.gate ?? 0);
@@ -153,6 +158,7 @@ export class SkiRun {
     // (The giant's head, coming down behind him: a glance back at it.)
     const H = this.race?.chaser?.head; if (H && !this.done) player.lookBack = H.state === 'fall' && H.t > 0.35 && H.t < 1.5 && this.skis.on && (!this.race.guests || (me.s > H.s && me.s < H.s + 90)) ? 1 : 0;
     const { s, w } = R.frame(player.pos.x, player.pos.y);
+    if (this.lines && !this.done) this.lines.step(s, w - R.centre(s), this.skis.on, this.skis.on && this.skis.s.air);
     if (this.end) this.after(dt, real, s);
     else if (!this.done && !this.race?.held) { const on = this.skis.on, k = on ? this.skis.s : { vx: player.hv.x, vy: player.hv.y }; this.story.step(player.pos.x, player.pos.y, Math.hypot(k.vx, k.vy), !on ? FALL : k.air ? AIR : k.rail ? RAIL : SKI); }
     if (this.lamp) { const k = this.skis.s, on = this.skis.on, vx = on ? k.vx : player.hv.x, vy = on ? k.vy : player.hv.y; this.lamp.update(dt, { x: player.pos.x, y: player.pos.y, z: on ? k.z : player.pos.z, v: Math.hypot(vx, vy), vx, vy, air: on && k.air, down: !!player.tumble }, s, real); }
@@ -199,6 +205,12 @@ export class SkiRun {
     // (In a race he's straight up again and back into his skis, once he's stopped.)
     if (this.race?.t > 0 && this.canClipIn && !(c && !c.told)) this.clipIn();
   }
+  // A way down that goes: he's just been down it. (Kept, by name.)
+  found(l) {
+    const { L, toast, sound } = this.ctx, all = L.ravine.face.lines, id = L.course.id, news = this.record(`line.${id}.${l.name}`, 1, 'new way down'), n = all.filter((q) => this.rec[`line.${id}.${q.name}`]).length;
+    this.story.mark('trick', news ? 2 : 1, l.name); sound?.mark?.('gate'); toast({ kind: 'trick', title: l.name, rows: [[`of ${all.length} ways`, n]], news: news ? [news] : [] });
+  }
+  get ways() { const { L } = this.ctx; return (L.ravine?.face?.lines ?? []).map((l) => [l.name, !!this.rec[`line.${L.course.id}.${l.name}`]]); }
   // Caught by the avalanche, or down the crevasse: that's it, this time. (Back to the top by itself, in a moment.)
   swallowed(how) {
     const { L, player, toast } = this.ctx, race = this.race, left = Math.max(0, Math.round((L.ravine.gaps?.[0].at ?? L.run.finish) - race.chuck.s)), at = Math.round(race.chuck.s - L.run.top);
@@ -271,7 +283,7 @@ export class SkiRun {
   // What it came to.
   sums() {
     const { race } = this, downed = race?.chuck.downed ?? 0;
-    return [[`wipeout${this.crashes > 1 ? 's' : ''}`, this.crashes], race && [race.guests ? 'knocked down' : `Hoo${downed > 1 ? 's' : ''} knocked down`, downed], race?.traps && [`snow${race.chuck.flattened > 1 ? 'men' : 'man'} flattened`, race.chuck.flattened], race && ['swallowed', race.result().lost], this.wild && ['tonnes of snow brought down', num(this.wild.tonnes)], this.lamp && [`of ${this.lamp.torches.length} torches lit`, this.lamp.count]].filter((q) => q && q[1] && q[1] !== '0');
+    return [[`wipeout${this.crashes > 1 ? 's' : ''}`, this.crashes], race && [race.guests ? 'knocked down' : `Hoo${downed > 1 ? 's' : ''} knocked down`, downed], race?.traps && [`snow${race.chuck.flattened > 1 ? 'men' : 'man'} flattened`, race.chuck.flattened], race && ['swallowed', race.result().lost], this.lines && [`of ${this.ways.length} ways down found`, this.ways.filter(([, on]) => on).length], this.wild && ['tonnes of snow brought down', num(this.wild.tonnes)], this.lamp && [`of ${this.lamp.torches.length} torches lit`, this.lamp.count]].filter((q) => q && q[1] && q[1] !== '0');
   }
   // Time to show him. (With whatever he's done to the Hoos since.)
   results() {
@@ -402,6 +414,7 @@ export class SkiRun {
     const early = !!player.tumble;
     if (early) { if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble(); }
     const { s, w } = R.frame(player.pos.x, player.pos.y);
+    if (L.ravine?.face?.pit(s, w - R.centre(s))) { fade(() => { if (this.canClipIn) this.putBack(); }); return; }   // (there's no skiing out of there)
     if (!R.track || s < 0 || s > R.finish) {
       this.skis.unequip(); const h = (this.race || early || this.search) && s < R.finish ? R.headingAt(s) + Math.atan((R.centre(s + 3) - R.centre(s - 3)) / 6) : player.heading;   // (not up yet, he has no way he's facing: down the run, or the way the ravine winds)
       this.skis.equip(player.pos.x, player.pos.y, h);

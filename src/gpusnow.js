@@ -23,14 +23,14 @@ import { settleSnow } from './snow/settle.js';
 // ---------- the snow map ----------
 // A coarse map (2 m; 1 m where there's a banked track to draw) over everywhere he can ski to, and a fine
 // patch (0.5 m) over each jump, so its lip stays sharp, and over a ravine. All in one texture, one above
-// the other: ground height, snow depth, and in a ravine, bare rock (0 to 1) or ice (0 to -1).
+// the other: ground height, snow depth, and in a ravine, bare rock (0 to 1; to 2, with no snow lying on it) or ice (0 to -1).
 function bake(L, { x0, y0, s, nx, ny }, data, row0, W) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * s, y = y0 + j * s, k = ((row0 + j) * W + i) * 4;
     data[k] = L.groundSurface(x, y);
     data[k + 1] = L.snowDepthAt(x, y);
     if (L.layers) { const f = L.run.frame(x, y); data[k + 2] = f.s; data[k + 3] = f.w; }   // (where that is along the run, for looking up its layers)
-    else { data[k + 2] = L.rockAt(x, y) - L.iceAt(x, y); data[k + 3] = L.ravine?.inside(x, y) ? 1 : 0; }   // (a ravine's snow lies as it is: see settle.js)
+    else { data[k + 2] = L.rockAt(x, y) * (1 + L.bareAt(x, y)) - L.iceAt(x, y); data[k + 3] = L.ravine?.inside(x, y) ? 1 : 0; }   // (a ravine's snow lies as it is: see settle.js)
   }
   return { x0, y0, s, nx, ny, row0 };
 }

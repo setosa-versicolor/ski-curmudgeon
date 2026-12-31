@@ -33,6 +33,7 @@ import { RunMap } from './runmap.js';
 import { castOf, chosen as saidWho, choose, rigFor, riders, dressPage } from './cast.js';
 import { Results } from './results.js';
 import { startFlyover } from './flyover.js';
+import { Flags, startScout } from './scout.js';
 import { Confetti } from './confetti.js';
 
 blockPageZoom();
@@ -119,7 +120,7 @@ function setNight(on) {
 const shadowPos = new THREE.Vector3(1e9, 0, 0);
 let shadowAt = -1e9;
 if (lite) sun.shadow.autoUpdate = false;
-let flyover = null;
+let flyover = null, toScout = false;   // (toScout: he's yet to look the face over, scout.js)
 function moveSun() {
   const d = MODES[night ? 'night' : 'day'].dir, p = flyover?.flying ? flyover.target : player.model.position, now = performance.now();
   sun.position.set(p.x + d[0] * 400, p.y + d[1] * 400, p.z + d[2] * 400);
@@ -401,7 +402,7 @@ tapScroll($('rPick'), () => results.on.courses());
 function goTo(id, room = null) {
   try { localStorage.setItem(COURSE, id); } catch { /* private mode */ }
   const q = new URLSearchParams(location.search); q.set('course', id);
-  if (id === 'apex-line') q.delete('play');
+  if (id === 'apex-line' || id === 'the-bad-idea') q.delete('play');
   q.delete('preview'); q.delete('room'); if (room) q.set('room', room);
   location.search = q;
 }
@@ -425,6 +426,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') actions.top();
   if (e.code === 'KeyN') actions.night();
   if (e.code === 'KeyC') openCourses();
+  if (e.code === 'KeyV') scout();
   if (e.code === 'Slash') openIntro();
 });
 // Backup: if detection missed a touch screen, switch the touch controls on at the first touch.
@@ -448,6 +450,13 @@ function tapScroll(el, fn) {
   for (const ev of ['pointercancel', 'pointerleave']) el.addEventListener(ev, () => { down = null; });
   el.addEventListener('pointerup', (e) => { if (down?.id !== e.pointerId) return; down = null; e.preventDefault(); e.stopPropagation(); fn(); });
 }
+// A face to find a way down: looked over from across the valley first, and again whenever he likes. (From the top, after.)
+const flags = L.ravine?.face ? new Flags(L, scene) : null;
+function scout() {
+  if (!flags || flyover || carded || paused) return; toScout = false; run.toTop(true); paused = true;
+  flyover = startScout(L, camera, flags, { touch, ways: run.ways, onStart: () => { flyover = null; paused = false; } });
+}
+if (flags) { $('tbScout').hidden = false; tap($('tbScout'), scout); }
 const INTRO = 'skicurmudgeon.intro';
 const INTRO_V = '7';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
 const closeCard = () => {
@@ -455,6 +464,7 @@ const closeCard = () => {
   if (up('who')) { if (changing) { closing = true; return; } choose(me.id); const to = whoFrom; whoFrom = null; if (to) { show(to); return; } }
   if (up('intro')) { try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } if (!saidWho() && !asked) { openWho(); return; } }
   if (asked) { const to = asked; asked = null; lobby.open(to); } else show(lobby?.on && !lobby.racing ? 'lobby' : null);
+  if (toScout) scout();
 };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
@@ -704,6 +714,7 @@ music.warm();
 canvas.addEventListener('webglcontextlost', () => window.__flight?.note('WebGL context lost'));
 $('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading').classList.add('off'); }, 700);
 
+toScout = !!flags && !params.has('play') && !back;
 let seenIntro = false; try { seenIntro = localStorage.getItem(INTRO) === INTRO_V; } catch { /* private mode */ }
 if (back) { toast('Your phone’s graphics stopped, so here’s a fresh start from the top.'); if (asked) closeCard(); }
 else if (course.id === 'apex-line' && !params.has('play')) {
@@ -714,8 +725,9 @@ else if (!seenIntro && !params.has('play')) openIntro();   // (?play skips the c
 else if (asked) closeCard();
 else if (!saidWho() && !params.has('play') && !params.has('who')) openWho();   // (somebody new to be: once)
 else if (window.__crashes?.fresh && !window.__crashes.fresh.dead) toast('Ski Curmudgeon closed unexpectedly last time. A crash report was saved (see Settings).');
+if (toScout && !carded) scout();
 playing = true;
-window.__game = { get flyover() { return flyover; }, post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, become, get me() { return me; }, get changing() { return changing; }, slideLook, wildLook, iceLook, ballsLook, lampLook, lobby };
+window.__game = { get flyover() { return flyover; }, post, L, run, player, scene, camera, renderer, wind, trail, puffs, flakes, snow, contact, town, setNight, show, results, confetti, hooGear, become, get me() { return me; }, get changing() { return changing; }, slideLook, wildLook, iceLook, ballsLook, lampLook, lobby, flags, scout };
 timer.getDelta();
 requestAnimationFrame(frame);
 // Loaded, so the next visit starts from scratch again (index.html's __loadFailed).

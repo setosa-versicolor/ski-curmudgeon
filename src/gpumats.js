@@ -44,7 +44,7 @@ export function snowNodeMaterial(src) {
 // ---------- rock ----------
 // Cliffs and boulders: grey and brown stone, split into blocks (its grain: grain.js), darker down in its cracks, stained where
 // water has run down it, with snow caught on whatever faces up, ledges too. wp: where (world); n: which way it faces (world, any
-// length); amount: how much of this is rock at all; face: which way the bare surface itself faces, if n is rounded off. Returns its colour, how much of it shows (k), and its grain, as a push to the normal.
+// length); amount: how much of this is rock at all (2: and swept bare); face: which way the bare surface itself faces, if n is rounded off. Returns its colour, how much of it shows (k), and its grain, as a push to the normal.
 export function rockLook(wp, n, amount, face = n) {
   const N = normalize(n), g = rockGrain(wp, normalize(face)), far = length(cameraPosition.sub(wp)), high = g.high.toVar(), push = g.push.toVar();
   const tone = mx_noise_float(wp.mul(vec3(0.045, 0.1, 0.045))).toVar(), open = mix(g.open, float(1), smoothstep(-0.15, 0.4, tone).mul(0.65)).toVar(), stain = mx_noise_float(vec3(wp.x.mul(0.75), wp.y.mul(0.06), wp.z.mul(0.75)));
@@ -52,7 +52,7 @@ export function rockLook(wp, n, amount, face = n) {
   c = mix(c, vec3(0.30, 0.215, 0.15), smoothstep(0.15, 0.6, tone.add(g.big.high.sub(0.5))).mul(0.45));   // (rusty, here and there)
   c = c.mul(mix(float(0.3), float(1.08), smoothstep(0.15, 0.9, open))).mul(smoothstep(0.1, 0.45, stain).mul(-0.35).add(1));
   // (Ledges hold snow, and cracks a little; its edge with the snow, ragged.)
-  const up = N.y.add(g.ledge).clamp(0, 1), dust = smoothstep(0.59, 0.77, up.mul(0.75).add(N.y.mul(0.25)).add(tone.mul(0.12)));
+  const up = N.y.add(g.ledge).clamp(0, 1), dust = smoothstep(0.59, 0.77, up.mul(0.75).add(N.y.mul(0.25)).add(tone.mul(0.12))).mul(smoothstep(1.2, 1.8, amount).mul(0.85).oneMinus());
   const k = smoothstep(0.35, 0.55, amount.add(high.sub(0.5).mul(0.7))).mul(smoothstep(0.02, 0.15, amount)).mul(dust.mul(0.94).oneMinus());
   return { color: c, k, bump: push.mul(float(1).sub(smoothstep(60, 260, far).mul(0.55))), dust };
 }
@@ -64,7 +64,10 @@ export function rockNodeMaterial(src) {
   const N = normalWorldGeometry, kind = src.userData.rock === 'ground' ? varying(attribute('aRock', 'float')) : float(1), r = rockLook(positionWorld, N, kind.max(0));
   const ice = src.userData.rock === 'ground' ? smoothstep(0.25, 0.8, kind.negate()) : null;
   m.colorNode = mix(ice ? mix(vec3(0.95, 0.97, 1.0), vec3(...ICE_FAR), ice.mul(0.9)) : vec3(0.95, 0.97, 1.0), r.color, r.k);
-  m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.add(r.bump.mul(r.k))), 0)).xyz;
+  // (Its snow, worn by the wind, as everywhere.)
+  const g = src.userData.rock === 'ground' ? snowGrain(positionWorld.xz) : null, bare = r.k.max(ice ?? 0).oneMinus();
+  if (g) m.colorNode = m.colorNode.mul(mix(vec3(1), snowTone(g), bare));
+  m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.add(r.bump.mul(r.k)).sub(g ? vec3(g.lean.x, 0, g.lean.y).mul(SNOW_GRAIN).mul(bare) : vec3(0))), 0)).xyz;
   m.emissiveNode = sparkle(positionWorld, r.k.oneMinus().mul(mix(float(1), float(0.25), uNight)));
   m.roughnessNode = float(0.93);
   if (ice) { m.emissiveNode = m.emissiveNode.mul(ice.oneMinus()).add(iceShine(normalize(N), float(0.3)).sky.mul(ice)); m.roughnessNode = mix(float(0.93), float(0.55), ice); }

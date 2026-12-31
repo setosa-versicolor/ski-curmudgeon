@@ -21,6 +21,13 @@
     "medals": { "time": [60, 72, 95] }
   },
   {
+    "id": "the-bad-idea",
+    "name": "The Bad Idea",
+    "kind": "Big mountain",
+    "about": "A huge, steep face with cliffs right across it. Some ways down go, some only at the right speed, and some don’t go at all. Look it over from across the valley, plant flags, and pick your line.",
+    "medals": { "time": [48, 56, 80] }
+  },
+  {
     "id": "the-bobbin",
     "name": "The Bobbin",
     "kind": "Steep berms",

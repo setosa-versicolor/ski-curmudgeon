@@ -56,6 +56,11 @@ snowman to be skied through, whose head comes off and rolls after him all the wa
 or poles; any one will do, and then he can clip in. There's a marker over the nearest, and the arrow at the top points to it, with how far it is. The clock doesn't wait. If there's no
 getting to any of it, something slides down after him. (`search` in the course file, and `src/search.js`.)
 
+**The Bad Idea:** a huge face at 40° and thereabouts (50° in the couloir), with cliffs right across it. It starts from across the valley: look it over (drag, zoom), and plant up to six flags, for from above all
+there is to see of a cliff is where the snow stops. Then ski it. Two bands of cliffs, each with a slot through it, a drop that goes at any speed and one that goes only fast; everything else comes down on
+bare rock, and that's that. Between them, a couloir with a bend in it, then a gap: carry enough speed round the bend to clear it (55 to 85 km/h or so), but no more; or creep across on a fin of snow. Below that,
+ribs, and the slope above them letting go: stay up on a rib, or outrun it. Eight ways down have names, told once skied, and kept. V (or the binoculars) looks it over again.
+
 **Last Light:** pitch dark, but for the lamp on his head and a line of torches. The lamp burns down, and its light draws in; ski
 close by a torch to light it afresh. Let it go out, and he has four seconds to get to one before it's back to the top. Read the ice by its glint, and listen: the wind howls over a drop. Where the torches come to
 an end, jump. (It's always night there, so there's no button for it.)
@@ -105,7 +110,8 @@ copy of your own. To try a change first, `npx wrangler dev` there, and open the 
 | `src/traps.js`, `src/trapslook.js` | The Rigmarole's contraptions: where each is, what it's doing, who's run into it, and what the Hoos make of it; and how they look. What it does to whoever's hit is `rigging()` in `race.js`. |
 | `src/lamp.js`, `src/lamplook.js` | Last Light: his lamp, the torches and the northern lights; and how they look. |
 | `src/search.js` | The back country: finding a ski or a pole after a fall. |
-| `src/wild.js` | The back country (The Groaner): snow that breaks off and comes down, and what it does to Chuck: rides under him, sweeps him away, flattens him. |
+| `src/face.js`, `src/scout.js` | The Bad Idea: the cliffs, the ways through them, the gap and the rubble (`ravine.face` in the course file: each part is explained there), and which ways he's taken; looking it over beforehand, and his flags. |
+| `src/wild.js` | The back country (The Groaner; the ribs on The Bad Idea): snow that breaks off and comes down, and what it does to Chuck: rides under him, sweeps him away, flattens him. |
 | `src/snow/lips.js`, `src/snow/slide.js`, `src/snow/lipslook.js`, `src/snow/cloud.js` | Its physics: lips and bridges of snow, each slab breaking when it bears more than it can, the crack running on along the row; then the slide, an avalanche model (friction and drag after Voellmy) worked out in 1 m squares over the whole ravine, on the processor. It digs up snow, finds its own way down and comes to rest in heaps. Near Chuck it drives the graphics card's snow (`pack.js`). And how all that's drawn. |
 | `src/cave.js` | The ice tunnel, its icicles, and the towers of ice on the glacier. |
 | `src/hoo.js`, `src/hoobody.js`, `src/hoorag.js` | The Hoos who race: how they move; how they're built and dressed (each one mesh); and their ragdoll when they're knocked down. |

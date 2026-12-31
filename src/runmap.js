@@ -13,6 +13,7 @@ const INKS = {
   'curmudgeon-run': ['#f6b73c', '#fffaf0', '#fbe5d2', '#eec6ab', '#a8485f', '#d2685f', '#4a1f3f', '#6f3152', '#d2685f'],
   'grumble-gulch': ['#7cc4c9', '#fafeff', '#dceef1', '#b3d6dd', '#4b2c4a', '#7a4a66', '#1f4b52', '#2f6a6d', '#4d8a97'],
   'the-groaner': ['#123b52', '#f6fefe', '#cfeaf0', '#9ccbd9', '#174a62', '#2f7f98', '#0e3448', '#1c5a75', '#1c5a75'],
+  'the-bad-idea': ['#f4d93a', '#fffdf2', '#f3ecd2', '#d9cfa8', '#2f2a35', '#57505f', '#23202b', '#4b4554', '#8b7d5c'],
   'the-bobbin': ['#ef7a52', '#fffaf3', '#fbe0cf', '#eebb9f', '#b9434a', '#d9584d', '#5a2242', '#86355a', '#d9584d'],
   'candy-cane-park': ['#f79bb0', '#ffffff', '#fde4e9', '#f5bfcc', '#c9567c', '#e0718f', '#24705a', '#37936f', '#e0718f'],
   'neon-gully': ['#1d1146', '#efeaff', '#bfb3f7', '#8778e6', '#38246f', '#5d4cc4', '#241454', '#4b318c', '#38246f'],
