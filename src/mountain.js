@@ -49,6 +49,7 @@
 //             edge of it to what's in the way
 import { snowLayers } from './snow/layers.js';
 import { buildFace } from './face.js';
+import { buildMassif } from './massif.js';
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -145,7 +146,7 @@ function carve(V, R, land, logs, id) {
   const shape = (x, y) => {
     const { s, w } = R.frame(x, y), D = depth(s), top = land(x, y);
     if (D <= 0.01) return top;
-    if (face) { const a = w - R.centre(s), soft = rolls(s) * (1 - smooth(B.side - 30, B.side - 5, Math.abs(w))) * smooth(B.from, B.from + 25, s); return top + (face.lift(s, a) + (soft && soft * pillow(x, y))) * smooth(B.from, B.from + 30, s) * (1 - smooth(B.to - 45, B.to, s)) - face.cut(s, a); }
+    if (face) { const a = w - R.centre(s), soft = rolls(face.down(s, a)) * (1 - smooth(B.side - 30, B.side - 5, Math.abs(w))) * smooth(B.from, B.from + 25, s); return top + (face.lift(s, a) + (soft && soft * pillow(x, y))) * smooth(B.from, B.from + 30, s) * (1 - smooth(B.to - 45, B.to, s)) - face.cut(s, a); }
     const c = R.centre(s), tilt = Math.hypot(1, R.centre(s + 0.5) - R.centre(s - 0.5));
     let floor = land(...R.at(s, c)) - D;
     for (const d of drops) { const u = d.u(s, w); if (u > -d.run && (d.keep || u < (d.ease?.[1] ?? 80))) floor += step(d, u, d.high(w - c)); }
@@ -167,7 +168,8 @@ function carve(V, R, land, logs, id) {
   const x0 = lo(0), y0 = lo(1), nx = (hi(0) - x0) / CELL + 1, ny = (hi(1) - y0) / CELL + 1;
   const H = new Float32Array(nx * ny), D = new Float32Array(nx * ny), K = new Float32Array(nx * ny), I = new Float32Array(nx * ny), W = V.glacier || V.face?.chasms?.some((g) => g.ice) ? new Float32Array(nx * ny) : null;   // (W: a crevasse's sheer sides)
   // (On a face, off to the sides, every other point will do, and what's between them is halfway between: nobody skis there, and there's a lot of it.)
-  const FINE = 62, fine = (i, j) => !face || (!(i & 1) && !(j & 1)) || i === nx - 1 || j === ny - 1 || Math.abs(R.frame(x0 + i * CELL, y0 + j * CELL).w) < FINE;
+  const offMiddle = (x, y) => { const f = R.frame(x, y); return f.w - R.centre(f.s); };
+  const FINE = 62, fine = (i, j) => !face || (!(i & 1) && !(j & 1)) || i === nx - 1 || j === ny - 1 || Math.abs(offMiddle(x0 + i * CELL, y0 + j * CELL)) < FINE;
   const between = (A, i, j) => { const a = i & 1, b = j & 1, q = j * nx + i; return a && b ? (A[q - nx - 1] + A[q - nx + 1] + A[q + nx - 1] + A[q + nx + 1]) / 4 : a ? (A[q - 1] + A[q + 1]) / 2 : (A[q - nx] + A[q + nx]) / 2; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (fine(i, j)) H[j * nx + i] = shape(x0 + i * CELL, y0 + j * CELL);
   if (face) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!fine(i, j)) H[j * nx + i] = between(H, i, j);
@@ -180,7 +182,7 @@ function carve(V, R, land, logs, id) {
     K[k] = depth(s) > 0.01 ? smooth(1.25, 1.7, steep + (noise(x / 1.7, y / 1.7) - 0.5) * 0.3) : 0;
     const a = Math.abs(w - R.centre(s));
     if (V.spines && a < half(s)) K[k] *= 1 - 0.95 * smooth(0, 1, ribs(s));   // (the snow clings to them)
-    let deep = 0.4 + (lies(s) - 0.4) * (1 - smooth(half(s) + 1, half(s) + 5, a));
+    let deep = 0.4 + (lies(face ? face.down(s, w - R.centre(s)) : s) - 0.4) * (1 - smooth(half(s) + 1, half(s) + 5, a));
     for (const d of drops) { const u = d.u(s, w); if (a < half(s) + 4) deep += (d.deep ?? 0.55) * smooth(2, 7, u) * (1 - smooth(34, 48, u)); }
     if (face) { const r = face.rubble(s, w - R.centre(s)); deep += face.drift(s, w - R.centre(s)); K[k] = Math.max(K[k] * (1 - 0.9 * face.clings(s, w - R.centre(s))), r, face.stony(s, w - R.centre(s))); }
     { const F = crest(s); if (F > 2) deep = Math.max(deep, 1.5 * smooth(half(s) + F * 0.25, half(s) + F * 0.5, a)); }   // (down in the chasms, drifts to land in)
@@ -213,16 +215,15 @@ function carve(V, R, land, logs, id) {
 export function buildMountain(course) {
   const M = course.mountain, [px, py] = M.peak, S = M.shelf;
   const L = { course }, lie = M.lie ? through(M.lie) : null;
+  const massif = M.massif ? buildMassif(M, noise, course.ravine ? through(course.ravine.path) : () => 0, through(M.massif.run)) : null;   // (a mountain with ridges, and lesser summits: massif.js)
 
   // The bare mountain, before anything's built on it.
   const bare = (x, y) => {
-    let h = M.height * Math.pow(Math.max(0, 1 - Math.hypot(x - px, y - py) / M.radius), M.steepness);
-    // (ridges: spurs and gullies running down it from the top, `high` m, but none within `clear` m of the run.)
-    if (M.ridges && (Math.abs(x - px) > M.ridges.clear || y > py - 6)) { const d = Math.hypot(x - px, y - py), t = Math.atan2(x - px, y - py) + 0.3 * (noise(d / 95, 3.3) - 0.5) + 0.12 * (noise(x / 48, y / 48) - 0.5), n = 1.1 - Math.hypot(2 * noise(t * 4.5 + 40, d / 420) - 1, 0.18), m = 1.1 - Math.hypot(2 * noise(t * 11 + 90, d / 170) - 1, 0.25); h += M.ridges.high * (n * n - 0.35 + 0.4 * (m - 0.5)) * smooth(8, 150, d) * (1 - smooth(M.radius * 0.6, M.radius * 0.95, d)) * Math.max(smooth(M.ridges.clear, M.ridges.clear + 150, Math.abs(x - px)), smooth(-6, 70, y - py)); }
+    const d = massif ? massif.far(x, y) : Math.hypot(x - px, y - py);
+    let h = M.height * Math.pow(Math.max(0, 1 - d / M.radius), M.steepness);
     // (lie: where it bulges, or stands back: [how far from the peak, metres higher], for some way each side of the run.)
-    if (lie) h += lie(Math.hypot(x - px, y - py) + 26 * (noise(x / 130, 8.2) - 0.5)) * (1 - smooth(170, 520, Math.abs(x - px)));
-    // (steps: cliffs on the mountainside at large, going on where those on the run leave off: [how far from the peak, how high], here and there, and none quite level.)
-    if (M.steps) { const q = Math.abs(x - px), near = smooth(112, 150, q) * (1 - smooth(430, 640, q)); if (near) { const d = Math.hypot(x - px, y - py); M.steps.forEach(([at, high], i) => { const u = d - at - 90 * (noise(x / 120 + i * 9, 5.5) - 0.5) - 30 * (noise(x / 34 + i * 5, 7.7) - 0.5) - 0.05 * q; if (u > -110 && u < 22) h += high * near * smooth(0.34, 0.56, noise(x / 95 + i * 13, 2.2)) * (u < 0 ? smooth(-110, 0, u) : 1 - u / 22); }); } }
+    if (lie) h += lie(d + 26 * (noise(x / 130, 8.2) - 0.5)) * (1 - smooth(170, 520, Math.abs(x - px)));
+    if (massif) h += massif.rough(x, y, h, d);
     if (S) { const d = Math.hypot(x - S.at[0], y - S.at[1]); if (d < S.outer) { const u = smooth(S.inner, S.outer, d); h = S.z * (1 - u) + h * u; } }
     return h;
   };
@@ -286,13 +287,14 @@ export function buildMountain(course) {
   // ---------- what everything else asks of it ----------
   L.landHeight = land;                                           // (without the jumps, or the ravine)
   const cut = L.ravine = V ? { ...V, ...carve(V, R, land, L.course.rails ?? [], course.id) } : null;
-  if (cut?.face) cut.rocks = [...cut.rocks, ...cut.face.boulders];
+  if (cut?.face) { const { up } = cut.face, put = ([s, a, r]) => [up(s, a), a, r]; cut.rocks = [...cut.rocks.map(put), ...cut.face.boulders]; if (cut.seracs) cut.seracs = cut.seracs.map(put); }
   L.packedAt = packed ? (x, y) => { const { s, w } = R.frame(x, y); return packed(s, w); } : () => 0;
   // How far he's in a banked track (0 to 1): there the wall itself turns him (skis.js).
   L.bermAt = track ? (x, y) => { const { s, w } = R.frame(x, y); return track.packed(s, w); } : () => 0;
   L.terrainHeight = (x, y) => (cut?.inside(x, y) ? cut.height(x, y) : land(x, y)) + R.bump(x, y);
   // (Rock on the mountainside at large, where its ridges are steep: only to look at. 0 to 1)
-  L.cragAt = (x, y) => { if (!course.mountain.ridges || Math.hypot(x - course.mountain.peak[0], y - course.mountain.peak[1]) > course.mountain.radius) return 0; const e = 6; return smooth(1.02, 1.34, Math.hypot(land(x + e, y) - land(x - e, y), land(x, y + e) - land(x, y - e)) / (2 * e)); };
+  L.cragOf = (steep) => smooth(1.16, 1.5, steep);
+  L.cragAt = (x, y) => { if (!massif) return 0; const e = 5; return L.cragOf( Math.hypot(land(x + e, y) - land(x - e, y), land(x, y + e) - land(x, y - e)) / (2 * e)); };
   L.bareAt = (x, y) => (cut?.face && cut.inside(x, y) ? cut.face.rubbly(L.run.frame(x, y)) : 0);   // (and swept bare of snow: rubble)
   L.rockAt = (x, y) => (cut?.inside(x, y) ? cut.rock(x, y) : 0);   // (bare rock underfoot: 0 to 1)
   L.sheerAt = (x, y) => (cut?.inside(x, y) ? cut.sheer(x, y) : 0);  // (a crevasse's sides: ice, but as sheer as rock)

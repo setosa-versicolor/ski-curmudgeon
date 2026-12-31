@@ -1,6 +1,6 @@
 // Looking the face over from across the valley, before going down it: drag to look about, zoom in, and plant flags where they'll be
 // wanted. From above, all there is to see of a cliff is where the snow stops, so they're what he steers by: tall, and there all the
-// way down. (On a course with a `ravine.face`: face.js. The flags are kept on this device, for as long as the mountain's the same size.)
+// way down. (On a course with a `ravine.face`: face.js. The flags are kept on this device, for as long as it's the same mountain.)
 import * as THREE from 'three';
 
 const MOST = 10, TALL = 5.5, COLOURS = ['#e8252f', '#2468d8', '#f5a81c', '#7a2fb5', '#159a54', '#f0489b', '#f26a1b', '#17a9b8', '#7b4a2a', '#23202b'], WORDS = ['red', 'blue', 'yellow', 'purple', 'green', 'pink', 'orange', 'turquoise', 'brown', 'black'];
@@ -9,7 +9,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // His flags on the mountain.
 export class Flags {
   constructor(L, scene) {
-    this.L = L; this.key = `skicurmudgeon.flags.${L.course.id}.${L.run.finish}`; this.group = new THREE.Group(); this.group.name = 'flags'; scene.add(this.group);
+    this.L = L; this.key = `skicurmudgeon.flags.${L.course.id}.${L.run.finish}${L.course.mountain.massif ? '.ridged' : ''}`; this.group = new THREE.Group(); this.group.name = 'flags'; scene.add(this.group);
     const pole = new THREE.CylinderGeometry(0.06, 0.08, TALL, 6).translate(0, TALL / 2, 0), dark = new THREE.MeshStandardMaterial({ color: '#241a2b', roughness: 0.7 });
     const s = new THREE.Shape([[0, 0], [2.3, -0.75], [0, -1.5]].map(([x, y]) => new THREE.Vector2(x, y))), cloth = new THREE.ShapeGeometry(s).translate(0.05, TALL - 0.05, 0);
     // (As many as there can be, always there: where there's none, it's down under the snow.)
@@ -17,7 +17,7 @@ export class Flags {
     let was = null; try { was = JSON.parse(localStorage.getItem(this.key) ?? 'null'); } catch { /* private mode, or not ours */ }
     this.at = COLOURS.map((_, i) => { const q = Array.isArray(was) ? was[i] : null; return Array.isArray(q) && q.length === 2 && q.every(Number.isFinite) && this.onFace(...q) ? q : null; }); this.place();
   }
-  onFace(x, y) { const { s, w } = this.L.run.frame(x, y); return s > this.L.run.top + 4 && s < this.L.run.finish && Math.abs(w - this.L.run.centre(s)) < this.L.ravine.half(s) + 6; }
+  onFace(x, y) { const { s, w } = this.L.run.frame(x, y); return s > this.L.run.top + 4 && s < this.L.run.finish && Math.abs(w) < this.L.run.bounds.side - 6; }
   get count() { return this.at.filter(Boolean).length; }
   // (big: how many times life size, to be seen from across the valley.)
   place(big = this.big ?? 1) { this.big = big; this.poles.forEach((g, i) => { const q = this.at[i]; g.visible = !!q; if (q) { g.position.set(q[0], this.L.terrainHeight(...q) - 0.2, -q[1]); g.scale.setScalar(big); } }); }
@@ -38,7 +38,7 @@ export function strike(L, x, y, z, dx, dy, dz, far = 5000) {
 // ways: [[name, found]]. onStart: he's off. Like startFlyover's (flyover.js): main.js draws, and nothing else goes on, till then.
 export function startScout(L, camera, flags, { touch, ways, onStart }) {
   const R = L.run, canvas = document.querySelector('canvas'), eye = new THREE.Vector3(), target = new THREE.Vector3(), panel = document.createElement('div'), keys = new Set(), was = { fov: camera.fov, big: 1 };
-  { const [x, y] = R.at(R.finish * 1.85, -40); eye.set(x, L.landHeight(...R.at(R.finish * 0.5, 0)) + 40, -y); }
+  { const [x, y] = R.at(R.finish * 1.8, -430); eye.set(x, L.landHeight(...R.at(R.finish * 0.5, 0)) + 40, -y); }
   const toward = (s) => { const [x, y] = R.at(s, R.centre(s) * 0.5), v = new THREE.Vector3(x, L.terrainHeight(x, y), -y).sub(eye); return { yaw: Math.atan2(v.x, -v.z), pitch: Math.atan2(v.y, Math.hypot(v.x, v.z)) }; };
   const top = toward(R.top - 25), foot = toward(R.finish + 25), whole = ((top.pitch - foot.pitch) * 180) / Math.PI, view = { yaw: (top.yaw + foot.yaw) / 2, pitch: (top.pitch + foot.pitch) / 2, fov: whole };
   const found = ways.filter(([, on]) => on).length, esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

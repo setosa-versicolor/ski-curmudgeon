@@ -33,13 +33,13 @@ export function buildScenery(L, { lite }) {
 // The ground, coarsely, out to the far peaks. (Close by, the snow cover is drawn over it: gpusnow.js.)
 function ground(L, snow, lite) {
   // (Farther out behind a mountain that stands farther back.)
-  const SIZE = 4600, N = lite ? 300 : 460, back = Math.max(0, Math.ceil(((L.course.mountain.peak[1] - 1400) * N) / SIZE)) * (L.course.mountain.ridges ? 1 : 0), plane = new THREE.PlaneGeometry(SIZE, SIZE + (back * SIZE) / N, N, N + back).rotateX(-Math.PI / 2).translate(0, 0, (-back * SIZE) / N / 2), P = plane.attributes.position;
+  const SIZE = 4600, N = lite ? 300 : 460, back = Math.max(0, Math.ceil(((L.course.mountain.peak[1] - 1400) * N) / SIZE)) * (L.course.mountain.massif ? 1 : 0), plane = new THREE.PlaneGeometry(SIZE, SIZE + (back * SIZE) / N, N, N + back).rotateX(-Math.PI / 2).translate(0, 0, (-back * SIZE) / N / 2), P = plane.attributes.position;
   for (let i = 0; i < P.count; i++) P.setY(i, L.landHeight(P.getX(i), -P.getZ(i)));
   const packed = L.run.track || L.run.park, g = packed ? finer(L, plane, SIZE / N, lite ? 9 : 8) : plane;
   g.computeVertexNormals();
   // (Left open over a ravine, which cliffs() draws: this would lie across the top of it like a lid.)
   if (L.ravine) {
-    const R = L.run, b = ravineBox(L), hole = (i) => { const { s, w } = R.frame(P.getX(i), -P.getZ(i)); return s > b.from && s < b.to && Math.abs(w) < b.side; };
+    const R = L.run, b = ravineBox(L), F = L.course.mountain.massif && flankBox(L), hole = (i) => { const x = P.getX(i), y = -P.getZ(i), { s, w } = R.frame(x, y); return (s > b.from && s < b.to && Math.abs(w) < b.side) || (F && x > F.x0 && x < F.x1 && y > F.y0 && y < F.y1); };
     const I = g.index.array, keep = [];
     for (let t = 0; t < I.length; t += 3) if (!(hole(I[t]) && hole(I[t + 1]) && hole(I[t + 2]))) keep.push(I[t], I[t + 1], I[t + 2]);
     g.setIndex(keep);
@@ -47,7 +47,7 @@ function ground(L, snow, lite) {
   // (The ice shows from up the run.)
   let mat = snow;
   // (A mountain with ridges is bare rock where they're steepest.)
-  if (L.course.mountain.ridges) {
+  if (L.course.mountain.massif) {
     const q = g.attributes.position, r = new Float32Array(q.count);
     for (let i = 0; i < q.count; i++) r[i] = L.cragAt(q.getX(i), -q.getZ(i));
     g.setAttribute('aRock', new THREE.BufferAttribute(r, 1)); mat = new THREE.MeshStandardMaterial({ roughness: 0.95, userData: { rock: 'ground' } });
@@ -57,8 +57,20 @@ function ground(L, snow, lite) {
     for (let i = 0; i < q.count; i++) { const { ice } = L.snowAt(q.getX(i), -q.getZ(i)); c[i * 3] = 1 - 0.55 * ice; c[i * 3 + 1] = 1 - 0.38 * ice; c[i * 3 + 2] = 1 - 0.27 * ice; }
     g.setAttribute('color', new THREE.BufferAttribute(c, 3)); mat = applySnowLook(new THREE.MeshStandardMaterial({ color: '#f4f8ff', roughness: 0.95, vertexColors: true }));
   }
-  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'ground';
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'ground'; if (L.course.mountain.massif) m.add(flank(L, mat, lite));
   return m;
+}
+// A mountain with ridges and gullies (massif.js), more finely than the rest of the ground: out to where it's lower, or a long way off.
+const flankBox = (L) => { const [x, y] = L.course.mountain.peak, r = L.course.mountain.radius; return { x0: x - r * 0.62, x1: x + r * 0.62, y0: y - r * 0.92, y1: y + r * 0.2 }; };
+function flank(L, mat, lite) {
+  const B = flankBox(L), c = lite ? 11 : 7.5, nx = Math.ceil((B.x1 - B.x0) / c), ny = Math.ceil((B.y1 - B.y0) / c), dx = (B.x1 - B.x0) / nx, dy = (B.y1 - B.y0) / ny, pos = new Float32Array((nx + 1) * (ny + 1) * 3), rock = new Float32Array((nx + 1) * (ny + 1)), idx = [], R = L.run, b = ravineBox(L);
+  for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const x = B.x0 + i * dx, y = B.y1 - j * dy; pos[k * 3] = x; pos[k * 3 + 1] = L.landHeight(x, y); pos[k * 3 + 2] = -y; }
+  // (How steep it is, from the points round about: rock, or snow.)
+  for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const z = (a, q) => pos[(Math.min(ny, Math.max(0, j + q)) * (nx + 1) + Math.min(nx, Math.max(0, i + a))) * 3 + 1]; rock[k] = L.cragOf(Math.hypot((z(1, 0) - z(-1, 0)) / (2 * dx), (z(0, 1) - z(0, -1)) / (2 * dy))); }
+  const hole = (k) => { const { s, w } = R.frame(pos[k * 3], -pos[k * 3 + 2]); return s > b.from && s < b.to && Math.abs(w) < b.side; };
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * (nx + 1) + i, q = k + nx + 1; if (hole(k) && hole(k + 1) && hole(q) && hole(q + 1)) continue; idx.push(k, q, k + 1, k + 1, q, q + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aRock', new THREE.BufferAttribute(rock, 1)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((nx + 1) * (ny + 1) * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'flank'; return m;
 }
 // The same ground with each square (cell m wide) that a banked track, or a park's lane, touches cut into n × n, fine
 // enough for its berms. (There it lies a little low, under the snow cover, which cuts the corners of

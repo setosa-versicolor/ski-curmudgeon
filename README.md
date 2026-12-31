@@ -59,7 +59,7 @@ getting to any of it, something slides down after him. (`search` in the course f
 **The Bad Idea:** a whole mountain, nearly a mile of it and 1,300 m from top to bottom, at 40° and thereabouts (50° in the couloir). It starts from across the valley: look it over (drag, zoom), and plant up to ten flags, for from
 above all there is to see of a cliff is where the snow stops. Then ski it. First two bands of cliffs, each with a slot through it, a drop that goes at any speed and one that goes only fast; everything else comes down on
 bare rock, and that's that. Between them, a couloir with a bend in it, then a gap: carry enough speed round the bend to clear it (55 to 85 km/h or so), but no more; or creep across on a fin of snow. Then
-ribs, and the slope above them letting go: stay up on a rib, or outrun it. Below that a glacier, three rows of crevasses across it: jump them all at 60 km/h or more, or find the snow between them. Three chutes: one bends, one
+ribs, and the slope above them letting go: stay up on a rib, or outrun it. Below that a glacier, three rows of crevasses across it: jump them all at 60 km/h or more, or find the snow between them (at 60 or so too, if the slope's on his heels). Three chutes: one bends, one
 has a step in it that won't be rushed, and the wide one down the middle ends in the air, over rocks. Last a knife-edge, and off the end of it; or a slot beside it, or a way round for whoever saw it. Which chute he takes
 says which of those he can get to. Fallen, he's put back above what he fell at. Sixteen ways down have names, told once skied, and kept. V (or the binoculars) looks it over again.
 
@@ -113,6 +113,7 @@ copy of your own. To try a change first, `npx wrangler dev` there, and open the 
 | `src/lamp.js`, `src/lamplook.js` | Last Light: his lamp, the torches and the northern lights; and how they look. |
 | `src/search.js` | The back country: finding a ski or a pole after a fall. |
 | `src/face.js`, `src/scout.js` | The Bad Idea: the cliffs, the ways through them, the gap and the rubble (`ravine.face` in the course file: each part is explained there), and which ways he's taken; looking it over beforehand, and his flags. |
+| `src/massif.js` | The Bad Idea's mountain: its summits, ridges, gullies and beds of rock (`mountain.massif` in the course file). |
 | `src/wild.js` | The back country (The Groaner; the ribs on The Bad Idea): snow that breaks off and comes down, and what it does to Chuck: rides under him, sweeps him away, flattens him. |
 | `src/snow/lips.js`, `src/snow/slide.js`, `src/snow/lipslook.js`, `src/snow/cloud.js` | Its physics: lips and bridges of snow, each slab breaking when it bears more than it can, the crack running on along the row; then the slide, an avalanche model (friction and drag after Voellmy) worked out in 1 m squares over the whole ravine, on the processor. It digs up snow, finds its own way down and comes to rest in heaps. Near Chuck it drives the graphics card's snow (`pack.js`). And how all that's drawn. |
 | `src/cave.js` | The ice tunnel, its icicles, and the towers of ice on the glacier. |
