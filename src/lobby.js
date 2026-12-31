@@ -6,6 +6,7 @@ import { Friends, SAYS, newRoom, isRoom, pack, unpack, tell, told } from './frie
 import { Guests } from './guests.js';
 import { castOf, portrait } from './cast.js';
 import { clock } from './run.js';
+import { num } from './tricks.js';
 import { Vector3 } from 'three';
 
 // Every course is a page of its own, so who he is in there is written down: { code, key, at, alone (the course he's gone down by himself) }.
@@ -50,6 +51,8 @@ export class Lobby {
     }, 1000);
   }
   get on() { return !!this.line; }
+  // (Is it points that count here?)
+  get points() { return !this.solo && !!this.run.race.points; }
   get link() { const u = new URL(location.pathname, location.origin); u.searchParams.set('course', this.line.room?.course?.id ?? this.course.id); u.searchParams.set('room', this.line.code); return u.href; }
 
   // In: to one he's been asked to, or a new one. (quiet: he's there, but by himself for now.)
@@ -123,7 +126,7 @@ export class Lobby {
 
   async send() {
     const url = this.link, b = $('lSend');
-    if (this.touch && navigator.share) { try { await navigator.share({ title: 'Ski Curmudgeon', text: this.solo ? 'Come skiing with me!' : `Race me down ${this.course.name}!`, url }); } catch { /* thought better of it */ } return; }
+    if (this.touch && navigator.share) { try { await navigator.share({ title: 'Ski Curmudgeon', text: this.solo ? 'Come skiing with me!' : this.points ? `Beat my score on ${this.course.name}!` : `Race me down ${this.course.name}!`, url }); } catch { /* thought better of it */ } return; }
     try { await navigator.clipboard.writeText(url); b.textContent = 'Copied! Now send it'; } catch { getSelection().selectAllChildren($('lLink')); b.textContent = 'Copy it from here'; }
     clearTimeout(this.said); this.said = setTimeout(() => { b.textContent = this.sendWord; }, 2500);
   }
@@ -142,7 +145,7 @@ export class Lobby {
     this.fill();
   }
   // Over the line; or he cut through the woods, and it doesn't count.
-  home(end) { if (!this.racing) return; if (end.cut) this.line.out(this.n); else this.line.home(this.n, this.run.race.chuck.finished); }
+  home(end) { if (!this.racing) return; const { race } = this.run, me = race.chuck; if (end.cut && !race.points) this.line.out(this.n); else this.line.home(this.n, me.finished, race.points ? me.score : null); }
   // The avalanche has him, or the crevasse. (over: it's been long enough.)
   lost(over) { if (over) this.gather(); else if (this.racing) this.line.out(this.n); }
   // And that's him done, as far as the others can see.
@@ -160,18 +163,21 @@ export class Lobby {
     $('lSay').textContent = this.how === 'full' ? 'That lobby’s full: seven’s the most it’ll take.' : !room ? 'Finding the others…' : all.length < 2 ? 'Send a friend the link. When they open it they’re in, and you stay together from one course to the next.' : solo ? 'Everybody here? Pick a course, and you all go. You stay together till somebody leaves.' : busy ? 'They’re on their way down. You’re in the next one.'
       : held ? `${coming.length > 1 ? 'The others are' : `${called(coming[0])} is`} on the way here.` : up.length < 2 ? 'Nobody else is here just now. They’ll turn up when they’re back.' : slow ? `Everybody here? Waiting for ${late.length > 1 ? 'everyone' : late[0].slot === slot ? 'your screen' : called(late[0])} to be ready.` : 'Everybody here? Then whoever’s quickest starts it.';
     $('lLink').textContent = this.link.replace(/^https?:\/\//, ''); if (!$('lSend').textContent) $('lSend').textContent = this.sendWord;
+    const best = (R?.racers ?? []).filter((r) => r.points != null).sort((a, b) => b.points - a.points || a.time - b.time)[0];
     const rows = all.map((p) => {
-      const r = racer(p), me = p.slot === slot, did = out(p) ? 'racing' : p.alone && !me ? (solo && p.on === this.course.id ? '' : `on ${this.called(p.on)}`) : p.away && !me ? (coming.includes(p) ? 'on the way' : 'away') : !r || R.course && R.course !== this.course.id ? '' : r.time != null ? clock(r.time, 2) : r.out ? this.run.lostTo(this.fates.get(p.slot) ?? 'out') : R && r.here ? 'still out there' : '';
+      const r = racer(p), me = p.slot === slot, did = out(p) ? 'racing' : p.alone && !me ? (solo && p.on === this.course.id ? '' : `on ${this.called(p.on)}`) : p.away && !me ? (coming.includes(p) ? 'on the way' : 'away') : !r || R.course && R.course !== this.course.id ? '' : r.time != null ? (r.points != null ? `${num(r.points)} points${R.over && r === best ? ', the winner' : ''}` : clock(r.time, 2)) : r.out ? this.run.lostTo(this.fates.get(p.slot) ?? 'out') : R && r.here ? 'still out there' : '';
       const c = me ? this.run.ctx.me : castOf(p.who), li = make('li', `${me ? 'me' : ''}${p.away && !me ? ' away' : ''}`), pic = make('i'), who = make('b', '', me ? 'You' : p.name || c.name); pic.innerHTML = portrait(c.id); pic.style.background = SKIS[p.slot];
       if (me || p.name) who.append(make('small', '', `as ${c.name}`)); li.append(pic, who, make('span', '', did)); return li;
     });
-    $('lWho').replaceChildren(...rows); const go = $('lStart'); go.disabled = !room || (!solo && (busy || up.length < 2 || wait)); go.textContent = solo ? 'Pick a course' : busy ? 'Racing…' : wait ? 'Getting ready…' : R?.over && R.course === this.course.id && up.length > 1 ? 'Race again' : 'Start the race';
+    $('lWho').replaceChildren(...rows); const go = $('lStart'); go.disabled = !room || (!solo && (busy || up.length < 2 || wait)); go.textContent = solo ? 'Pick a course' : busy ? (this.points ? 'They’re at it…' : 'Racing…') : wait ? 'Getting ready…' : R?.over && R.course === this.course.id && up.length > 1 ? (this.points ? 'Go again' : 'Race again') : this.points ? 'Start' : 'Start the race';
   }
 
   // Every frame of a race: say where he is, now and then; and names over the others' heads.
   step() {
     if (!this.racing) return; const now = performance.now();
     if (now - this.saidAt > 1000 / SAYS - 6) { this.saidAt = now; this.line.say(pack(this.guests.where(this.player))); }
+    // (And what he's got, as soon as it's any more; and now and then in case that got lost.)
+    if (this.points) { const n = Math.round(this.run.race.chuck.score ?? 0); if (n !== this.toldOf || now - this.toldAt > 2000) { this.toldOf = n; this.toldAt = now; this.line.say(tell('score', { n: this.n, points: n })); } }
     for (const r of this.guests.pals) {
       let e = this.tags.get(r); if (!e) { e = make('div', 'who', r.name); document.body.append(e); this.tags.set(r, e); }
       const v = this.v.set(r.x, r.z + 2.5, -r.y).project(this.camera), far = Math.hypot(r.x - this.player.pos.x, r.y - this.player.pos.y), big = this.run.race.only, seen = !r.out && v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.1 && far < (big ? 700 : 140);

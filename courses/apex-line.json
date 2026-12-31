@@ -1,6 +1,7 @@
 {
   "id": "apex-line",
   "name": "Apex Line",
+  "pals": { "field": 7, "points": true },
   "music": "funk",
   "mountain": {
     "peak": [

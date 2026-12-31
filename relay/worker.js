@@ -3,7 +3,7 @@
 // when they're off, passes on where each of them is, and writes down when they're home. src/friends.js is the
 // other end of it.
 //
-// What's said (JSON), to it:   { t: 'name', name } · { t: 'who', who } · { t: 'start' } · { t: 'home', n, time } · { t: 'out', n } · { t: 'clock', c }
+// What's said (JSON), to it:   { t: 'name', name } · { t: 'who', who } · { t: 'start' } · { t: 'home', n, time, points } · { t: 'out', n } · { t: 'clock', c }
 // and by it:                   { t: 'hi', slot } · { t: 'who', … } (room(), below: all there is to know, whenever any of it
 //                              changes) · { t: 'clock', c, now }
 // A room's for as long as they like, whichever courses they go down: { t: 'course', id } takes everyone there, { t: 'moving' } is somebody on
@@ -11,7 +11,7 @@
 // drops keeps their place a good while (AWAY).
 // Anything in bytes is where somebody is, or the Hoos are, or who's bumped into whom (src/friends.js): passed on to the others as it is, but for the first byte, whose it is.
 import { DurableObject } from 'cloudflare:workers';
-import { ROOM, LEAD, tidy, cast, place, still, atGate, newRace, seat, over, view } from './rules.js';
+import { ROOM, LEAD, tidy, cast, place, still, atGate, newRace, seat, over, came, view } from './rules.js';
 
 const HOMES = [/^https:\/\/setosa-versicolor\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/];
 const BYTES = 640, WORDS = 400, RATE = 90;   // (the longest it'll pass on, or read; and how many a second from any one of them)
@@ -89,7 +89,7 @@ export class Room extends DurableObject {
       await this.keep(newRace(up, (race?.n ?? 0) + 1, now + LEAD, this.course)); this.tell(); return;
     }
     if (!him || m.n !== race.n || him.time != null || him.out) return;
-    if (m.t === 'home') { const t = Number(m.time); if (!(t > 5 && t < (now - race.at) / 1000 + 1.5)) return; him.time = Math.round(t * 1000) / 1000; await this.keep(race); this.tell(); }
+    if (m.t === 'home') { const how = came(m, (now - race.at) / 1000); if (!how) return; Object.assign(him, how); await this.keep(race); this.tell(); }
     if (m.t === 'out') { him.out = true; await this.keep(race); this.tell(); }
   }
   webSocketClose(ws) { const me = ws.deserializeAttachment(); if (me && !me.gone) { this.drop(ws, 'Bye'); this.tell(); } }

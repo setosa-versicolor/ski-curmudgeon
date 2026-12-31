@@ -157,6 +157,7 @@ export class SkiRun {
     if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
     if (this.wantReset && !(player.tumble?.t < LIE)) this.reset();
     if (this.say && this.skis.on && this.skis.s.slip > 0.4 && !this.skis.s.spun) this.say('slip', 'Sliding! Steer the other way!');
+    if (this.race?.points && !this.done) this.race.chuck.score = this.tricks.total;
     this.race?.update(dt); this.wild?.update(dt); if (this.balls) this.roll(dt);
     // With an avalanche: a look back up at it before the off, and again from the far side of the crevasse, once he's slowed down.
     const A = this.race?.slide, me = this.race?.chuck;
@@ -247,13 +248,14 @@ export class SkiRun {
   home() {
     const { L, toast, sound, goals } = this.ctx, race = this.race, id = L.course.id, kmh = Math.round(this.fastest * 3.6), cut = this.cut, rec = { ...this.rec };
     this.done = true; this.homeT = this.quiet = 0;
-    const pals = race?.guests, q = race?.result(), score = this.tricks ? (this.tricks.bank(), this.tricks.total) : null, time = this.tricks || cut ? null : race ? race.chuck.finished : this.time, place = q && !cut ? q.place : null, gates = this.challenge?.cleared, first = !pals && !(this.tricks ? rec[`score.${id}`] : rec[`time.${id}`]);
+    const pals = race?.guests, points = !!race?.points, score = this.tricks ? (this.tricks.bank(), this.tricks.total) : null; if (points) race.home(score);   // (points: however it ended, it's what he has)
+    const q = race?.result(), time = this.tricks || cut ? null : race ? race.chuck.finished : this.time, place = q && (!cut || points) ? q.place : null, gates = this.challenge?.cleared, first = !pals && !(this.tricks ? rec[`score.${id}`] : rec[`time.${id}`]);
     const news = [!pals && !cut && place && this.record(`place.${id}`, place, 'best place', true), !pals && time && this.record(`time.${id}`, +time.toFixed(2), 'fastest time', true), !cut && score && this.record(`score.${id}`, score, 'best score'), gates && this.record(`gates.${id}`, gates, 'most gates'), this.record('speed', kmh, 'top speed'), this.lamp && this.record(`torches.${this.lamp.torches.length}`, this.lamp.count, 'most torches'), this.wild && this.record('tonnes', this.wild.tonnes, 'most snow brought down')].filter(Boolean);
     const medal = cut && !gates ? 0 : medalFor(goals, { place, time, score, gates }), next = (cut && !this.challenge) || race ? null : nextMedal(goals, medal), was = rec[`time.${id}`], best = !pals && !first && !cut && (this.tricks ? score > rec[`score.${id}`] : time < was);
     const show = this.tricks ? (v) => num(v) : (v) => clock(v, 2), fell = this.crashes;
     if (this.lamp?.lights) this.story.mark('lights', 1, 'Northern lights', '', { i: this.leapt ?? 0 });
     this.end = {
-      race: !!race, pals: !!pals, course: L.course.name, medal, place, cut, first, best, value: cut ? null : time ?? score, show, unit: this.tricks ? 'points' : '', kmh, news: first ? [] : news,
+      race: !!race, pals: !!pals, course: L.course.name, medal, place, cut, first, best, value: cut && !points ? null : time ?? score, show, unit: this.tricks ? 'points' : '', kmh, news: first ? [] : news,
       title: cut ? 'Disqualified!' : race ? (place === 1 ? 'You win!' : `${ordinal(place)} of ${q.of}`) : fell ? 'Down!' : 'In one piece!',
       say: grumble({ cut, place, of: q?.of, medal, falls: fell, first, best }),
       notes: [cut && 'You cut through the woods: no time.', place > 1 && `${q.winner.name} won it by ${q.by.toFixed(1)} s.`, !cut && first && !race && 'First time down!',
@@ -268,21 +270,29 @@ export class SkiRun {
       this.end.notes = [`${c.cleared}/${c.gates.length} gates in ${c.time.toFixed(2)} s`, ...(cut ? [`Do each trick, or better, and land in blue.`, this.end.notes.at(-1)] : this.end.notes)];
     }
     // (Friends: with one of them right there it's too close to call, till the others' screens have had their say.)
-    if (pals) this.settle(); const close = pals && !cut && race.racers.some((r) => !r.out && (r.finished ? Math.abs(r.finished - time) < 0.4 : r.s > L.run.finish - 12));
-    toast({ kind: 'home', title: this.challenge?.failure || (close ? 'PHOTO FINISH!' : cut ? 'Shortcut!' : place === 1 ? 'YOU WIN!' : place ? `${ordinal(place)}!` : 'FINISH!'), big: this.end.value != null ? show(this.end.value) + (this.tricks ? ' points' : '') : null });
-    sound?.finish(cut ? 0 : place === 1 ? 3 : this.end.medal); this.skis.cheer = !cut && (this.end.medal || best || !fell) ? 1 : 0; this.ctx.onHome?.(this.end);
+    if (pals) this.settle(); const close = pals && !cut && !points && race.racers.some((r) => !r.out && (r.finished ? Math.abs(r.finished - time) < 0.4 : r.s > L.run.finish - 12));
+    toast({ kind: 'home', title: this.challenge?.failure || (points && race.awaited.length ? 'FINISH!' : close ? 'PHOTO FINISH!' : cut && !points ? 'Shortcut!' : place === 1 ? 'YOU WIN!' : place ? `${ordinal(place)}!` : 'FINISH!'), big: this.end.value != null ? show(this.end.value) + (this.tricks ? ' points' : '') : null });
+    sound?.finish(points ? (this.end.waiting ? 1 : this.end.medal) : cut ? 0 : place === 1 ? 3 : this.end.medal); this.skis.cheer = !cut && (this.end.medal || best || !fell) ? 1 : 0; this.ctx.onHome?.(this.end);
   }
   // Who he is. (me: cast.js.)
   be(me) { this.ctx.me = me; this.skis.paint(me.skis); if (this.race) this.race.chuck.name = me.name; }
   // Against friends, how it went: as far as it's known yet. (The last of them isn't given a medal for it.)
   settle() {
-    const { end, race } = this; if (!end || !race?.guests || end.cut) return; const q = race.result(), n = q.place;
+    const { end, race } = this; if (!end || !race?.guests || (end.cut && !race.points)) return; const q = race.result(), n = q.place; if (race.points) { this.tally(q); return; }
     end.place = n; end.medal = n < q.of && n < 4 ? 4 - n : 0; end.title = n === 1 ? 'You win!' : `${ordinal(n)} of ${q.of}`; end.say = n === 1 ? 'Nobody beats me down my own mountain.' : 'I let them have that one.';
     end.notes = [n > 1 && `${q.winner.name} won it by ${q.by.toFixed(2)} s.`]; end.board = this.board();
   }
+  // Where it goes by points, nobody's won till everybody's down.
+  tally(q) {
+    const { end, race } = this, n = q.place, them = race.awaited, who = them.map((r) => r.name), was = end.waiting, why = this.challenge?.failure; end.waiting = who.length; end.place = n; end.board = this.board();
+    const by = q.winner && (q.by ? `${q.winner.name} won it by ${num(q.by)} points.` : `${q.winner.name} got just as many, and was down first.`);
+    if (who.length) Object.assign(end, { medal: 0, title: why || 'Down!', say: 'Let’s see them beat that.', notes: [`${who.length > 2 ? `${who.length} of them are` : `${who.join(' and ')} ${who.length > 1 ? 'are' : 'is'}`} still at it.`, q.winner && (n === 1 ? 'You’re in front so far.' : `${q.winner.name} is in front so far.`)] });
+    else Object.assign(end, { medal: n < q.of && n < 4 ? 4 - n : 0, title: n === 1 ? 'You win!' : `${ordinal(n)} of ${q.of}`, say: n === 1 ? 'And they say I’ve no style.' : 'The judges are blind.', notes: [n > 1 && by, why] });
+    if (was && !who.length) this.ctx.sound?.finish(end.medal);
+  }
   // How they all came in.
   lostTo(out) { return out === 'gap' ? 'down the crevasse' : out === 'slide' || this.race.slide ? 'swallowed' : 'gave up'; }
-  board() { const { race, end } = this, pals = race.guests; return race.all.map((r) => [pals && r.chuck ? 'You' : r.name, r.finished, r.chuck, pals && r.out]).sort((a, b) => (a[1] ?? 1e9) - (b[1] ?? 1e9)).map(([who, t, me, out], i) => [`${i + 1}  ${who}`, t != null ? end.show(t) : out ? this.lostTo(out) : 'still out there', me]); }
+  board() { const { race, end } = this, pals = race.guests; return [...race.all].sort((a, b) => (!!b.finished - !!a.finished) || (a.finished ? race.order(a, b) : 0)).map((r) => [pals && r.chuck ? 'You' : r.name, r.finished ? (race.points ? r.score : r.finished) : null, r.chuck, pals && r.out]).map(([who, t, me, out], i) => [`${i + 1}  ${who}`, t != null ? end.show(t) : out ? this.lostTo(out) : 'still out there', me]); }
   // Since then: he glides to a stop by himself, if he's let; and when he's done, how it went.
   after(dt, real, s) {
     if (this.shown) return; const { player, toast } = this.ctx, k = this.skis.s, on = this.skis.on, st = player.stick, was = this.homeT; this.homeT += real;
@@ -290,7 +300,7 @@ export class SkiRun {
     const v = on ? Math.hypot(k.vx, k.vy) : Math.hypot(player.hv.x, player.hv.y), R = this.ctx.L.run, race = this.race;
     // (In a race, on into any Hoos who are down already; or else he pulls up short of where they gather, with all of them to aim at.)
     const ahead = race?.racers.some((r) => r.finished && r.s > s + 1 && r.state !== 'down');
-    if (on && !k.air && this.quiet > 0.6 && this.homeT > 1.2 && (!race || s > R.finish + 62 || (s > R.finish + 6 && !ahead))) { const slow = v < 1 ? Math.exp(-7 * dt) : Math.max(0, 1 - ((race ? 20 : 7.5) * dt) / v); k.vx *= slow; k.vy *= slow; k.plough = Math.min(1, k.plough + dt * 9); }
+    if (on && !k.air && this.quiet > 0.6 && this.homeT > 1.2 && (!race || race.points || s > R.finish + 62 || (s > R.finish + 6 && !ahead))) { const slow = v < 1 ? Math.exp(-7 * dt) : Math.max(0, 1 - ((race ? 20 : 7.5) * dt) / v); k.vx *= slow; k.vy *= slow; k.plough = Math.min(1, k.plough + dt * 9); }
     // The camera comes round, to look back up at what he's skied.
     player.proud = !race?.slide; if (!race?.slide) player.lookBack = on && this.quiet > 0.8 && (race ? v < 1.5 && this.homeT > 3.5 : v < 8 || this.homeT > 3) ? 1 : 0;
     if (race && !race.guests && was < 1.9 && this.homeT >= 1.9) toast('Mind the Hoos! Or don’t.');
@@ -311,7 +321,7 @@ export class SkiRun {
     end.rows = this.sums();
     // (How they all came in; or what the medals take, and where he comes among them. Only shown where there's room.)
     const G = this.ctx.goals, c = this.challenge, list = G && !c && end.value != null ? [...(G.time ?? G.score).map((g, i) => [MEDALS[3 - i], g, false]), [this.ctx.me?.name ?? 'Chuck', end.value, true]].sort((a, b) => (G.time ? a[1] - b[1] : b[1] - a[1])) : [];
-    end.board = c ? [[this.ctx.me?.name ?? 'Chuck', c.cleared, true], ...G.gates.map((g, i) => [MEDALS[3 - i], g, false])].sort((a, b) => b[1] - a[1]).map(([who, n, me]) => [who, `${n} gate${n === 1 ? '' : 's'}`, me]) : end.cut ? [] : race ? this.board() : list.map(([who, t, me]) => [who, end.show(t), me]);
+    end.board = race?.points ? this.board() : c ? [[this.ctx.me?.name ?? 'Chuck', c.cleared, true], ...G.gates.map((g, i) => [MEDALS[3 - i], g, false])].sort((a, b) => b[1] - a[1]).map(([who, n, me]) => [who, `${n} gate${n === 1 ? '' : 's'}`, me]) : end.cut ? [] : race ? this.board() : list.map(([who, t, me]) => [who, end.show(t), me]);
     this.ctx.onResults?.(end);
   }
   // (quiet: only into the records.)
@@ -378,6 +388,7 @@ export class SkiRun {
   meter() {
     const s = this.skis.s, { L, player } = this.ctx, timed = this.time !== null ? `${this.race ? `${ordinal(this.race.place)} of ${this.race.all.length}` : clock(this.time, 0)} · ` : '';
     // (How near it is, on the bar.)
+    if (this.race?.points && this.race.held) return { label: 'On your marks…', value: 0, warn: false };
     if (this.challenge) {
       const c = this.challenge, gate = c.gates[c.cleared];
       const delta = gate ? gate.across - c.w : 0;
@@ -387,7 +398,7 @@ export class SkiRun {
       const task = gate ? ` · G${c.cleared + 1}  ${trickName(gate)}` : '';
       const speed = this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!';
       const rail = this.skis.on && s.rail;
-      return { label: `${speed} · ${c.failure || cue}${c.failure ? '' : task} · ${this.tricks.label} pts`, value: c.cleared / c.gates.length, tip: rail ? -rail.bal : undefined, warn: !!rail && Math.abs(rail.bal) > 0.6 };
+      return { label: `${this.race?.points ? `${ordinal(this.race.place)} of ${this.race.all.length} · ` : ''}${speed} · ${c.failure || cue}${c.failure ? '' : task} · ${this.tricks.label} pts`, value: c.cleared / c.gates.length, tip: rail ? -rail.bal : undefined, warn: !!rail && Math.abs(rail.bal) > 0.6 };
     }
     if (this.race?.slide && !this.race.held && !this.done) { const n = this.race, d = Math.max(0, Math.round(n.slide.near)); return { label: `${ordinal(n.place)} of ${n.all.length} · AVALANCHE ${d} m · ${this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!'}`, value: 1 - d / 75, warn: d < 28, alarm: true }; }
     if (this.race?.chaser?.roll.on && this.race.chaser.head.state === 'roll' && !this.done) { const n = this.race, d = Math.round(n.chaser.roll.near); return { label: `${ordinal(n.place)} of ${n.all.length} · SNOWBALL ${d} m · ${this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!'}`, value: 1 - d / 40, warn: d < 12, alarm: true }; }
@@ -401,7 +412,7 @@ export class SkiRun {
       // On a rail: which way he's tipping, on the bar.
       if (m && this.tricks) return { label: `${this.tricks.label} · ${Math.abs(Math.sin(m.rel)) > 0.7 ? 'BOARDSLIDE' : m.r.box ? 'BOX' : 'RAIL'}`, value: 0, tip: -m.bal, warn: Math.abs(m.bal) > 0.6 };
       if (m) return { label: `${m.r.kind.toUpperCase()} ${Math.abs(m.u - m.from).toFixed(0)} m · balance`, value: 0, tip: -m.bal, warn: Math.abs(m.bal) > 0.6 };
-      if (this.tricks) return { label: `${this.tricks.label} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 30, warn: false };
+      if (this.tricks) return { label: `${this.race?.points ? `${ordinal(this.race.place)} of ${this.race.all.length} · ` : ''}${this.tricks.label} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 30, warn: false };
       if (s.slip > 0.3 && this.race) return { label: `${ordinal(this.race.place)} of ${this.race.all.length} · ${s.spun ? 'SPINNING!' : 'SLIDING!'}`, value: 0, tip: s.spun ? 0 : Math.sign(s.yaw || 1) * -s.slip, warn: s.slip > 0.55 };
       if (this.race) { const n = this.race; return { label: this.cut ? 'Cut through the woods: no place' : `${ordinal(n.place)} of ${n.all.length}${this.time !== null ? ' · ' + clock(this.time, this.done ? 1 : 0) : ''} · ${Math.round(sp * 3.6)} km/h${s.air ? ` · AIR ${s.airT.toFixed(1)} s` : ''}`, value: sp / 32, warn: false }; }
       if (this.lamp && !this.lamp.lights) { const k = this.lamp.level; return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h · ${k < 0.3 ? 'FIND A TORCH!' : `LAMP ${Math.round(k * 100)}%`}`, value: k, warn: k < 0.3, alarm: k < 0.3 }; }

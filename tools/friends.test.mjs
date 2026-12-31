@@ -3,8 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MOST, LEAD, LONGEST, AWAY, tidy, cast, place, still, atGate, seat, newRace, over, view } from '../relay/rules.js';
-import { Follow, pack, unpack, newRoom, isRoom, told } from '../src/friends.js';
+import { MOST, LEAD, LONGEST, AWAY, tidy, cast, place, still, atGate, seat, newRace, over, came, view } from '../relay/rules.js';
+import { Follow, pack, unpack, newRoom, isRoom, tell, told } from '../src/friends.js';
 import { buildMountain } from '../src/mountain.js';
 import { SkiRun } from '../src/run.js';
 import { Race } from '../src/race.js';
@@ -56,7 +56,7 @@ test('the courses to race friends on are the ones that are races, or say they ca
   for (const c of JSON.parse(readFileSync(new URL('../courses/index.json', import.meta.url)))) { const own = JSON.parse(readFileSync(new URL(`../courses/${c.id}.json`, import.meta.url))); assert.equal(!!c.race, !!own.race, c.id); assert.equal(!!c.pals, !!own.pals, c.id); assert.ok(!(c.race && c.pals), c.id); }
 });
 test('wherever friends can go down it together, all seven stand level at the gate; and a crevasse is no place to be left', () => {
-  const all = JSON.parse(readFileSync(new URL('../courses/index.json', import.meta.url))).filter((c) => c.pals); assert.equal(all.length, 6);
+  const all = JSON.parse(readFileSync(new URL('../courses/index.json', import.meta.url))).filter((c) => c.pals); assert.equal(all.length, 9); assert.deepEqual(all.filter((c) => c.kind && JSON.parse(readFileSync(new URL(`../courses/${c.id}.json`, import.meta.url))).pals.points).map((c) => c.id).sort(), ['apex-line', 'candy-cane-park', 'neon-gully']);
   for (const { id } of all.filter((c) => c.id !== 'the-bad-idea')) {
     const own = JSON.parse(readFileSync(new URL(`../courses/${id}.json`, import.meta.url))), M = buildMountain({ ...own, race: { ...own.pals, only: true } }), R = M.run, c = R.centre?.(R.top) ?? 0;
     const z = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5].map((w) => M.terrainHeight(...R.at(R.top, c + w))); assert.ok(Math.max(...z) - Math.min(...z) < 0.5, `${id} ${z}`);
@@ -101,6 +101,21 @@ test('who won is by the times, whoever’s are heard of first; and the Hoos have
   list[1].time = 50.1; assert.deepEqual(guests.told({ racers: list }), ['B is home!']); assert.equal(race.result().place, 2); assert.equal(race.result().winner.name, 'B');
   list[2].here = false; assert.deepEqual(guests.told({ racers: list }), ['C has gone.']); assert.deepEqual(guests.told({ racers: list }), []); assert.equal(race.racers[1].out, 'gone');
   guests.off(); race.line(); assert.equal(race.racers.length, 7); assert.equal(race.racers[1].name, 'Officer Bristle'); assert.ok(race.racers.every((r) => r.state === 'ski' && !r.finished));
+});
+test('what they came home with: a time, and points where it goes by those; nothing that can’t be', () => {
+  assert.deepEqual(came({ time: 50.12345 }, 51), { time: 50.123, points: null }); assert.deepEqual(came({ time: 7, points: 0 }, 7), { time: 7, points: 0 }); assert.deepEqual(came({ time: 3, points: 12350 }, 4), { time: 3, points: 12350 });
+  for (const m of [{ time: 3 }, { time: 60 }, { time: 'x' }, { time: 7, points: -1 }, { time: 7, points: 1.5 }, { time: 7, points: 1e9 }, { time: 7, points: 'lots' }]) assert.equal(came(m, 51), null, JSON.stringify(m));
+  const b = tell('score', { n: 259, points: 1234560 }); new Uint8Array(b)[0] = 4; assert.deepEqual(told(b), { kind: 'score', slot: 4, n: 3, points: 1234560 });
+});
+test('where it goes by points the most of them wins, whoever’s down first; and nobody has till everybody’s down', () => {
+  let now = 0; const P = buildMountain({ ...JSON.parse(readFileSync(new URL('../courses/candy-cane-park.json', import.meta.url))), race: { field: 7, points: true, only: true } }), race = new Race({ ...ctx(), L: P }, chuck()), guests = new Guests(race, () => now), list = [0, 1, 2, 3].map((slot) => ({ slot, name: 'ABCD'[slot], time: null, points: null, out: false, here: true }));
+  guests.begin({ n: 1, at: 1000, racers: list }, 0); race.line(); now = 41000; const says = (slot, points) => { const b = tell('score', { n: 1, points }); new Uint8Array(b)[0] = slot; guests.hear(told(b)); }, me = race.chuck, end = {}, run = Object.assign(Object.create(SkiRun.prototype), { ctx: {}, race, end });
+  // (As they go: where he comes among them.)
+  me.score = 500; says(1, 900); says(2, 100); race.update(1 / 60); assert.equal(race.place, 2); says(1, 300); race.update(1 / 60); assert.equal(race.place, 1);
+  // (Over the line isn't home: that's for him to say, once his last trick's counted.)
+  me.s = P.run.finish + 5; race.update(1 / 60); assert.equal(me.finished, null); race.home(800); end.show = String; run.settle(); assert.equal(end.title, 'Down!'); assert.equal(end.medal, 0); assert.match(end.notes[0], /^3 of them are still at it/);
+  Object.assign(list[1], { time: 45, points: 2000 }); list[2].out = true; assert.deepEqual(guests.told({ racers: list }), ['B is down, with 2,000 points!']); run.settle(); assert.deepEqual(end.notes, ['D is still at it.', 'B is in front so far.']);
+  Object.assign(list[3], { time: 60, points: 800 }); guests.told({ racers: list }); run.settle(); assert.equal(end.title, '2nd of 4'); assert.deepEqual(end.notes.filter(Boolean), ['B won it by 1,200 points.']); assert.deepEqual(end.board.map((r) => r.slice(0, 2)), [['1  B', '2000'], ['2  You', '800'], ['3  D', '800'], ['4  C', 'gave up']]);
 });
 test('friends are whoever they said, or Chuck if this game doesn’t know them; and the Hoos are themselves again after', () => {
   const worn = new Map(), race = new Race(ctx(), chuck()), guests = new Guests(race, () => 0, (r, id) => worn.set(r.i, id)), list = ['', 'gert', 'somebodynew', 'chuck'].map((w, slot) => ({ slot, who: w, name: '', time: null, out: false, here: true }));

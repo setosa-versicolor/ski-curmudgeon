@@ -29,14 +29,20 @@ export function seat(here, race, key, had, now) {
   return null;
 }
 
-export const newRace = (here, n, at, course = null) => ({ n, at, course: course?.id ?? null, racers: here.map(({ key, page, slot, name, who }) => ({ key, page, slot, name, who, time: null, out: false })).sort((a, b) => a.slot - b.slot) });
+export const newRace = (here, n, at, course = null) => ({ n, at, course: course?.id ?? null, racers: here.map(({ key, page, slot, name, who }) => ({ key, page, slot, name, who, time: null, points: null, out: false })).sort((a, b) => a.slot - b.slot) });
 // (Everyone's down, or given up, or gone.)
 export const over = (race, here, now) => !race || now > race.at + LONGEST || race.racers.every((r) => r.time != null || r.out || !here.some((o) => o.key === r.key));
+
+// What somebody says they came home with: how long it took (s); and on a course that goes by them, how many points. (null: that can't be. since: how long ago the off was, s.)
+export function came({ time, points = null }, since) {
+  const t = Number(time), n = points === null ? null : Number(points); if (n !== null && !(Number.isInteger(n) && n >= 0 && n < 1e8)) return null;
+  return t > (n === null ? 5 : 1) && t < since + 1.5 ? { time: Math.round(t * 1000) / 1000, points: n } : null;
+}
 
 // The room, as everyone in it is told of it. (Never anyone's key.)
 //   players  at the gate, or in the race   away  the rest of them: on (the course they're on; null: out of touch, since left), alone, moving (on their way to where the others are)
 export const view = (here, race, now, away = [], course = null) => ({
   now, course, away: [...here.filter((o) => !atGate(o, course)).map(({ slot, name, who, on, alone, moving }) => ({ slot, name, who, on: on ?? null, alone: !!alone, moving: !!moving, left: null })), ...away.map(({ slot, name, who, moving, left }) => ({ slot, name, who, on: null, alone: false, moving: !!moving, left }))].sort((a, b) => a.slot - b.slot),
   players: here.filter((o) => atGate(o, course)).map(({ slot, name, who }) => ({ slot, name, who })).sort((a, b) => a.slot - b.slot),
-  race: race && { n: race.n, at: race.at, course: race.course ?? null, over: over(race, here, now), racers: race.racers.map(({ key, slot, name, who, time, out }) => ({ slot, name, who, time, out, here: here.some((o) => o.key === key) })) },
+  race: race && { n: race.n, at: race.at, course: race.course ?? null, over: over(race, here, now), racers: race.racers.map(({ key, slot, name, who, time, points, out }) => ({ slot, name, who, time, points: points ?? null, out, here: here.some((o) => o.key === key) })) },
 });

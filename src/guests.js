@@ -68,13 +68,13 @@ export class Guests {
     const all = [...racers].map((o) => (o.slot === slot ? race.chuck : race.bots[o.slot])); this.yodeller = all[Math.floor(rand() * all.length)];
   }
   ready(r, o, w) {
-    r.weighs ??= r.mass; this.dress(r, castOf(o.who).id); r.name = o.name || castOf(o.who).name; this.race.gate(r, w); r.friend = r.up = true; r.mass = CHUCK_MASS; this.away(r);
+    r.weighs ??= r.mass; this.dress(r, castOf(o.who).id); r.name = o.name || castOf(o.who).name; this.race.gate(r, w); r.score = 0; r.friend = r.up = true; r.mass = CHUCK_MASS; this.away(r);
   }
   // On somebody else's screen.
   away(r) { const { L } = this.race; r.far = true; r.follow = new Follow((a, b) => L.terrainHeight(a, b)); r.mute = r.touched = r.mineT = r.heardT = -99; }
   // Chuck's at the gate. (Or back at it, with the race going on without him.)
   line() {
-    const { race } = this, R = race.L.run; Object.assign(race.chuck, { wobble: 0, s: R.top, kept: R.top, finished: null, rank: null, downed: 0, cool: 0, out: null, outT: 0 });
+    const { race } = this, R = race.L.run; Object.assign(race.chuck, { wobble: 0, s: R.top, kept: R.top, finished: null, rank: null, score: 0, downed: 0, cool: 0, out: null, outT: 0 });
     if (this.fresh) { this.fresh = false; race.world({ rand: this.rand ?? Math.random, clock: () => Math.max(0, race.t), prey: this.prey }); race.yodeller = race.slide ? this.yodeller ?? race.chuck : null; }
     race.late = race.slide ? 1.5 : 0; race.done = 0; race.t = this.time(); race.lit = race.t > 0 ? 3 : 0; race.place = race.all.length; race.hold(race.t < 0);
   }
@@ -87,16 +87,16 @@ export class Guests {
   heard(p) { const r = this.pals.find((q) => q.i === p.slot); if (!r || r.out === 'gone' || r.out === 'out') return; r.follow.heard(p, this.time()); if (p.lost && !r.out && this.race.slide) this.race.swallow(r, p.lost); }
   // What the relay has written down: who's home, who's given up, and who's gone.
   told({ racers }) {
-    const news = []; for (const o of racers) {
+    const news = [], { race } = this; for (const o of racers) {
       const r = this.pals.find((q) => q.i === o.slot); if (!r) continue; const was = r.out, home = r.finished, lost = was === 'slide' || was === 'gap';
-      r.finished = o.time; r.out = o.time != null ? null : lost ? was : o.out ? 'out' : o.here ? null : 'gone';
+      r.finished = o.time; if (o.time != null) r.score = o.points ?? 0; r.out = o.time != null ? null : lost ? was : o.out ? 'out' : o.here ? null : 'gone';
       if (r.out === 'gone' && was !== 'gone') { this.race.hide(r); news.push(`${r.name} has gone.`); }
       if (was === 'gone' && r.out !== 'gone') this.ready(r, o, r.w ?? 0);
-      if (r.finished && !home) news.push(`${r.name} is home!`);
+      if (r.finished && !home) news.push(race.points ? `${r.name} is down, with ${r.score.toLocaleString('en-US')} points!` : `${r.name} is home!`);
     }
     this.rank(); return news;
   }
-  rank() { this.race.all.filter((r) => r.finished).sort((a, b) => a.finished - b.finished).forEach((r, i) => { r.rank = i + 1; }); }
+  rank() { this.race.rank(); }
 
   // ---------- the Hoos, and what's after everybody ----------
   // Every frame: is it his to look after? And if it is, it's time it was told. (resting: he's done, and gone; they're somebody else's.)
@@ -121,6 +121,7 @@ export class Guests {
   // Something somebody's said (friends.js: told()).
   hear(m) {
     if (this.at === null || this.resting || m.n !== (this.n & 255)) return; const { race } = this, t = this.time();
+    if (m.kind === 'score') { const r = this.pals.find((q) => q.i === m.slot); if (r && !r.finished) r.score = m.points; return; }
     if (m.kind === 'gone') { if (m.falls & SLAB) race.ctx.onSlab?.(this.pals.find((r) => r.i === m.slot)); else this.fell(m.falls); } else if (m.kind === 'bump') this.bumped(m);
     else if (m.kind === 'world') {
       // (Two of them at it: whoever took it on last has it.)

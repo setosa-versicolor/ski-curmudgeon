@@ -373,13 +373,13 @@ function pick(id) {
   $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet';
   // (With friends there, wherever it is it's all of them.)
   const on = !!lobby?.on, here = id === course.id, there = here && on && !lobby.solo; $('pickGo').hidden = withPals; $('pickGo').textContent = there ? 'To your friends' : here ? 'Start again' : on ? 'Ski it alone' : 'Ski it';
-  $('pickPals').hidden = !together(c) || (there && !withPals); $('pickPals').textContent = !on ? 'Race friends' : there ? 'To your friends' : lobby.busy ? 'Everyone here next' : 'Take everyone here';
+  $('pickPals').hidden = !together(c) || (there && !withPals); $('pickPals').textContent = !on ? 'With friends' : there ? 'To your friends' : lobby.busy ? 'Everyone here next' : 'Take everyone here';
 }
 const shown = () => (withPals ? courses.filter(together) : courses);
 // (after: he's just been down one, and this is what it was worth: its poster gets a stamp, and the next is picked for him.)
 // (friends: the ones for racing friends, or not; as it was, if nobody says.)
 function openCourses(after = null, friends = !!lobby?.on) {
-  withPals = friends; $('wallTitle').textContent = friends ? 'With friends' : 'Pick a course'; $('wallPals').setAttribute('aria-pressed', friends); $('wallPals').querySelector('use').setAttribute('href', friends ? '#i-peak' : '#i-pals'); $('wallPals').lastElementChild.textContent = friends ? 'All courses' : lobby?.on ? 'With friends' : lately() ? 'Back to your friends' : 'Play with friends';
+  withPals = friends; $('wallTitle').textContent = friends ? 'With friends' : 'Pick a course'; $('wallPals').setAttribute('aria-pressed', friends); $('wallPals').querySelector('use').setAttribute('href', friends ? '#i-peak' : '#i-pals'); $('wallPals').lastElementChild.textContent = friends ? 'On my own' : lobby?.on ? 'With friends' : lately() ? 'Back to your friends' : 'Play with friends';
   const list = $('courseList'); list.textContent = '';
   for (const c of shown()) {
     const b = document.createElement('button'), name = document.createElement('b'), kind = document.createElement('small'), best = bestOn(c.id);
@@ -725,7 +725,7 @@ $('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading'
 toScout = !!flags && !course.race && !params.has('play') && !back;
 let seenIntro = false; try { seenIntro = localStorage.getItem(INTRO) === INTRO_V; } catch { /* private mode */ }
 if (back) { toast('Your phone’s graphics stopped, so here’s a fresh start from the top.'); if (asked) closeCard(); }
-else if (course.id === 'apex-line' && !params.has('play')) {
+else if (course.id === 'apex-line' && !course.race && !params.has('play')) {
   paused = true;
   flyover = startFlyover(L, camera, touch, () => { flyover = null; paused = false; }, params.get('preview'));
 }

@@ -43,6 +43,7 @@
     "id": "candy-cane-park",
     "name": "Candy Cane Park",
     "kind": "Trick park",
+    "pals": true,
     "about": "Jumps, rails and boxes. Spin, flip and slide; string tricks together for a bigger score.",
     "medals": { "score": [12000, 5000, 1500] }
   },
@@ -50,6 +51,7 @@
     "id": "neon-gully",
     "name": "Neon Gully",
     "kind": "Half pipe",
+    "pals": true,
     "about": "Steer up 12-metre walls with A/D or the left stick. Launch, grab and link tricks for a high score.",
     "medals": { "score": [22000, 10000, 4000] }
   },
@@ -93,6 +95,7 @@
     "id": "apex-line",
     "name": "Apex Line",
     "kind": "Slopestyle",
+    "pals": true,
     "about": "Five called tricks, and no clock to beat. Turn the way of the arrow, at least that far, hold the named grab while turning and land inside blue. Miss one and that’s your lot: two gates take bronze, all five the gold.",
     "medals": { "gates": [5, 4, 2] }
   }

@@ -61,7 +61,8 @@ export class Friends {
   call(name) { this.name = name; this.say({ t: 'name', name }); }
   be(who) { this.who = who; this.say({ t: 'who', who }); }
   start() { this.say({ t: 'start' }); }
-  home(n, time) { this.say({ t: 'home', n, time }); }
+  // (points: where it's them that count.)
+  home(n, time, points = null) { this.say({ t: 'home', n, time, ...(points === null ? null : { points }) }); }
   out(n) { this.say({ t: 'out', n }); }
   // They're all to go there; and he's on his way.
   take(id) { this.say({ t: 'course', id }); }
@@ -95,11 +96,12 @@ export function unpack(bytes) {
 //   bump    somebody's run into somebody: to (their place; a Hoo's is HOO more), which way (nx, ny), how much faster it leaves them going (dv), how hard; over: they're down; flat: he landed on them
 //   gone    walls and trees (falls), as soon as they go
 //   ready   whether they've got everyone who's there drawn, and are looking (yes); n: who that was, near enough (lobby.js)
+//   score   how many points they have so far, where it's points that count
 export const AFTER = 14, HOO = 16;
-const KIND = { world: 0x81, bump: 0x82, gone: 0x83, ready: 0x85 }, HEAD = 12 + AFTER * 4, EACH = 5 + SIZE;
+const KIND = { world: 0x81, bump: 0x82, gone: 0x83, ready: 0x85, score: 0x86 }, HEAD = 12 + AFTER * 4, EACH = 5 + SIZE;
 export function tell(kind, m) {
-  const v = new DataView(new ArrayBuffer(kind === 'world' ? HEAD + EACH * m.hoos.length : kind === 'bump' ? 22 : 6)); v.setUint8(1, KIND[kind]); v.setUint8(2, m.n & 255);
-  if (kind === 'gone') v.setUint16(4, m.falls, true); if (kind === 'ready') v.setUint8(3, m.yes ? 1 : 0);
+  const v = new DataView(new ArrayBuffer(kind === 'world' ? HEAD + EACH * m.hoos.length : kind === 'bump' ? 22 : kind === 'score' ? 8 : 6)); v.setUint8(1, KIND[kind]); v.setUint8(2, m.n & 255);
+  if (kind === 'score') v.setUint32(4, m.points, true); if (kind === 'gone') v.setUint16(4, m.falls, true); if (kind === 'ready') v.setUint8(3, m.yes ? 1 : 0);
   if (kind === 'bump') { v.setUint8(3, m.to); v.setUint8(4, (m.over ? 1 : 0) | (m.flat ? 2 : 0)); ['nx', 'ny', 'dv', 'hard'].forEach((k, i) => v.setFloat32(6 + i * 4, m[k] ?? 0, true)); }
   if (kind === 'world') {
     v.setUint8(3, m.term & 255); v.setFloat32(4, m.t, true); v.setUint16(8, m.falls, true); v.setUint8(10, m.doors); v.setUint8(11, m.hoos.length); for (let i = 0; i < AFTER; i++) v.setFloat32(12 + i * 4, m.after[i] ?? 0, true);
@@ -110,7 +112,7 @@ export function tell(kind, m) {
 // → { kind, slot, … }. (null: it's where somebody is, or nothing to be made sense of.)
 export function told(bytes) {
   if (bytes.byteLength < 6 || bytes.byteLength === SIZE) return null; const v = new DataView(bytes), kind = Object.keys(KIND).find((k) => KIND[k] === v.getUint8(1)), size = bytes.byteLength, m = { kind, slot: v.getUint8(0) }; if (!kind) return null;
-  m.n = v.getUint8(2); if (kind === 'gone') { m.falls = v.getUint16(4, true); return m; } if (kind === 'ready') { m.yes = v.getUint8(3) === 1; return m; }
+  m.n = v.getUint8(2); if (kind === 'score') { if (size !== 8) return null; m.points = v.getUint32(4, true); return m; } if (kind === 'gone') { m.falls = v.getUint16(4, true); return m; } if (kind === 'ready') { m.yes = v.getUint8(3) === 1; return m; }
   if (kind === 'bump') { if (size !== 22) return null; m.to = v.getUint8(3); m.over = !!(v.getUint8(4) & 1); m.flat = !!(v.getUint8(4) & 2); ['nx', 'ny', 'dv', 'hard'].forEach((k, i) => { m[k] = v.getFloat32(6 + i * 4, true); }); return Math.hypot(m.nx, m.ny) < 1.1 && m.dv >= 0 && m.dv < 40 && m.hard >= 0 && m.hard < 80 ? m : null; }
   if (size < HEAD || size !== HEAD + EACH * v.getUint8(11)) return null; Object.assign(m, { term: v.getUint8(3), t: v.getFloat32(4, true), falls: v.getUint16(8, true), doors: v.getUint8(10), after: Array.from({ length: AFTER }, (_, i) => v.getFloat32(12 + i * 4, true)), hoos: [] }); if (![m.t, ...m.after].every(Number.isFinite)) return null;
   for (let o = HEAD; o < size; o += EACH) { const p = unpack(bytes.slice(o + 5, o + EACH)); if (!p) return null; p.slot = v.getUint8(o); p.finished = v.getFloat32(o + 1, true) || null; m.hoos.push(p); }
