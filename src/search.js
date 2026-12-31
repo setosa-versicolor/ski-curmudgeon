@@ -10,12 +10,13 @@ const NEAR = 22, FAR = 40;           // as he gets up, there's something no fart
 const BROUGHT = [8, 16];             // what's come down after him lies this far from him
 const LOST = 7;                      // no nearer to it in this long (s): is there still a way to it? And twice that: never mind if there is, he's not finding it
 const CELL = 0.8, STEP = 0.7, DROP = 2.5;   // how the ground's looked over: every so often (m); how steep he can climb (cornerwise too, so less than chuck.js lets him straight on), and what he won't step off
+// (On a face as steep as The Bad Idea's, `search` says how much steeper he can climb, and how much farther he has to: { climb, near, brought }.)
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)), R2 = Math.SQRT1_2;
 const ARROWS = ['↑', '↖', '←', '↙', '↓', '↘', '→', '↗'];
 
 export class Search {
   // ctx: SkiRun's. skis: skis.js's (loose: what's flown off him).
-  constructor(ctx, skis) { Object.assign(this, { ctx, skis }); skis.showy = true;
+  constructor(ctx, skis) { const own = ctx.L.course?.search; Object.assign(this, { ctx, skis, climb: own?.climb ?? STEP, near: own?.near ?? NEAR, brought: own?.brought ?? BROUGHT }); skis.showy = true;
     // Over the nearest of them, to be seen from a way off.
     const g = new THREE.ConeGeometry(0.3, 0.62, 4); g.rotateX(Math.PI);
     this.mark = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: '#ff4a10', emissiveIntensity: 0.7, roughness: 0.6 })); this.mark.visible = false; ctx.scene.add(this.mark);
@@ -36,7 +37,7 @@ export class Search {
       for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const i = c.i + di, j = c.j + dj, k = `${i},${j}`; if (seen.has(k) || Math.hypot(i, j) * CELL > far) continue;
         const g = player.groundAt(x + i * CELL, y + j * CELL, c.z);
-        if (g === null || g - c.z > 0.12 + CELL * STEP || g < c.z - DROP) continue;   // (there may be another way round to it)
+        if (g === null || g - c.z > 0.12 + CELL * this.climb || g < c.z - DROP) continue;   // (there may be another way round to it)
         seen.add(k); cells.push({ x: x + i * CELL, y: y + j * CELL, z: g, i, j, n: c.n + 1 });
       }
     }
@@ -50,7 +51,7 @@ export class Search {
     this.t = 0;
     if (all.some((it) => it.ok)) return false;
     const it = all.reduce((a, b) => (off(b, pos) < off(a, pos) ? b : a)), away = (c) => Math.hypot(c.x - pos.x, c.y - pos.y);
-    const good = cells.filter((c) => away(c) > BROUGHT[0] && away(c) < BROUGHT[1]);
+    const [least, most] = bring ? BROUGHT : this.brought, good = cells.filter((c) => away(c) > least && away(c) < most);   // (he's had trouble enough: near him)
     const to = good.length ? good.reduce((a, b) => (off(it, b) < off(it, a) ? b : a)) : cells.reduce((a, b) => (away(b) > away(a) ? b : a));
     // (Standing up out of the snow.)
     const g = this.skis.surface(to.x, to.y, to.z + 1) ?? to.z; it.p.set(to.x, g + (it.pole ? 0.85 : 0.45), -to.y); this.stand(it, Math.random() * 6.28); it.low = it.p.y; it.rest = it.ok = true;
@@ -78,7 +79,7 @@ export class Search {
     if (!this.up) {
       if (skis.loose.some((it) => !it.rest && it.t < 15)) return;   // (still coming down)
       this.up = true; this.best = Infinity; this.stalls = 0; for (const it of skis.loose) it.rest = true;
-      this.look(NEAR); this.falls = (this.falls ?? 0) + 1;
+      this.look(this.near); this.falls = (this.falls ?? 0) + 1;
       toast(this.falls === 1 ? 'Where’s my stuff?! Go and find a ski, or a pole.' : this.falls % 2 ? 'Oh, for… Where did it all go?' : 'Now where are my skis?');
     }
     const far = (it) => Math.hypot(it.p.x - P.x, -it.p.z - P.y);
@@ -89,7 +90,7 @@ export class Search {
     }
     const m = this.mark, bob = this.bob = (this.bob ?? 0) + dt; m.visible = true; m.position.set(it.p.x, it.p.y + 1.7 + 0.14 * Math.sin(bob * 4), it.p.z); m.rotation.y = bob * 1.6;
     // Getting nowhere: he may have dropped down something he can't get back up.
-    if (d < this.best - 1) { this.best = d; this.t = this.stalls = 0; } else if ((this.t += dt) > LOST && player.onGround && this.look(FAR, ++this.stalls > 1)) toast('Something came sliding down after you.');
+    if (d < this.best - 1) { this.best = d; this.t = this.stalls = 0; } else if ((this.t += dt) > LOST && player.onGround && this.look(Math.max(FAR, this.near), ++this.stalls > 1)) toast('Something came sliding down after you.');
   }
 
   // For the plate along the top: what's nearest, which way (as the camera looks), and how far.

@@ -52,14 +52,14 @@ other two are ice underneath, and he doesn't. Which is which changes every time 
 see what becomes of him. (Cracked ice shatters after a moment, so nobody's stuck.) Then jaws of ice, snow cannons over sheet ice, and a giant
 snowman to be skied through, whose head comes off and rolls after him all the way to the last jump. (Fall behind and the Hoos ease off, but not for ever: every fall, they wait for him less.)
 
-**The back country:** in Grumble Gulch and The Groaner a fall has to be paid for. He has all of it, gets up, and walks (well, stamps) to one of his skis
+**The back country:** in Grumble Gulch and The Groaner, and on The Bad Idea, a fall has to be paid for. He has all of it, gets up, and walks (well, stamps) to one of his skis
 or poles; any one will do, and then he can clip in. There's a marker over the nearest, and the arrow at the top points to it, with how far it is. The clock doesn't wait. If there's no
 getting to any of it, something slides down after him. (`search` in the course file, and `src/search.js`.)
 
 **The Bad Idea:** a whole mountain, nearly a mile of it and 1,300 m from top to bottom, at 40° and thereabouts (50° in the couloir). It starts from across the valley: look it over (drag, zoom), and plant up to ten flags, for from
-above all there is to see of a cliff is where the snow stops. Then ski it. First two bands of cliffs, each with a slot through it, a drop that goes at any speed and one that goes only fast; everything else comes down on
-bare rock, and that's that. Between them, a couloir with a bend in it, then a gap: carry enough speed round the bend to clear it (55 to 85 km/h or so), but no more; or creep across on a fin of snow. Then
-ribs, and the slope above them letting go: stay up on a rib, or outrun it. Below that a glacier, three rows of crevasses across it: jump them all at 60 km/h or more, or find the snow between them (at 60 or so too, if the slope's on his heels). Three chutes: one bends, one
+above all there is to see of a cliff is where the snow stops. Then ski it. First two bands of cliffs, each with a narrow slot through it, a drop that wants 55 km/h and one that wants 70; everything else comes down on
+bare rock, and that's that, though the snow leads him to it (`swells`) and some of it looks as if it might go. Between them, a couloir with a bend in it, then a gap: nothing under 70 clears it, so he can't brake his way round the bend; or there's a fin of snow across, not much wider than he is. Then
+ribs, and the slope above them letting go: stay up on a rib, or outrun it. Below that a glacier, three rows of crevasses across it: jump them all at 65 km/h or more, or find the snow between them (at 60 or so too, if the slope's on his heels). Three chutes: one bends, one
 has a step in it that won't be rushed, and the wide one down the middle ends in the air, over rocks. Last a knife-edge, and off the end of it; or a slot beside it, or a way round for whoever saw it. Which chute he takes
 says which of those he can get to. Fallen, he's put back above what he fell at. Sixteen ways down have names, told once skied, and kept. V (or the binoculars) looks it over again.
 

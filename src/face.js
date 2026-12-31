@@ -18,8 +18,10 @@
 //   aretes  knife-edges, running down it: { from, to, across: [[s, a]], high: [[s, m]], half: how wide the snow along the top is (each way) }
 //   clear   where no lesser cliffs are to stand, off to the sides: [[from, to, a, a]]
 //   backs   if he falls between from and to, where he's put back: { from, to, at, across }
+//   swells  the lie of the snow, to lead him one way or another: { from, to, across: [[s, a]], wide: how far it goes each way, high: a shoulder (or below 0,
+//           a hollow: that's where he'll go if he lets it) }
 //   ribs    of snow, running down between hollows: [[a, high, from, to]]
-//   rubble  bare rock and boulders: { from, to, across: [a, a] }. Land on it and that's that
+//   rubble  bare rock and boulders: { from, to, across: [a, a], solid: with no tongues of snow up into it, to be lucky on }. Land on it and that's that
 //   drifts  deep snow to land in: { from, to, across: [a, a], deep }
 //           (either: with `of`, a band's number, from and to are how far below its edge)
 //   loose   where the snow he cuts loose comes down after him: { from, to, much: m³ a second, at 15 m/s };
@@ -39,7 +41,7 @@ export function buildFace(F, id, noise, side, end) {
   // Nothing lies square across it: it's all tipped, one way here and another there. (F.tilt.) down: how far down it the place really at s counts as; up: and back.
   const tilt = bends(F.tilt ?? [[0, 0]]), down = (s, a) => s + tilt(s) * a, up = (t, a) => { let s = t; for (let i = 0; i < 24; i++) s = t - tilt(s) * a; return s; };
   const n0 = (x, y) => noise(x, y) - 0.5, rough2 = (x, y) => n0(x, y) + 0.5 * n0(x * 2.1 + 17, y * 2.1 + 5), spur = (x, y) => 1 - Math.abs(2 * noise(x, y) - 1);
-  const bands = (F.bands ?? []).map((b) => ({ bow: 1.7, ...b, lip: bends(b.lip ?? [[0, 0]]), high: bends(b.high), out: b.out ? b.out * 1.6 : Math.max(...b.high.map(([a]) => Math.abs(a))) })), chasms = (F.chasms ?? []).map((g) => ({ across: 0, bend: 0, slant: 0, ...g, lo: g.at - g.run - 6 - Math.abs(g.bend ?? 0) - Math.abs(g.slant ?? 0), hi: g.at + g.wide + 6 + Math.abs(g.bend ?? 0) + Math.abs(g.slant ?? 0) })), rubble = F.rubble ?? [], drifts = F.drifts ?? [], ribs = F.ribs ?? [], belts = (F.belts ?? []).map((b) => ({ ...b, tall: bends(b.tall ?? [[0, 1]]), cracks: b.cracks.map((c) => ({ across: bends(c.across ?? [[0, 0]]), half: bends(c.half), floor: bends(c.floor) })) })), aretes = (F.aretes ?? []).map((r) => ({ ...r, across: bends(r.across), high: bends(r.high) })), mid = F.mid ?? (() => 0);
+  const bands = (F.bands ?? []).map((b) => ({ bow: 1.7, ...b, lip: bends(b.lip ?? [[0, 0]]), high: bends(b.high), out: b.out ? b.out * 1.6 : Math.max(...b.high.map(([a]) => Math.abs(a))) })), chasms = (F.chasms ?? []).map((g) => ({ across: 0, bend: 0, slant: 0, ...g, lo: g.at - g.run - 6 - Math.abs(g.bend ?? 0) - Math.abs(g.slant ?? 0), hi: g.at + g.wide + 6 + Math.abs(g.bend ?? 0) + Math.abs(g.slant ?? 0) })), swells = (F.swells ?? []).map((q) => ({ ...q, across: bends(q.across) })), rubble = F.rubble ?? [], drifts = F.drifts ?? [], ribs = F.ribs ?? [], belts = (F.belts ?? []).map((b) => ({ ...b, tall: bends(b.tall ?? [[0, 1]]), cracks: b.cracks.map((c) => ({ across: bends(c.across ?? [[0, 0]]), half: bends(c.half), floor: bends(c.floor) })) })), aretes = (F.aretes ?? []).map((r) => ({ ...r, across: bends(r.across), high: bends(r.high) })), mid = F.mid ?? (() => 0);
   // (What lies within how far down, so that the rest needn't be asked.)
   for (const b of bands) { const l = Array.from({ length: 2 * side + 1 }, (_, i) => b.lip(i - side)); b.lo = b.at + Math.min(...l) - b.run - 4; b.hi = b.at + Math.max(...l) + 8; }
   for (const z of rubble) { const b = z.of == null ? null : bands[z.of]; z.lo = b ? b.lo + b.run + z.from - 6 : z.from - 4; z.hi = b ? b.hi + z.to * 1.35 + 3 : z.to * 1.35 + 3; }
@@ -58,7 +60,7 @@ export function buildFace(F, id, noise, side, end) {
     for (const z of rubble) {
       if (s < z.lo || s > z.hi || a < z.across[0] - 4 || a > z.across[1] + 4) continue;
       const p = z.of == null ? s : past(bands[z.of], s, a); if (p < z.from - 3 || p > z.to * 1.35) continue; const u = (p - z.from) / (z.to - z.from);
-      const q = a + 2.4 * smooth(0.15, 0.7, u) * n0(p / 5, z.across[0]) * 2, reach = 0.72 + 1.1 * n0(a / 5.5 + z.across[0], 4.4) + 0.5 * n0(a / 1.9, 9.2), v = u / Math.max(0.42, reach + 0.18), wide = Math.min(q - z.across[0], z.across[1] - q);
+      const q = a + 2.4 * smooth(0.15, 0.7, u) * n0(p / 5, z.across[0]) * 2, reach = 0.72 + 1.1 * n0(a / 5.5 + z.across[0], 4.4) + 0.5 * n0(a / 1.9, 9.2), v = u / Math.max(z.solid ? 1 : 0.42, reach + 0.18), wide = Math.min(q - z.across[0], z.across[1] - q);
       k = Math.max(k, smooth(0, 0.05, u) * smooth(-0.8, 0.8, wide) * smooth(0.36, 0.5, 1.2 - v + 0.75 * rough2(a / 2.6, s / 4.4)));
     }
     return k;
@@ -85,6 +87,7 @@ export function buildFace(F, id, noise, side, end) {
         const foot = smooth(0.52, 0.7, noise(a / 4.4 + b.at, 31)) * 0.35, len = 1 + 1.8 * foot; up += h * (u <= 0 ? ((u + b.run) / b.run) ** b.bow : u < 1 ? 1 - u * (1 - foot) : Math.max(0, foot * (1 - (u - 1) / len)));
       }
       for (const g of chasms) { if (s < g.lo || s > g.hi) continue; const { u, v, k } = edges(g, s, a); if (u > -g.run && v > 0) up += g.up * (g.plank ? 0.2 + 0.8 * smooth(g.plank.half * 0.6, g.plank.half + 2.4, Math.abs(a - g.plank.across)) : 1) * (g.ice ? smooth(0, 0.5, k) : 1 - smooth(g.side - 4, g.side + 6, Math.abs(a - g.across))) * (u <= 0 ? ((u + g.run) / g.run) ** 2 : 1 - u / Math.max(1, u + v)); }
+      for (const q of swells) if (s > q.from && s < q.to) { const d = Math.abs(a - q.across(s)) / q.wide, end = Math.min(30, (q.to - q.from) / 2); if (d < 1) up += q.high * (1 - d * d) ** 2 * smooth(q.from, q.from + end, s) * (1 - smooth(q.to - end, q.to, s)); }
       up += rib(s, a) + arete(s, a);
       for (const o of near(s)) { const d = Math.abs(a - o.w) / o.wide; if (d >= 1) continue; const u = s - o.s - o.lean * (a - o.w) - o.wide * 0.35 * n0(a / 4.5, o.s) - 1.4 * n0(a / 1.6, o.s), h = o.high * (1 - d * d) * (0.75 + 0.5 * noise(a / 3.4, o.s + 9)); if (u > -o.run && u < o.steep) up += h * (u <= 0 ? ((u + o.run) / o.run) ** 2 : 1 - u / o.steep); }
       up += stands; const r = rough(s, a); if (r) up += r * (1.5 * noise(s / 2.1, a / 2.1) + 0.8 * noise(s / 0.9 + 7, a / 0.9) - 0.7);

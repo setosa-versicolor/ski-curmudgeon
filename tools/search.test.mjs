@@ -20,9 +20,9 @@ function fallen(at, height = () => 0, trees = []) {
   return { player, search, skis, run, said, walk, away };
 }
 
-test('only the back country: races, parks and the rest are as they were', () => {
+test('only the back country, and the big mountain: races, parks and the rest are as they were', () => {
   const list = JSON.parse(readFileSync(new URL('../courses/index.json', import.meta.url)));
-  for (const c of list) { const { search } = JSON.parse(readFileSync(new URL(`../courses/${c.id}.json`, import.meta.url))); assert.equal(!!search, /back country/i.test(c.kind), c.name); }
+  for (const c of list) { const { search } = JSON.parse(readFileSync(new URL(`../courses/${c.id}.json`, import.meta.url))); assert.equal(!!search, /back country|big mountain/i.test(c.kind), c.name); }
   const { run, player } = fallen([[9, 0]]); run.search = null; player.tumble = { t: 2 }; player.rag = { landed: true }; assert.ok(run.canClipIn, 'elsewhere, before he is up');
 });
 test('no clipping in while he falls, nor when he is up, till he has found something', () => {

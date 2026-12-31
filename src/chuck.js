@@ -229,6 +229,8 @@ export class Player {
     // Deep powder slows him down.
     const depth = this.snowAt(this.pos.x, this.pos.y);
     let speed = (run ? 11 : 2.5) * (1 - 0.32 * Math.max(0, Math.min(1, (depth - 0.2) / 0.2))) * (1 - 0.45 * Math.max(0, Math.min(1, (depth - 0.55) / 0.5))) * (usingStick && !run ? Math.max(0.35, mag / 0.92) : 1);
+    // (Up a mountain face, it's a slog: search.js.)
+    if (this.L.ravine?.face && this.onGround && Math.hypot(this.hv.x, this.hv.y) > 0.3) { const v = Math.hypot(this.hv.x, this.hv.y), up = this.L.terrainHeight(this.pos.x + this.hv.x / v, this.pos.y + this.hv.y / v) - this.L.terrainHeight(this.pos.x, this.pos.y); speed /= 1 + 1.6 * Math.max(0, Math.min(1.5, up)); }
     const wasOnGround = this.onGround, vzBefore = this.vz;
     const x0 = this.pos.x, y0 = this.pos.y;
     // Momentum: he has a horizontal velocity that steers toward where you push, with a grip
