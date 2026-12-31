@@ -199,10 +199,10 @@ export class Guests {
       }
       sk.pose(dt);
     } else if (r.state === 'sit' || r.state === 'walk') {
-      // (Where they've to find their own skis, they're soon up and off to look for them.)
+      // (Where they've to find their own skis, they're up once they're really off to look for them: sat: where they were when they sat up.)
       const far = p ? Math.hypot(p.x - r.x, p.y - r.y) : 0;
       if (p?.on) this.up(r, p);
-      else if (r.state === 'sit') { r.hoo?.dazed(dt); r.t += dt; if (ctx.L.course.search && r.t > 0.7 && far > 0.7) { r.state = 'walk'; r.pace = 0; } }
+      else if (r.state === 'sit') { r.hoo?.dazed(dt); if (p && (r.t === 0 || !r.sat)) r.sat = { x: p.x, y: p.y }; r.t += dt; if (ctx.L.course.search && r.t > 0.7 && p && Math.hypot(p.x - r.sat.x, p.y - r.sat.y) > 0.7) { r.state = 'walk'; r.pace = 0; } }
       else { const k = far > 12 ? 1 : Math.min(1, dt * 6), dx = (p ? p.x - r.x : 0) * k, dy = (p ? p.y - r.y : 0) * k; r.x += dx; r.y += dy; r.z = L.terrainHeight(r.x, r.y) + L.snowDepthAt(r.x, r.y) * 0.45; r.pace += ((k < 1 ? Math.hypot(dx, dy) / Math.max(dt, 1e-3) : 0) - r.pace) * Math.min(1, dt * 6); r.hoo?.walk(dt, r, r.pace, Math.atan2(dy, dx)); }
     } else if (r.state === 'hop') {
       const to = p ?? r.hopTo; r.t += dt; const k = Math.min(1, r.t / r.hopFor), a = r.from; r.x = a.x + (to.x - a.x) * k; r.y = a.y + (to.y - a.y) * k; r.z = a.z + (to.z - a.z) * k + 3.6 * k * (1 - k);
