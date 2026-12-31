@@ -54,7 +54,9 @@ const courses = await getJson(versioned('courses/index.json'));
 let chosen = params.get('course'); if (!chosen) try { chosen = localStorage.getItem(COURSE); } catch { /* private mode */ }
 const course = await getJson(versioned(`courses/${(courses.find((c) => c.id === chosen) ?? courses[0]).id}.json`));
 // (Some are raced with friends, and never by himself. With them it's a race like any other, but for the Hoos: they've more sense. only: race.js.)
-if (course.pals && params.get('room')) course.race = { ...course.pals, only: true };
+// (alone: he's in a lobby, but down this one by himself.)
+const { Lobby, lately, alone } = await import('./lobby.js'), byself = alone(params.get('room'), course.id);
+if (course.pals && params.get('room') && !byself) course.race = { ...course.pals, only: true };
 const L = buildMountain(course);
 
 const canvas = $('game');
@@ -363,21 +365,21 @@ const medalOn = (id) => { const r = records(); return medalFor(goalsOf(id), { pl
 // (withPals: only the ones that can be raced with friends; and that's what they're picked for.)
 let withPals = false;
 const together = (c) => !!(c.race || c.pals);   // (friends can go down it together)
-const pals = () => { if (picked === course.id && lobby) { if (lobby.on) lobby.gather(); else lobby.open(); } else if (lobby?.on) lobby.take(picked); else goTo(picked, 'new'); };
-const ski = () => { if (withPals) pals(); else if (picked === course.id && lobby?.on) lobby.gather(); else if (picked === course.id) { closeCard(); run.toTop(); } else goTo(picked); };
+const pals = () => { if (lobby.on) { if (picked === course.id && !lobby.solo) lobby.gather(); else lobby.take(picked); } else if (picked === course.id && course.race) lobby.open(); else goTo(picked, 'new'); };
+const ski = () => { if (withPals) pals(); else if (picked === course.id && lobby.on && !lobby.solo) lobby.gather(); else if (picked === course.id) { if (lobby.on) lobby.aside(); else closeCard(); run.toTop(); } else if (lobby.on) lobby.alone(picked); else goTo(picked); };
 function pick(id) {
   picked = id; const c = courses.find((q) => q.id === id), best = bestOn(id);
   for (const b of $('courseList').children) b.setAttribute('aria-pressed', b.dataset.course === id);
   $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet';
   // (With friends there, wherever it is it's all of them.)
-  const here = id === course.id, on = !!lobby?.on; $('pickGo').hidden = withPals; $('pickGo').textContent = !here ? 'Ski it' : on ? 'To your friends' : 'Start again';
-  $('pickPals').hidden = !together(c) || (on && !withPals); $('pickPals').disabled = on && !here && lobby.busy; $('pickPals').textContent = !on ? 'Race friends' : here ? 'To your friends' : lobby.busy ? 'They’re still racing' : 'Take everyone here';
+  const on = !!lobby?.on, here = id === course.id, there = here && on && !lobby.solo; $('pickGo').hidden = withPals; $('pickGo').textContent = there ? 'To your friends' : here ? 'Start again' : on ? 'Ski it alone' : 'Ski it';
+  $('pickPals').hidden = !together(c) || (there && !withPals); $('pickPals').textContent = !on ? 'Race friends' : there ? 'To your friends' : lobby.busy ? 'Everyone here next' : 'Take everyone here';
 }
 const shown = () => (withPals ? courses.filter(together) : courses);
 // (after: he's just been down one, and this is what it was worth: its poster gets a stamp, and the next is picked for him.)
 // (friends: the ones for racing friends, or not; as it was, if nobody says.)
 function openCourses(after = null, friends = !!lobby?.on) {
-  withPals = friends; $('wallTitle').textContent = friends ? 'With friends' : 'Pick a course'; $('wallPals').setAttribute('aria-pressed', friends); $('wallPals').querySelector('use').setAttribute('href', friends ? '#i-peak' : '#i-pals'); $('wallPals').lastElementChild.textContent = friends ? 'All courses' : 'Play with friends';
+  withPals = friends; $('wallTitle').textContent = friends ? 'With friends' : 'Pick a course'; $('wallPals').setAttribute('aria-pressed', friends); $('wallPals').querySelector('use').setAttribute('href', friends ? '#i-peak' : '#i-pals'); $('wallPals').lastElementChild.textContent = friends ? 'All courses' : lobby?.on ? 'With friends' : lately() ? 'Back to your friends' : 'Play with friends';
   const list = $('courseList'); list.textContent = '';
   for (const c of shown()) {
     const b = document.createElement('button'), name = document.createElement('b'), kind = document.createElement('small'), best = bestOn(c.id);
@@ -394,7 +396,7 @@ function openCourses(after = null, friends = !!lobby?.on) {
 }
 // Over the line: paper in the air, and the map of his run begun. When he's come to a stop, it's shown (run.js, results.js).
 // From there: again, or (or if he does nothing) on to the courses. Either way he's back at the top behind it.
-const results = new Results({ sound, on: { again: () => { if (lobby?.on) { lobby.gather(); return; } run.toTop(true); show(null); results.hide(); }, courses: () => { run.toTop(true); openCourses(true); results.hide(); } } });
+const results = new Results({ sound, on: { again: () => { if (lobby?.on && !lobby.solo) { lobby.gather(); return; } run.toTop(true); show(null); results.hide(); }, courses: () => { run.toTop(true); openCourses(true); results.hide(); } } });
 function home(end) {
   const R = L.run, half = (R.pipe?.lip ?? 5) + 1, s = run.skis.s, salvo = (n, at, up, on) => { for (const w of [-half, half]) { const [x, y] = R.at(at, w), h = R.headingAt(at), side = -Math.sign(w) * 3.5; confetti.fire(n, x, y, L.terrainHeight(x, y) + 2.2, Math.cos(h) * on - Math.sin(h) * side, Math.sin(h) * on + Math.cos(h) * side, up); } };
   if (!end.cut) { salvo(lite ? 42 : 80, R.finish + 9, 9, Math.hypot(s.vx, s.vy) * 0.75); if (end.medal || end.best || end.first) setTimeout(() => { if (run.end === end && !run.shown) { salvo(lite ? 42 : 80, R.frame(player.pos.x, player.pos.y).s + 2, 10, 1); } }, 2600); }
@@ -467,19 +469,21 @@ const closeCard = () => {
   const up = (id) => $(id).classList.contains('on');
   if (up('who')) { if (changing) { closing = true; return; } choose(me.id); const to = whoFrom; whoFrom = null; if (to) { show(to); return; } }
   if (up('intro')) { try { localStorage.setItem(INTRO, INTRO_V); } catch { /* private mode */ } if (!saidWho() && !asked) { openWho(); return; } }
-  if (asked) { const to = asked; asked = null; lobby.open(to); } else show(lobby?.on && !lobby.racing ? 'lobby' : null);
+  if (asked) { const to = asked; asked = null; lobby.open(to, byself); if (byself) show(null); } else if (lobby?.on && !lobby.solo && !lobby.racing && !lobby.waiting) lobby.gather(); else show(lobby?.on && (lobby.solo ? lobby.waiting : !lobby.racing) ? 'lobby' : null);
   if (toScout) scout();
 };
 tap($('tbNight'), actions.night);
 tap($('tbSettings'), () => show('settings'));
 tap($('tbCourses'), () => openCourses());
-tapScroll($('wallPals'), () => openCourses(null, !withPals));
+// (With nobody there yet, that's what it's for: the lobby comes first, and then a course.)
+tapScroll($('wallPals'), () => { if (lobby.on) openCourses(null, !withPals); else lobby.open(lately()); });
 tapScroll($('coursesDone'), closeCard);
 tapScroll($('pickGo'), ski);
-// Racing friends (lobby.js): on any course that's a race. (?room=…: he's been asked to one. 'new': he's just asked for one.)
+// Friends (lobby.js): together on any course that's a race, and still there on the others. (?room=…: he's been asked to one. 'new': he's just asked for one.)
 let asked = params.get('room');
-if (course.race) lobby = new (await import('./lobby.js')).Lobby({ run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), dress: (await import('./pals.js')).dresser(scene), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined, course, known: (id) => courses.some((c) => c.id === id && together(c)), go: goTo, change: () => openCourses(null, true), scout: flags && { look: () => { show(null); scout(true); }, stop: () => flyover?.start() } });
-else asked = null;
+{ const solo = !course.race || byself, called = (id) => courses.find((c) => c.id === id)?.name ?? 'another course';
+lobby = new Lobby({ solo, called, onOn: () => { $('tbPals').hidden = !(solo && lobby.on); }, run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), dress: solo ? null : (await import('./pals.js')).dresser(scene), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined, course, known: (id) => courses.some((c) => c.id === id && together(c)), go: goTo, change: () => openCourses(null, lobby.on), scout: flags && !solo && { look: () => { show(null); scout(true); }, stop: () => flyover?.start() } }); }
+tap($('tbPals'), () => { if (!paused && !flyover) lobby.gather(); });
 tapScroll($('pickPals'), () => { if (!$('pickPals').disabled) pals(); });
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
 $('setSound').setAttribute('aria-checked', sound.on);

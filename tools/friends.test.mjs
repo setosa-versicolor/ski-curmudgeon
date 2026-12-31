@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MOST, LEAD, LONGEST, tidy, cast, seat, newRace, over, view } from '../relay/rules.js';
+import { MOST, LEAD, LONGEST, AWAY, tidy, cast, place, still, atGate, seat, newRace, over, view } from '../relay/rules.js';
 import { Follow, pack, unpack, newRoom, isRoom, told } from '../src/friends.js';
 import { buildMountain } from '../src/mountain.js';
 import { Race } from '../src/race.js';
@@ -28,6 +28,17 @@ test('a race is over when everyone’s down, given up or gone; or it’s been fa
   race.racers[0].time = 48; race.racers[1].out = true; assert.ok(!over(race, here, 60000)); assert.ok(over(race, who(0, 1), 60000)); assert.ok(over(race, here, LEAD + LONGEST + 1));
 });
 test('nobody’s told anybody’s key', () => { assert.ok(!JSON.stringify(view(who(0, 1), newRace(who(0, 1), 1, 0), 0)).includes('"k')); });
+test('they stay together from course to course: who’s at the gate, who’s elsewhere, and who’s only out of touch', () => {
+  assert.deepEqual(['tumbledown', 'the-bad-idea', 'No', '-x', '<b>', 'x'.repeat(41), null, 7].map(place), ['tumbledown', 'the-bad-idea', null, null, null, null, null, null]);
+  const course = { id: 'tumbledown', at: 1 }, [a, b, c, d, old] = who(0, 1, 2, 3, 4); Object.assign(a, { on: 'tumbledown' }); Object.assign(b, { on: 'the-hootenanny' }); Object.assign(c, { on: 'the-bobbin', alone: true }); Object.assign(d, { on: 'tumbledown', moving: true });
+  assert.deepEqual([a, b, c, d, old].map((o) => atGate(o, course)), [true, false, false, false, true]);   // (an old page doesn't say where it is)
+  const v = view([a, b, c, d, old], null, 5000, [{ ...who(5)[0], left: 4000, moving: true }], course), s = JSON.stringify(v); assert.deepEqual(v.players.map((p) => p.slot), [0, 4]); assert.deepEqual(v.away.map((p) => [p.slot, p.on, p.alone, p.moving, p.left]), [[1, 'the-hootenanny', false, false, null], [2, 'the-bobbin', true, false, null], [3, 'tumbledown', false, true, null], [5, null, false, true, 4000]]);
+  assert.ok(!s.includes('"k') && v.course.id === 'tumbledown'); assert.equal(newRace([a], 1, 0, course).course, 'tumbledown'); assert.equal(newRace([a], 1, 0).course, null);
+});
+test('out of touch, they keep their place for a quarter of an hour, and no longer', () => {
+  const away = [{ key: 'a', slot: 0, left: 1000 }, { key: 'b', slot: 1, left: 60000 }]; assert.equal(still(away, AWAY).length, 2); assert.deepEqual(still(away, AWAY + 1000).map((o) => o.key), ['b']); assert.equal(still(away, AWAY + 60000).length, 0);
+  assert.equal(Number(/const AWAY = (\d+);/.exec(readFileSync(new URL('../src/lobby.js', import.meta.url), 'utf8'))[1]), AWAY);
+});
 test('everyone’s told who everyone is, before a race and in it; a name nobody could have is nobody’s', () => {
   assert.deepEqual(['gert', 'Gert', 'g'.repeat(13), '<b>', null, 7, ''].map(cast), ['gert', '', '', '', '', '', '']);
   const here = who(0, 1).map((p, i) => ({ ...p, who: ['chuck', 'gert'][i] })), v = view(here, newRace(here, 1, 0), 0); assert.deepEqual([v.players, v.race.racers].map((l) => l.map((p) => p.who)), [['chuck', 'gert'], ['chuck', 'gert']]);

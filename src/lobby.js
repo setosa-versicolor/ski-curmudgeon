@@ -1,68 +1,98 @@
-// Racing friends: the card where they gather. One of them starts it, and sends the others a link; whoever opens it is in.
-// When anyone says so they're all off together, and afterwards it's back here. (The line between them: friends.js. The race: guests.js.)
+// Playing with friends: the lobby, and the card for it. One of them opens it, and sends the others a link; whoever opens that is in, and stays
+// in, whichever courses they go down, till he says he's leaving or hasn't been heard of for AWAY. On a course they can go down together it's where
+// they gather: when anyone says so they're all off, and afterwards it's back here. On any other he's by himself (solo), and they're still there to
+// go back to. (The line between them: friends.js. The race: guests.js. Who's in, and where they all are: relay/.)
 import { Friends, SAYS, newRoom, isRoom, pack, unpack, tell, told } from './friends.js';
 import { Guests } from './guests.js';
 import { castOf, portrait } from './cast.js';
 import { clock } from './run.js';
 import { Vector3 } from 'three';
 
-// Which course it's to be is between them, not the relay's: it's in the link, and if somebody changes it the others are told, and
-// go there too. (at: when that was, 0 if it's as it was in the link: the latest has it. It's a page for each course, so it's written down.)
-const SINCE = 'skicurmudgeon.since', NAME = 'skicurmudgeon.name', $ = (id) => document.getElementById(id);
+// Every course is a page of its own, so who he is in there is written down: { code, key, at, alone (the course he's gone down by himself) }.
+// (In this tab; and on this device, for when the tab's gone.)
+const MINE = 'skicurmudgeon.lobby', NAME = 'skicurmudgeon.name', $ = (id) => document.getElementById(id);
 const SKIS = ['#2f6bd0', '#1f2f5c', '#7a4a9e', '#e07a2e', '#e98aa8', '#f2c14e', '#7a5a3a'];   // (each place's: hoo.js)
 const LONGEST = 300000;   // (relay/rules.js's)
+const AWAY = 900000;         // nobody at the screen for so long (ms), and he's left. (relay/rules.js's: that's for whoever's out of touch)
+const COMING = 60000;        // how long they'd wait for somebody on their way from another course (ms)
+const MOVE = 15000;          // and how long he has to look at how it went, before he's off after them (ms)
 const PATIENCE = 10000;   // how long anyone's waited for (ms): they may have put their phone down
+const recall = (code) => { for (const store of ['sessionStorage', 'localStorage']) try { const m = JSON.parse(globalThis[store].getItem(MINE) ?? 'null'); if (m && isRoom(m.code) && (!code || m.code === code)) return m; } catch { /* private mode */ } return null; };
+// The lobby he was in a moment ago, if he's not left it. (null: none)
+export const lately = () => { const m = recall(); return m && Date.now() - m.at < AWAY ? m.code : null; };
+// Is he on this course by himself, with the others still there?
+export const alone = (code, id) => !!code && recall(code)?.alone === id;
 const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 
 export class Lobby {
   // show(id): that card, or none. tap(el, fn): a button. relay: another one than the real one, for trying things out.
   // tidy(): everyone's skis put where they are. (The game does it as it goes; behind this card it isn't going.)
   // scout: { look(), stop() }: to look the mountain over from there, where there's a face to find a way down (scout.js).
-  // dress: pals.js. course: { id, name }: the one he's on. known(id): is there such a course? go(id, code): there, with that lot. change(): to pick another.
-  constructor({ run, player, camera, show, results, toast, tap, tidy, dress, touch, relay, course, known, go, change, scout = null }) {
-    Object.assign(this, { run, player, camera, show, results, toast, tidy, dress, touch, relay, course, known, go, scout }); this.looking = false; $('lScout').hidden = !scout; this.next = null; this.since = 0; this.many = 0;
+  // dress: pals.js. course: { id, name }: the one he's on. known(id): can friends go down it together? called(id): its name. go(id, code): there, with that lot. change(): to pick another.
+  // solo: there's no racing anyone from here. onOn(): he's in, or out.
+  constructor({ run, player, camera, show, results, toast, tap, tidy, dress, touch, relay, course, known, called, go, change, solo = false, onOn = () => {}, scout = null }) {
+    Object.assign(this, { run, player, camera, show, results, toast, tidy, dress, touch, relay, course, known, called, go, change, solo, onOn, scout }); this.looking = false; $('lScout').hidden = !scout; this.next = null; this.told = null; this.comingAt = null; this.touchedAt = Date.now();
+    for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { this.touchedAt = Date.now(); }, true); $('lAlone').hidden = !solo; tap($('lAlone'), () => this.aside());
     // (waiting: at the gate, behind the card. set: who's there, in short; ready: whom each of the others has ready, that way; drawn: how often it's all been drawn since that changed.)
     this.waiting = false; this.set = null; this.ready = new Map(); this.drawn = 0; this.quick = 0; this.lateAt = null; this.fates = new Map();
-    document.addEventListener('visibilitychange', () => { if (!this.line) return; this.drawn = this.quick = 0; this.tell(false); }); this.line = null; this.racing = false; this.n = 0; this.how = 'off'; this.saidAt = 0; this.tags = new Map(); this.v = new Vector3();
+    document.addEventListener('visibilitychange', () => { if (!this.line) return; this.drawn = this.quick = 0; if (!this.solo) this.tell(false); }); this.line = null; this.racing = false; this.n = 0; this.how = 'off'; this.saidAt = 0; this.tags = new Map(); this.v = new Vector3();
     const name = $('lName'); try { name.value = localStorage.getItem(NAME) ?? ''; } catch { /* private mode */ }
     // (What's typed here isn't for the skis.)
     for (const ev of ['keydown', 'keyup']) name.addEventListener(ev, (e) => { e.stopPropagation(); if (ev === 'keydown' && (e.key === 'Enter' || e.key === 'Escape')) name.blur(); });
     name.addEventListener('change', () => { try { localStorage.setItem(NAME, name.value); } catch { /* private mode */ } this.line?.call(name.value); });
-    tap($('lSend'), () => this.send()); tap($('lStart'), () => { if (!$('lStart').disabled) this.line?.start(); }); tap($('lLeave'), () => this.leave()); tap($('lScout'), () => this.look()); tap($('lCourse'), () => { if (!$('lCourse').disabled) change(); }); $('lCourse').firstElementChild.textContent = course.name;
-    setInterval(() => { if (this.line && !this.racing) this.fill(); }, 1000);
+    tap($('lSend'), () => this.send()); tap($('lStart'), () => { if ($('lStart').disabled) return; if (solo) change(); else this.line?.start(); }); tap($('lLeave'), () => this.leave()); tap($('lScout'), () => this.look()); tap($('lCourse'), () => { if (!$('lCourse').disabled) change(); }); $('lCourse').hidden = solo; $('lCourse').firstElementChild.textContent = course.name;
+    setInterval(() => {
+      if (!this.line || this.racing) return; this.fill(); if (this.how === 'on' && Date.now() - this.mine.at > 20000) this.note();
+      if (this.waiting && !this.looking && Date.now() - this.touchedAt > AWAY) {
+        // (Told when he's back, not while there's nobody looking.)
+        this.leave(); this.change(); addEventListener('pointerdown', () => this.over('You’d been gone a quarter of an hour, so you’ve left your friends’ lobby.'), { once: true, capture: true });
+      }
+    }, 1000);
   }
   get on() { return !!this.line; }
-  get link() { const u = new URL(location.pathname, location.origin); u.searchParams.set('course', this.course.id); u.searchParams.set('room', this.line.code); return u.href; }
+  get link() { const u = new URL(location.pathname, location.origin); u.searchParams.set('course', this.line.room?.course?.id ?? this.course.id); u.searchParams.set('room', this.line.code); return u.href; }
 
-  // In: to one he's been asked to, or a new one.
-  open(code = null) {
+  // In: to one he's been asked to, or a new one. (quiet: he's there, but by himself for now.)
+  open(code = null, quiet = false) {
     if (!this.line) {
-      const fresh = !isRoom(code); this.n = 0; this.how = 'off'; this.guests = null;
-      this.line = new Friends(fresh ? newRoom() : code, $('lName').value, this.run.ctx.me.id, { who: (room) => this.who(room), at: (bytes) => this.heard(bytes), line: (how) => { this.how = how; this.fill(); } }, this.relay);
-      this.guests = new Guests(this.run.race, () => this.line?.now ?? 0, this.dress, (bytes) => this.line?.say(bytes)); this.since = this.then(this.line.code); this.address(this.line.code); this.run.toTop(true);
+      const fresh = !isRoom(code), was = fresh ? null : recall(code); this.mine = { code: fresh ? newRoom() : code, key: was?.key, alone: quiet ? this.course.id : null }; this.touchedAt = Date.now(); this.n = 0; this.how = 'off'; this.guests = null;
+      this.line = new Friends(this.mine.code, $('lName').value, this.run.ctx.me.id, { who: (room) => this.who(room), at: (bytes) => this.heard(bytes), line: (how) => { this.how = how; this.fill(); } }, this.relay, { key: was?.key, keep: (key) => { this.mine.key = key; this.note(); }, at: this.course.id, alone: this.solo });
+      if (!this.solo) this.guests = new Guests(this.run.race, () => this.line?.now ?? 0, this.dress, (bytes) => this.line?.say(bytes)); this.address(this.line.code); if (!quiet) this.run.toTop(true); this.onOn();
     }
-    this.gather();
+    if (!quiet) this.gather();
   }
-  heard(bytes) { const p = unpack(bytes), m = p ? null : told(bytes); if (p) this.guests?.heard(p); else if (m?.kind === 'course') this.off(m); else if (m?.kind === 'ready') { this.ready.set(m.slot, m.yes ? m.n : null); this.fill(); } else if (m) this.guests?.hear(m); }
+  note() { this.mine.at = Date.now(); for (const store of ['sessionStorage', 'localStorage']) try { globalThis[store].setItem(MINE, JSON.stringify(this.mine)); } catch { /* private mode */ } }
+  heard(bytes) { if (this.solo) return; const p = unpack(bytes), m = p ? null : told(bytes); if (p) this.guests?.heard(p); else if (m?.kind === 'ready') { this.ready.set(m.slot, m.yes ? m.n : null); this.fill(); } else if (m) this.guests?.hear(m); }
 
   // ---------- another course ----------
   // (Nor for ever: the relay will have another race begun after so long, whoever's still out there.)
   get busy() { const R = this.line?.room?.race; return !!R && !R.over && this.line.now < R.at + LONGEST; }
-  then(code) { try { const [c, id, at] = (sessionStorage.getItem(SINCE) ?? '').split(' '); return c === code && id === this.course.id ? +at || 0 : 0; } catch { return 0; } }
-  // He's picked one: everybody there. (Not while anyone's still on their way down this one.)
-  take(id) { if (!this.line?.open || this.busy || id === this.course.id) return; const at = this.line.now; this.line.say(tell('course', { at, id })); this.move(id, at); }
-  // Somebody says that's where they are, or are going.
-  off({ slot, at, id }) {
-    if (at < this.since || (at === this.since && slot > this.line.slot)) return; if (id === this.course.id) { this.since = at; this.note(id, at); return; } if (!this.known(id)) return;
-    if (this.racing) this.next = [id, at]; else this.move(id, at);
+  // He's picked one: everybody there. (Whoever's still on their way down this one, once they're down.)
+  take(id) { if (!this.line?.open) return; this.eager = true; this.line.take(id); }
+  // Is he where the others are? If not, after them: at once from this card; when he's down, from a race; and in a while, if he's looking at how it went.
+  // (By himself somewhere, he's told, and left to it.)
+  follow() {
+    const to = this.line?.room?.course?.id, away = !!to && this.known(to) && (this.solo || to !== this.course.id); if (!away) { this.next = this.told = null; clearTimeout(this.going); this.going = null; return; }
+    const news = this.told !== to && !this.eager; this.told = to; this.next = to;
+    if (this.eager || this.waiting) { this.move(to); return; }
+    if (news) this.over(this.solo ? `Your friends are at ${this.called(to)}.` : `Next up: ${this.called(to)}!`); if (!this.solo && !this.racing) this.going ??= setTimeout(() => { this.going = null; if (this.next && !this.racing) this.move(this.next); }, MOVE);
   }
-  note(id, at) { try { sessionStorage.setItem(SINCE, `${this.line.code} ${id} ${at}`); } catch { /* private mode */ } }
-  move(id, at) { if (this.looking) this.scout.stop(); this.note(id, at); this.next = null; this.go(id, this.line.code); }
+  // (In front of whatever card's up.)
+  over(text) { const e = $('toast'); this.toast(text); e.classList.add('over'); clearTimeout(this.under); this.under = setTimeout(() => e.classList.remove('over'), 5000); }
+  // There, with them; or somewhere by himself.
+  move(id) { if (this.looking) this.scout.stop(); this.line.moving(); this.leaveFor(id, null); }
+  alone(id) { this.leaveFor(id, id); }
+  leaveFor(id, by) { if (this.gone) return; this.gone = true; clearTimeout(this.going); this.mine.alone = by; this.note(); this.go(id, this.line.code); }
 
   // He's somebody else now.
   be(who) { this.line?.be(who.id); this.fill(); }
+  // On with it by himself: they'll be there.
+  aside() { this.waiting = false; this.show(null); }
   // Back to the others. (In the middle of a race: he's had enough of it.)
-  gather() { if (this.racing) { this.line.out(this.n); this.stop(); } this.fates = new Map(this.guests.pals.map((r) => [r.i, r.out])); this.waiting = true; this.set = null; this.run.toTop(true); this.lineUp(); this.tidy(); this.fill(); this.show('lobby'); this.results.hide(); if (this.next) this.move(...this.next); }
+  gather() {
+    if (this.solo) { this.waiting = true; this.touchedAt = Date.now(); this.fill(); this.show('lobby'); this.follow(); return; }
+    if (this.racing) { this.line.out(this.n); this.stop(); } this.fates = new Map(this.guests.pals.map((r) => [r.i, r.out])); this.waiting = true; this.set = null; this.run.toTop(true); this.lineUp(); this.tidy(); this.fill(); this.show('lobby'); this.results.hide(); this.follow();
+  }
   // Off to look the mountain over; and back. (The others are asked to wait for him: as long as they'd wait for anyone.)
   look() { if (!this.waiting || this.looking) return; this.looking = true; if (this.line?.open) this.tell(false); this.scout.look(); }
   looked() { if (!this.looking) return; this.looking = false; this.drawn = this.quick = 0; this.fill(); this.show('lobby'); }
@@ -82,8 +112,10 @@ export class Lobby {
     this.all(true); this.tell(true);
   }
   leave() {
+    for (const store of ['sessionStorage', 'localStorage']) try { globalThis[store].removeItem(MINE); } catch { /* private mode */ } clearTimeout(this.going); this.going = this.next = null;
+    if (this.solo) { this.waiting = false; this.line?.leave(); this.line = null; this.address(null); this.show(null); this.onOn(); return; }
     if (this.run.race.only) { this.line?.leave(); this.go(this.course.id); return; }   // (it's no race without them: afresh, by himself)
-    if (this.waiting) this.all(true); this.waiting = false; this.stop(); this.line?.leave(); this.line = null; this.guests?.off(); this.guests = null; this.address(null); this.run.toTop(true); this.show(null);
+    if (this.waiting) this.all(true); this.waiting = false; this.stop(); this.line?.leave(); this.line = null; this.guests?.off(); this.guests = null; this.address(null); this.run.toTop(true); this.show(null); this.onOn();
   }
   stop() { this.racing = false; this.guests?.rest(); if (this.line) this.line.steady = false; for (const e of this.tags.values()) e.remove(); this.tags.clear(); }
   // (On the address too: loaded again, he's back with them.)
@@ -91,7 +123,7 @@ export class Lobby {
 
   async send() {
     const url = this.link, b = $('lSend');
-    if (this.touch && navigator.share) { try { await navigator.share({ title: 'Ski Curmudgeon', text: `Race me down ${this.course.name}!`, url }); } catch { /* thought better of it */ } return; }
+    if (this.touch && navigator.share) { try { await navigator.share({ title: 'Ski Curmudgeon', text: this.solo ? 'Come skiing with me!' : `Race me down ${this.course.name}!`, url }); } catch { /* thought better of it */ } return; }
     try { await navigator.clipboard.writeText(url); b.textContent = 'Copied! Now send it'; } catch { getSelection().selectAllChildren($('lLink')); b.textContent = 'Copy it from here'; }
     clearTimeout(this.said); this.said = setTimeout(() => { b.textContent = this.sendWord; }, 2500);
   }
@@ -99,10 +131,9 @@ export class Lobby {
 
   // Something's changed: who's there, or how the race is going.
   who(room) {
-    // (Somebody new, or back: they may have an old link.)
-    if (room.players.length !== this.many) { this.many = room.players.length; if (this.many > 1) this.line.say(tell('course', { at: this.since, id: this.course.id })); }
+    this.follow(); if (this.solo) { this.fill(); return; }
     const R = room.race, me = R?.racers.find((r) => r.slot === this.line.slot);
-    if (R && me && R.n !== this.n && !R.over && me.time == null && !me.out && this.line.now < R.at + 2000) {
+    if (R && me && R.n !== this.n && !R.over && (R.course ?? this.course.id) === this.course.id && me.time == null && !me.out && this.line.now < R.at + 2000) {
       if (this.looking) this.scout.stop(); if (this.waiting) this.all(true); this.waiting = false; this.n = R.n; this.racing = this.line.steady = true; this.guests.begin(R, me.slot); $('lName').blur(); this.show(null); this.results.hide(); this.run.toTop(true);
     }
     if (R && R.n === this.n && !this.waiting) { for (const line of this.guests.told(R)) if (this.racing && !this.run.end) this.toast(line); this.run.settle(); this.results.again(this.run.end); }
@@ -115,20 +146,26 @@ export class Lobby {
   // The avalanche has him, or the crevasse. (over: it's been long enough.)
   lost(over) { if (over) this.gather(); else if (this.racing) this.line.out(this.n); }
   // And that's him done, as far as the others can see.
-  done() { if (!this.racing) return; this.line.say(pack(this.guests.where(this.player, true))); this.stop(); }
+  done() { if (!this.racing) return; this.line.say(pack(this.guests.where(this.player, true))); this.stop(); this.follow(); }
 
   // The card, as things are.
   fill() {
-    const { line } = this; if (!line) return; const room = this.how === 'on' ? line.room : null, R = room?.race, busy = this.busy, all = room?.players ?? [], slot = line.slot;
-    const late = busy ? [] : all.filter((p) => this.ready.get(p.slot) !== this.set), now = performance.now(); this.lateAt = late.length ? this.lateAt ?? now : null; const wait = late.length > 0 && all.length > 1 && now - this.lateAt < PATIENCE;
-    $('lCourse').disabled = !room || busy; $('lSay').textContent = this.how === 'full' ? 'That race is full: seven’s the most it’ll take.' : !room ? 'Finding the others…' : busy ? 'They’re on their way down. You’re in the next one.' : all.length < 2 ? 'Send a friend the link. When they open it, they’ll turn up here.' : wait ? `Everybody here? Waiting for ${late.length > 1 ? 'everyone' : late[0].slot === slot ? 'your screen' : late[0].name || castOf(late[0].who).name} to be ready.` : 'Everybody here? Then whoever’s quickest starts it.';
+    const { line, solo } = this; if (!line) return; const room = this.how === 'on' ? line.room : null, R = room?.race, busy = this.busy, up = room?.players ?? [], slot = line.slot, now = performance.now();
+    const all = [...up, ...(room?.away ?? []).map((p) => ({ ...p, away: true }))].sort((a, b) => a.slot - b.slot), called = (p) => p.name || castOf(p.who).name;
+    // (On their way: they've set off after the others, or are about to. Whoever's only out of touch isn't waited for.)
+    const racer = (p) => R?.racers.find((q) => q.slot === p.slot), out = (p) => { const r = racer(p); return busy && !!r && r.here && r.time == null && !r.out; }, coming = all.filter((p) => p.away && p.slot !== slot && (p.moving ? p.left == null || line.now - p.left < COMING : p.on && !p.alone && !out(p)));
+    this.comingAt = coming.length ? this.comingAt ?? now : null; const held = coming.length > 0 && now - this.comingAt < COMING;
+    const late = busy ? [] : up.filter((p) => this.ready.get(p.slot) !== this.set); this.lateAt = late.length ? this.lateAt ?? now : null; const slow = late.length > 0 && up.length > 1 && now - this.lateAt < PATIENCE, wait = !busy && (held || slow);
+    $('lCourse').disabled = !room;
+    $('lSay').textContent = this.how === 'full' ? 'That lobby’s full: seven’s the most it’ll take.' : !room ? 'Finding the others…' : all.length < 2 ? 'Send a friend the link. When they open it they’re in, and you stay together from one course to the next.' : solo ? 'Everybody here? Pick a course, and you all go. You stay together till somebody leaves.' : busy ? 'They’re on their way down. You’re in the next one.'
+      : held ? `${coming.length > 1 ? 'The others are' : `${called(coming[0])} is`} on the way here.` : up.length < 2 ? 'Nobody else is here just now. They’ll turn up when they’re back.' : slow ? `Everybody here? Waiting for ${late.length > 1 ? 'everyone' : late[0].slot === slot ? 'your screen' : called(late[0])} to be ready.` : 'Everybody here? Then whoever’s quickest starts it.';
     $('lLink').textContent = this.link.replace(/^https?:\/\//, ''); if (!$('lSend').textContent) $('lSend').textContent = this.sendWord;
     const rows = all.map((p) => {
-      const r = R?.racers.find((q) => q.slot === p.slot), did = !r ? '' : r.time != null ? clock(r.time, 2) : r.out ? this.run.lostTo(this.fates.get(p.slot) ?? 'out') : busy ? 'racing' : R && r.here ? 'still out there' : '', me = p.slot === slot;
-      const c = me ? this.run.ctx.me : castOf(p.who), li = make('li', me ? 'me' : ''), pic = make('i'), who = make('b', '', me ? 'You' : p.name || c.name); pic.innerHTML = portrait(c.id); pic.style.background = SKIS[p.slot];
+      const r = racer(p), me = p.slot === slot, did = out(p) ? 'racing' : p.alone && !me ? (solo && p.on === this.course.id ? '' : `on ${this.called(p.on)}`) : p.away && !me ? (coming.includes(p) ? 'on the way' : 'away') : !r || R.course && R.course !== this.course.id ? '' : r.time != null ? clock(r.time, 2) : r.out ? this.run.lostTo(this.fates.get(p.slot) ?? 'out') : R && r.here ? 'still out there' : '';
+      const c = me ? this.run.ctx.me : castOf(p.who), li = make('li', `${me ? 'me' : ''}${p.away && !me ? ' away' : ''}`), pic = make('i'), who = make('b', '', me ? 'You' : p.name || c.name); pic.innerHTML = portrait(c.id); pic.style.background = SKIS[p.slot];
       if (me || p.name) who.append(make('small', '', `as ${c.name}`)); li.append(pic, who, make('span', '', did)); return li;
     });
-    $('lWho').replaceChildren(...rows); const go = $('lStart'); go.disabled = !room || busy || all.length < 2 || wait; go.textContent = busy ? 'Racing…' : wait ? 'Getting ready…' : R?.over && all.length > 1 ? 'Race again' : 'Start the race';
+    $('lWho').replaceChildren(...rows); const go = $('lStart'); go.disabled = !room || (!solo && (busy || up.length < 2 || wait)); go.textContent = solo ? 'Pick a course' : busy ? 'Racing…' : wait ? 'Getting ready…' : R?.over && R.course === this.course.id && up.length > 1 ? 'Race again' : 'Start the race';
   }
 
   // Every frame of a race: say where he is, now and then; and names over the others' heads.

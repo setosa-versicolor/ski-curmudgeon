@@ -29,10 +29,13 @@ each grab, and the bass comes back as he lands. (On or off in Settings. How it w
 twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. Once down, they gather below the finish to cheer, like skittles. After a crash
 he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis on). Cutting through the woods costs him his place.
 
-**Racing friends:** *Play with friends*, where you pick a course, shows the courses that can be raced together: The Hootenanny, The Big Whoomph, Tumbledown,
-The Rigmarole and The Bad Idea. Pick one, then Race friends, and send them the link. Up to seven, each on their own screen; anyone there can start it, and everyone's off together.
+**Playing with friends:** *Play with friends*, where you pick a course, opens a lobby. Send them the link: whoever opens it is in, up to seven, each on their own screen, and you all stay together
+from one course to the next. *Pick a course* (or *Change*, or the courses after a race) takes everybody there; whoever's still on their way down follows when they're down. The ones to go down together are
+The Hootenanny, The Big Whoomph, Tumbledown, The Rigmarole and The Bad Idea: anyone there can start it, and everyone's off together. The others are skied alone, with the lobby still there: the gold
+button at the top goes back to it, wherever they've got to. Nobody's out of it till they press *Leave*, or haven't been heard of for a quarter of an hour (`AWAY`, in `relay/rules.js` and `src/lobby.js`):
+a locked phone or a closed tab only shows them as away, and the game opened again on that device offers the way back.
 Hoos fill the places that are left. Friends are as solid as anyone: shove them, bowl them over, land on them. Walls, baubles, doors and the avalanche do the same on
-everyone's screen, and come down for the lot of you. It can't start till everyone's screen is ready. *Change*, where friends gather, takes everybody to another course. The race doesn't stop for a menu.
+everyone's screen, and come down for the lot of you. It can't start till everyone's screen is ready. The race doesn't stop for a menu.
 (Times and places against friends aren't kept as records.)
 The Bad Idea can be gone down together too (`pals`, in the course and in `courses/index.json`): it's a race only with friends in it, and there are no Hoos. They can look the mountain over from where they gather. Fallen, they've still
 to walk to their skis (Reset won't do instead, for the first 15 seconds), and are seen to; and when one of them sets the slope off, it comes down on everybody's screen. After five minutes the rest can start again without whoever's still up there.
@@ -116,8 +119,8 @@ copy of your own. To try a change first, `npx wrangler dev` there, and open the 
 | `src/skis.js` | The skiing itself: edges, carving, air, grabs, rails and logs, landings, crashes, gear flying. The numbers at the top set the feel. |
 | `src/race.js` | A race: the Hoos' own steering, everyone bumping into everyone, who's in front. Who they are and how good is `FIELD`. |
 | `src/cast.js`, `src/gert.js`, `src/duke.js`, `src/mort.js`, `src/pip.js`, `src/bruno.js`, `src/olga.js`, `src/caked.js` (the snow a fall leaves on them, and where), `src/tailor.js`, `src/castreal.js`, `src/pals.js` | Who you can be, and picking; everyone but Chuck, and what they're made with; the same in the full look; and how friends see each of them, built like a Hoo. |
-| `src/lobby.js`, `src/guests.js`, `src/friends.js` | Racing friends: the card where they gather, and the names over their heads; friends in a race in place of the Hoos; and the line to them, with how each is shown where he is by now, not where he was when he said so. |
-| `relay/` | What joins them up: a small server on Cloudflare (a Worker, with a Durable Object for each room), as GitHub Pages can only hand out files. `rules.js` has who gets in and what counts as a race. |
+| `src/lobby.js`, `src/guests.js`, `src/friends.js` | Playing with friends: the lobby, which they stay in from course to course, and the names over their heads; friends in a race in place of the Hoos; and the line to them, with how each is shown where he is by now, not where he was when he said so. |
+| `relay/` | What joins them up: a small server on Cloudflare (a Worker, with a Durable Object for each room), as GitHub Pages can only hand out files. It keeps who's in, and which course they're all at. `rules.js` has who gets in, how long they're kept a place, and what counts as a race. |
 | `src/avalanche.js`, `src/avalanchelook.js` | The avalanche in a race: where its front is and how fast it comes, and the lumps of snow it drives along; and the cloud and mist it's drawn as. |
 | `src/snow/clumps.js` | Lumps of snow as real things: they fall, roll, spin, knock into each other, grow and break up. The avalanche's lumps and the billows of its cloud, and the blocks on The Groaner. Each of those only nudges them to keep up. |
 | `src/snow/balls.js`, `src/snow/ballslook.js` | Deep snow clumping: lumps come off his skis, off a hard landing, and off steep banks as he goes by, roll down as real things, pick up snow as they go, leave a groove, and burst on whatever they hit hard. |

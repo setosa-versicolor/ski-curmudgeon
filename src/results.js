@@ -32,7 +32,7 @@ export class Results {
     $('rMedal').innerHTML = end.medal ? medal(end.medal) : ''; $('rMedal').setAttribute('aria-label', end.medal ? `${MEDALS[end.medal]} medal` : '');
     $('rRows').replaceChildren(...end.rows.filter((q) => q && q[1]).map(([what, much]) => { const d = make('div'); d.append(make('dd', '', much), make('dt', '', what)); return d; }));
     $('rBoard').replaceChildren(...(end.board ?? []).map(([what, much, me]) => { const d = make('li', me ? 'me' : ''); d.append(make('b', '', what), make('span', '', much)); return d; }));
-    $('rNews').textContent = end.news.length ? `New record${end.news.length > 1 ? 's' : ''}: ${end.news.join(', ')}` : ''; $('rAgain').textContent = end.race ? 'Race again' : 'Ski it again'; $('rAgain').classList.toggle('primary', !!end.pals); $('rPick').classList.toggle('primary', !end.pals);
+    $('rNews').textContent = end.news.length ? `New record${end.news.length > 1 ? 's' : ''}: ${end.news.join(', ')}` : ''; $('rAgain').textContent = end.pals ? 'To the lobby' : end.race ? 'Race again' : 'Ski it again'; $('rAgain').classList.toggle('primary', !!end.pals); $('rPick').classList.toggle('primary', !end.pals);
   }
   // (More's been heard of how it went: friends still on their way down.)
   again(end) { if (this.open && end) this.fill(end); }

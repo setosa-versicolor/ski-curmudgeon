@@ -19,24 +19,27 @@ export const isRoom = (code) => /^[a-z]{6}$/.test(code ?? '');
 
 export class Friends {
   // on: { who(room): who's there and what's going on, whenever it changes; at(bytes): where somebody is, and the like; line(how): 'on', 'off' (trying again), 'full' }
-  constructor(code, name, who, on, relay = RELAY) {
-    Object.assign(this, { code, name, who, on, relay }); this.key = any(24, LETTERS); this.slot = null; this.room = null; this.asked = []; this.skew = null; this.tries = 0; this.shut = false; this.steady = false;
+  // me: { key: who he was here before, if he was; keep(key): it's to be remembered; at: which course he's on; alone: by himself }
+  constructor(code, name, who, on, relay = RELAY, me = {}) {
+    Object.assign(this, { code, name, who, on, relay, me }); this.page = any(16, LETTERS); this.known(/^[a-z]{24}$/.test(me.key ?? '') ? me.key : null); this.slot = null; this.room = null; this.asked = []; this.skew = null; this.tries = 0; this.shut = false; this.steady = false;
     this.seen = () => { if (!document.hidden && !this.shut) { if (!this.open) this.join(); else this.ask(); } };
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', this.seen);
     this.asking = setInterval(() => { if (!globalThis.document?.hidden) this.ask(); }, ASK); this.join();
   }
+  known(key) { this.key = key ?? any(24, LETTERS); this.me.keep?.(this.key); }
   get open() { return this.ws?.readyState === 1; }
   // The relay's clock (ms).
   get now() { return Date.now() + (this.skew ?? 0); }
 
   join() {
     clearTimeout(this.wait); if (this.shut || this.ws?.readyState === 0 || this.open) return;
-    const ws = this.ws = new WebSocket(`${this.relay}/room/${this.code}?key=${this.key}&name=${encodeURIComponent(this.name)}&who=${this.who}`); ws.binaryType = 'arraybuffer';
+    const ws = this.ws = new WebSocket(`${this.relay}/room/${this.code}?key=${this.key}&name=${encodeURIComponent(this.name)}&who=${this.who}&page=${this.page}&stay=1${this.me.at ? `&on=${this.me.at}` : ''}${this.me.alone ? '&alone=1' : ''}`); ws.binaryType = 'arraybuffer';
     ws.onopen = () => { if (ws !== this.ws) return; for (let i = 0; i < 6; i++) setTimeout(() => { if (ws === this.ws) this.ask(); }, i * 180); };
     ws.onmessage = ({ data }) => { if (ws === this.ws) this.hear(data); };
     ws.onclose = (e) => {
       if (ws !== this.ws || this.shut) return; this.ws = null;
       if (e.code === 4001) { this.shut = true; clearInterval(this.asking); this.on.line('full'); return; }
+      if (e.code === 4000 && e.reason === 'Elsewhere') this.known(null);   // (the same page open twice: that's two of them)
       this.on.line('off'); this.wait = setTimeout(() => this.join(), AGAIN[Math.min(this.tries++, AGAIN.length - 1)]);
     };
   }
@@ -60,7 +63,10 @@ export class Friends {
   start() { this.say({ t: 'start' }); }
   home(n, time) { this.say({ t: 'home', n, time }); }
   out(n) { this.say({ t: 'out', n }); }
-  leave() { this.shut = true; clearInterval(this.asking); clearTimeout(this.wait); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.seen); this.ws?.close(1000); this.ws = null; }
+  // They're all to go there; and he's on his way.
+  take(id) { this.say({ t: 'course', id }); }
+  moving() { this.say({ t: 'moving' }); }
+  leave() { this.say({ t: 'bye' }); this.shut = true; clearInterval(this.asking); clearTimeout(this.wait); if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', this.seen); this.ws?.close(1000); this.ws = null; }
 }
 
 // ---------- where somebody is, in bytes ----------
@@ -89,11 +95,9 @@ export function unpack(bytes) {
 //   bump    somebody's run into somebody: to (their place; a Hoo's is HOO more), which way (nx, ny), how much faster it leaves them going (dv), how hard; over: they're down; flat: he landed on them
 //   gone    walls and trees (falls), as soon as they go
 //   ready   whether they've got everyone who's there drawn, and are looking (yes); n: who that was, near enough (lobby.js)
-//   course  where they're all off to next, and when that was decided (at)
 export const AFTER = 14, HOO = 16;
-const KIND = { world: 0x81, bump: 0x82, gone: 0x83, course: 0x84, ready: 0x85 }, HEAD = 12 + AFTER * 4, EACH = 5 + SIZE;
+const KIND = { world: 0x81, bump: 0x82, gone: 0x83, ready: 0x85 }, HEAD = 12 + AFTER * 4, EACH = 5 + SIZE;
 export function tell(kind, m) {
-  if (kind === 'course') { const text = new TextEncoder().encode(m.id), b = new Uint8Array(10 + text.length); b[1] = KIND.course; new DataView(b.buffer).setFloat64(2, m.at, true); b.set(text, 10); return b.buffer; }
   const v = new DataView(new ArrayBuffer(kind === 'world' ? HEAD + EACH * m.hoos.length : kind === 'bump' ? 22 : 6)); v.setUint8(1, KIND[kind]); v.setUint8(2, m.n & 255);
   if (kind === 'gone') v.setUint16(4, m.falls, true); if (kind === 'ready') v.setUint8(3, m.yes ? 1 : 0);
   if (kind === 'bump') { v.setUint8(3, m.to); v.setUint8(4, (m.over ? 1 : 0) | (m.flat ? 2 : 0)); ['nx', 'ny', 'dv', 'hard'].forEach((k, i) => v.setFloat32(6 + i * 4, m[k] ?? 0, true)); }
@@ -106,7 +110,6 @@ export function tell(kind, m) {
 // → { kind, slot, … }. (null: it's where somebody is, or nothing to be made sense of.)
 export function told(bytes) {
   if (bytes.byteLength < 6 || bytes.byteLength === SIZE) return null; const v = new DataView(bytes), kind = Object.keys(KIND).find((k) => KIND[k] === v.getUint8(1)), size = bytes.byteLength, m = { kind, slot: v.getUint8(0) }; if (!kind) return null;
-  if (kind === 'course') { if (size < 11 || size > 60) return null; m.at = v.getFloat64(2, true); m.id = new TextDecoder().decode(new Uint8Array(bytes, 10)); return Number.isFinite(m.at) ? m : null; }
   m.n = v.getUint8(2); if (kind === 'gone') { m.falls = v.getUint16(4, true); return m; } if (kind === 'ready') { m.yes = v.getUint8(3) === 1; return m; }
   if (kind === 'bump') { if (size !== 22) return null; m.to = v.getUint8(3); m.over = !!(v.getUint8(4) & 1); m.flat = !!(v.getUint8(4) & 2); ['nx', 'ny', 'dv', 'hard'].forEach((k, i) => { m[k] = v.getFloat32(6 + i * 4, true); }); return Math.hypot(m.nx, m.ny) < 1.1 && m.dv >= 0 && m.dv < 40 && m.hard >= 0 && m.hard < 80 ? m : null; }
   if (size < HEAD || size !== HEAD + EACH * v.getUint8(11)) return null; Object.assign(m, { term: v.getUint8(3), t: v.getFloat32(4, true), falls: v.getUint16(8, true), doors: v.getUint8(10), after: Array.from({ length: AFTER }, (_, i) => v.getFloat32(12 + i * 4, true)), hoos: [] }); if (![m.t, ...m.after].every(Number.isFinite)) return null;
