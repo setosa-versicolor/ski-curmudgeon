@@ -17,6 +17,7 @@ export function buildScenery(L, { lite }) {
   const { list, near } = treePlan(L, rand, lite);
   scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), L.course.mountain.massif ? ranges(L, lite) : mountains(rand, lite));
   if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`), lite));
+  if (L.ravine?.face && L.course.mountain.massif?.open) scene.add(edges(L));
   if (L.course.mountain.crags) scene.add(crags(L, rng(`${L.course.id} crags`), lite));
   if (L.ravine?.roof) scene.add(cave(L, lite));
   if (L.ravine?.seracs) scene.add(seracs(L, rng(`${L.course.id} seracs`)));
@@ -64,10 +65,13 @@ function ground(L, snow, lite) {
 // A mountain with ridges and gullies (massif.js), more finely than the rest of the ground: out to where it's lower, or a long way off.
 const flankBox = (L) => { const [x, y] = L.course.mountain.peak, r = L.course.mountain.radius; return { x0: x - r * 0.62, x1: x + r * 0.62, y0: y - r * 0.92, y1: y + r * 0.2 }; };
 function flank(L, mat, lite) {
-  const B = flankBox(L), c = lite ? 11 : 7.5, nx = Math.ceil((B.x1 - B.x0) / c), ny = Math.ceil((B.y1 - B.y0) / c), dx = (B.x1 - B.x0) / nx, dy = (B.y1 - B.y0) / ny, pos = new Float32Array((nx + 1) * (ny + 1) * 3), rock = new Float32Array((nx + 1) * (ny + 1)), idx = [], R = L.run, b = ravineBox(L);
-  for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const x = B.x0 + i * dx, y = B.y1 - j * dy; pos[k * 3] = x; pos[k * 3 + 1] = L.landHeight(x, y); pos[k * 3 + 2] = -y; }
+  const B = flankBox(L), c = lite ? 11 : 7.5, wide = L.course.mountain.massif.open;
+  // (Finer across the face the run's on, coarser round the back and far out: x and y, each in lines.)
+  const lines = (a, b, fine) => { const at = [a]; while (at.at(-1) < b) at.push(at.at(-1) + (wide ? fine(at.at(-1)) : c)); if (wide) at[at.length - 1] = b; return at; }, [px, py] = L.course.mountain.peak;
+  const X = lines(B.x0, B.x1, (x) => (lite ? 8.5 : 5.2) * (1 + 0.004 * Math.max(0, Math.abs(x - px) - 560))), Y = lines(-B.y1, -B.y0, (y) => (y < -py ? 2 * c : lite ? 8.5 : 5.6)), nx = X.length - 1, ny = Y.length - 1, pos = new Float32Array((nx + 1) * (ny + 1) * 3), rock = new Float32Array((nx + 1) * (ny + 1)), idx = [], R = L.run, b = ravineBox(L), litter = L.ravine?.face?.litter;
+  for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const x = X[i], y = -Y[j]; pos[k * 3] = x; pos[k * 3 + 1] = L.landHeight(x, y); pos[k * 3 + 2] = -y; }
   // (How steep it is, from the points round about: rock, or snow.)
-  for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const z = (a, q) => pos[(Math.min(ny, Math.max(0, j + q)) * (nx + 1) + Math.min(nx, Math.max(0, i + a))) * 3 + 1]; rock[k] = L.cragOf(Math.hypot((z(1, 0) - z(-1, 0)) / (2 * dx), (z(0, 1) - z(0, -1)) / (2 * dy))); }
+  for (let j = 0, k = 0; j <= ny; j++) for (let i = 0; i <= nx; i++, k++) { const i0 = Math.max(0, i - 1), i1 = Math.min(nx, i + 1), j0 = Math.max(0, j - 1), j1 = Math.min(ny, j + 1), z = (a, q) => pos[(q * (nx + 1) + a) * 3 + 1]; rock[k] = L.cragOf(Math.hypot((z(i1, j) - z(i0, j)) / (X[i1] - X[i0]), (z(i, j1) - z(i, j0)) / (Y[j1] - Y[j0]))); if (litter) { const { s, w } = R.frame(X[i], -Y[j]); if (L.beyond(s, w)) { const q = litter(s, w - R.centre(s)); rock[k] = q < 0 ? q : Math.max(rock[k], q); } } }
   const hole = (k) => { const { s, w } = R.frame(pos[k * 3], -pos[k * 3 + 2]); return s > b.from && s < b.to && Math.abs(w) < b.side; };
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * (nx + 1) + i, q = k + nx + 1; if (hole(k) && hole(k + 1) && hole(q) && hole(q + 1)) continue; idx.push(k, q, k + 1, k + 1, q, q + 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aRock', new THREE.BufferAttribute(rock, 1)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((nx + 1) * (ny + 1) * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
@@ -130,6 +134,8 @@ function cliffs(L, lite) {
   for (let j = 0; j < ns; j++) for (let i = 0; i < nw; i++) { const q = j * (nw + 1) + i; idx.push(q, q + nw + 1, q + 1, q + 1, q + nw + 1, q + nw + 2); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aRock', new THREE.Float32BufferAttribute(rock, 1)); g.setIndex(idx); g.computeVertexNormals();
+  // (Seen from afar, it has the same streaks of light and shade down it as the gullies to either side: it's so nearly flat, it'd stand out.)
+  if (L.streaks) { const N = g.attributes.normal; for (let i = 0; i < N.count; i++) { const k = L.streaks(pos[i * 3], -pos[i * 3 + 2]) * (1 - Math.min(1, Math.abs(rock[i]))) * N.getY(i); if (k) { const x = N.getX(i) - k, y = N.getY(i), z = N.getZ(i), n = Math.hypot(x, y, z); N.setXYZ(i, x / n, y / n, z / n); } } }
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 0.95, userData: { rock: 'ground' } }));
   m.castShadow = m.receiveShadow = true; m.name = 'ravine';
   return m;
@@ -348,6 +354,18 @@ function berms(L) {
   return out;
 }
 
+// Where a run's only part of a face that goes on much the same past it (mountain.massif.open): canes along both its sides, striped, with a scrap of orange cloth, a little
+// inside where he'd be sent back. (Nothing to be hit.) From across the valley they can't be seen.
+function edges(L) {
+  const R = L.run, at = [], out = new THREE.Group(), out0 = R.bounds.side - 7; out.name = 'edges';
+  for (let s = R.top + 6, i = 0; s < R.finish; s += 17, i++) for (const side of [-1, 1]) { const [x, y] = R.at(s + side * 4, side * (out0 + 2 * Math.sin(i * 2.3 + side))); if (L.slopeAt(x, y) < 1.7 && !L.ravine.face.pit(s, side * out0 - R.centre(s))) at.push([x, y, side, i]); }
+  const cane = new THREE.CylinderGeometry(0.05, 0.065, 3.4, 6, 6).translate(0, 1.5, 0), c = new Float32Array(cane.attributes.position.count * 3), P = cane.attributes.position; for (let i = 0; i < P.count; i++) { const o = Math.round((P.getY(i) + 0.2) / 0.567) % 2; c.set(o ? [1, 0.3, 0.04] : [0.09, 0.07, 0.1], i * 3); } cane.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  const rag = new THREE.PlaneGeometry(0.95, 0.62, 4, 1), Q = rag.attributes.position; for (let i = 0; i < Q.count; i++) Q.setZ(i, 0.09 * Math.sin((Q.getX(i) + 0.47) * 5)); rag.translate(0.5, 2.8, 0); rag.computeVertexNormals();
+  const poles = new THREE.InstancedMesh(cane, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }), at.length), rags = new THREE.InstancedMesh(rag, new THREE.MeshStandardMaterial({ color: '#ff5a14', emissive: '#ff5a14', emissiveIntensity: 0.35, side: THREE.DoubleSide, roughness: 0.8 }), at.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  at.forEach(([x, y, side, i], k) => { q.setFromEuler(e.set(0.05 * Math.sin(i * 1.7), side > 0 ? 0.35 * Math.sin(i) : Math.PI + 0.35 * Math.sin(i), 0.07 * Math.sin(i * 2.9))); m.compose(V(x, y, L.terrainHeight(x, y) + 0.1), q, new THREE.Vector3(1, 1, 1)); poles.setMatrixAt(k, m); rags.setMatrixAt(k, m); });
+  poles.castShadow = true; out.add(chunkInstanced(poles, { maxPer: 40 }), chunkInstanced(rags, { maxPer: 40 })); return out;
+}
+
 // Rocks sticking out of the mountain, off to the sides of the run: only to look at, but near it, they're there to be hit.
 function crags(L, rand, lite) {
   const M = L.course.mountain, R = L.run, out = new THREE.Group(), lists = [[], [], []];
@@ -537,6 +555,16 @@ export function treePlan(L, rand, lite) {
       if ((V.ledges ?? []).some((l) => s > l.at - l.run - 5 && s < l.at + 24 && Math.abs(w - l.across) < l.half + 2.4) || V.rocks.some(([a, b, r]) => Math.hypot(s - a, w - b) < r + 2)) continue;
       if (R.rails.some((r) => { const u = (x - r.x) * r.dx + (y - r.y) * r.dy; return u > -14 && u < r.len + 12 && Math.abs(-(x - r.x) * r.dy + (y - r.y) * r.dx) < 3; })) continue;
       add(x, y, sc, k, s, R.centre(s) + w);
+    }
+  }
+  // The same wood going on out across the mountain, past where he can go: thinner the higher, in stands with open snow between.
+  if (T.beyond) {
+    const { from, to, gap, side: near0, out } = T.beyond, own = rng(T.seed + ' beyond'), step = lite ? gap * 1.35 : gap;
+    for (let s0 = from; s0 < to; s0 += step) for (let w0 = -out; w0 < out; w0 += step) {
+      const s = s0 + (own() - 0.5) * step, w = w0 + (own() - 0.5) * step, k = own() < 0.6 ? 0 : own() < 0.6 ? 1 : 2, sc = 0.6 + own() ** 1.4 * (0.75 + 0.7 * Math.min(1, Math.abs(w0) / 400)), luck = own(); if (Math.abs(w) < near0) continue;
+      const high = (s - from) / (to - from) + 0.16 * Math.sin(w * 0.019 + 2) + 0.1 * Math.sin(w * 0.053), stand = 0.55 + 0.45 * Math.sin(w * 0.023 + 1.7 * Math.sin(s * 0.013)) * Math.sin(s * 0.027 + w * 0.006 + 1);
+      if (luck > Math.min(1, high * 1.7) * stand * (1 - 0.72 * Math.min(1, (Math.abs(w) - near0) / (out - near0)) ** 0.7)) continue; const [x, y] = R.at(s, w); if (L.cragAt(x, y) > 0.15 || Math.hypot(x, y) < TOWN) continue;
+      add(x, y, sc, k, s, w);
     }
   }
   const woods = T.woods ? T.woods.deep + 14 : 0;
