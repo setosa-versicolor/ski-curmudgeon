@@ -18,21 +18,21 @@ import { snowGrain } from './grain.js';
 import { SNOW_UNIFORMS } from './snow/look.js';
 import { iceLook, iceShine } from './snow/ice.js';
 import { lit } from './gpufx.js';
-import { settleSnow } from './snow/settle.js';
+import { settleSnow, layOut } from './snow/settle.js';
 
 // ---------- the snow map ----------
 // A coarse map (2 m; 1 m where there's a banked track to draw) over everywhere he can ski to, and a fine
 // patch (0.5 m) over each jump, so its lip stays sharp, and over a ravine. All in one texture, one above
-// the other: ground height, snow depth, and in a ravine, bare rock (0 to 1; to 2, with no snow lying on it) or ice (0 to -1).
-function bake(L, { x0, y0, s, nx, ny }, data, row0, W) {
+// the other (a very long ravine in two halves, side by side: 4096 is as high as some phones go): ground height, snow depth, and in a ravine, bare rock (0 to 1; to 2, with no snow lying on it) or ice (0 to -1).
+function bake(L, { x0, y0, s, nx, ny, row0, col0 }, data, W) {
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    const x = x0 + i * s, y = y0 + j * s, k = ((row0 + j) * W + i) * 4;
+    const x = x0 + i * s, y = y0 + j * s, k = ((row0 + j) * W + col0 + i) * 4;
     data[k] = L.groundSurface(x, y);
     data[k + 1] = L.snowDepthAt(x, y);
     if (L.layers) { const f = L.run.frame(x, y); data[k + 2] = f.s; data[k + 3] = f.w; }   // (where that is along the run, for looking up its layers)
     else { data[k + 2] = L.rockAt(x, y) * (1 + L.bareAt(x, y)) - L.iceAt(x, y); data[k + 3] = L.ravine?.inside(x, y) ? 1 : 0; }   // (a ravine's snow lies as it is: see settle.js)
   }
-  return { x0, y0, s, nx, ny, row0 };
+  return { x0, y0, s, nx, ny, row0, col0 };
 }
 // (In a park, one long patch over the whole lane.)
 function parkPatch(R) {
@@ -49,12 +49,12 @@ export function bakeSnowMap(L) {
   const span = (k) => { const v = ends.map((p) => p[k]), a = Math.floor(Math.min(...v) / S) * S; return [a, Math.ceil((Math.max(...v) - a) / S) + 1]; };
   const [x0, nx] = span(0), [y0, ny] = span(1), PATCH = 77;
   const parts = [{ x0, y0, s: S, nx, ny }, ...(R.park ? [parkPatch(R)] : R.kickers.map((k) => ({ x0: Math.round(k.x) - 16, y0: Math.round(k.y) - 16, s: 0.5, nx: PATCH, ny: PATCH }))), ...(L.ravine ? [(({ x0, y0, s, nx, ny }) => ({ x0, y0, s, nx, ny }))(L.ravine)] : [])];
-  const W = Math.max(...parts.map((p) => p.nx)), H = parts.reduce((n, p) => n + p.ny, 0), data = new Float32Array(W * H * 4);
+  const [W, H] = layOut(parts), data = new Float32Array(W * H * 4);
   // (On a mountain steeper than loose snow would lie on, it's stuck there all the same, or it would all come down.)
   const { height, radius, steepness } = L.course.mountain, repose = Math.max(0.7, L.layers || L.ravine ? (height * steepness) / radius + 0.3 : 0);
-  let row = 0, ms = 0;
+  let ms = 0;
   const [coarse, ...fine] = parts.map((p) => {
-    const sec = bake(L, p, data, row, W); row += p.ny;
+    const sec = bake(L, p, data, W);
     ms += settleSnow(data, W, sec, { repose, laid: !L.layers }).ms;   // (the snow settles: drifts on the wind, slides off the steep places)
     return sec;
   });
@@ -76,7 +76,7 @@ export function bakeSnowMap(L) {
 function mapSampler({ tex, coarse: C, fine }) {
   return (xz) => {
     const wx = xz.x, wy = xz.y.negate();
-    const v4 = (P) => vec4(P.x0, P.y0, P.s, P.row0), v2 = (P) => vec2(P.nx, P.ny);
+    const v4 = (P) => vec4(P.x0, P.y0, P.s, P.row0), v2 = (P) => vec3(P.nx, P.ny, P.col0);
     let o = v4(C), n = v2(C);
     for (const P of fine) {
       const inP = step(P.x0 + P.s, wx).mul(step(wx, P.x0 + (P.nx - 2) * P.s)).mul(step(P.y0 + P.s, wy)).mul(step(wy, P.y0 + (P.ny - 2) * P.s)).greaterThan(0.5);
@@ -84,7 +84,7 @@ function mapSampler({ tex, coarse: C, fine }) {
     }
     const fx = clamp(wx.sub(o.x).div(o.z), 0, n.x.sub(1.001)), fy = clamp(wy.sub(o.y).div(o.z), 0, n.y.sub(1.001));
     const i = floor(fx), j = floor(fy), u = fx.sub(i), v = fy.sub(j);
-    const at = (di, dj) => textureLoad(tex, ivec2(int(i).add(di), int(j).add(dj).add(int(o.w))));
+    const at = (di, dj) => textureLoad(tex, ivec2(int(i).add(di).add(int(n.z)), int(j).add(dj).add(int(o.w))));
     return mix(mix(at(0, 0), at(1, 0), u), mix(at(0, 1), at(1, 1), u), v);
   };
 }

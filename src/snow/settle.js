@@ -13,7 +13,7 @@
 // ledges and drifts, worked out in mountain.js, where the skis need to know them too).
 //
 // data: the snow map (RGBA floats per cell: ground height, snow depth, rock, settled), W its row length; sec: the
-// section to settle ({ x0, y0, s, nx, ny, row0 }).
+// section to settle ({ x0, y0, s, nx, ny, row0, col0 }).
 const SHELTER_REACH = 30;       // how far upwind (m) something can shelter a spot
 const FALL = 0.4;               // the snowfall on open, level ground (m)
 const COAT = 0.06;              // what clings even to the steepest bank
@@ -31,10 +31,21 @@ function noise(x, y) {
 }
 const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
+// Where in the snow map each part goes. (Returns how wide, and how high, that makes it.)
+const HIGHEST = 4096, LAP = 6;
+export function layOut(parts) {
+  if (parts.reduce((n, p) => n + p.ny, 0) > HIGHEST) {
+    const i = parts.reduce((b, p, k) => (p.ny > parts[b].ny ? k : b), 0), p = parts[i], n = Math.ceil((p.ny + LAP) / 2);   // (its halves overlap, or there'd be a seam between them)
+    parts.splice(i, 1); let row = 0; for (const q of parts) { q.row0 = row; q.col0 = 2 * p.nx; row += q.ny; }
+    parts.push({ ...p, ny: n, row0: 0, col0: 0 }, { ...p, y0: p.y0 + (p.ny - n) * p.s, ny: n, row0: 0, col0: p.nx });
+  } else { let row = 0; for (const q of parts) { q.row0 = row; q.col0 = 0; row += q.ny; } }
+  return [Math.max(...parts.map((p) => p.col0 + p.nx)), Math.max(...parts.map((p) => p.row0 + p.ny))];
+}
+
 export function settleSnow(data, W, sec, { wind = 200, repose = 0.7, iters = 3000, laid = false } = {}) {
-  const { x0, y0, s, nx, ny, row0 = 0 } = sec, N = nx * ny;
+  const { x0, y0, s, nx, ny, row0 = 0, col0 = 0 } = sec, N = nx * ny;
   const t0 = performance.now();
-  const at = (i, j) => ((row0 + j) * W + i) * 4;
+  const at = (i, j) => ((row0 + j) * W + col0 + i) * 4;
   const g = new Float32Array(N), d = new Float32Array(N), kind = new Uint8Array(N), OPEN = 0, FIXED = 1;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, q = at(i, j);

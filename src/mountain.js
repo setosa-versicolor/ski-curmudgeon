@@ -38,8 +38,9 @@
 //             long a ramp up to it (0: none), box: a wide flat one
 //   ravine    a gorge cut into the mountain, see carve() below. Down it, `across` is measured from
 //             the middle of its winding floor. (Not together with a track or a park.)
-//   trees     the forest: glades, trees standing on a ravine's floor ({ from, to, gap: about how far apart }); how many, how wide a way it leaves for the run (clear: metres each side
-//             of the line), the band of it (from s to s, side: metres out) whose trees he can ski
+//   trees     the forest: glades, trees standing on a ravine's floor ({ from, to, gap: about how far apart; ways: [[[s, across]]], and room: how far each side of those there are none; out: how far
+//             out they go, if it's past the edges of the floor });
+//             how many, how wide a way it leaves for the run (clear: metres each side of the line, or [[s, metres]]), the band of it (from s to s, side: metres out) whose trees he can ski
 //             into, and a view kept open through it (from one point to another); and woods, thicker
 //             ones along the track (gap: about how far apart, deep: how far out they go); rooms, places where they
 //             stand farther back ([from, to, how far out])
@@ -104,7 +105,7 @@ const noise = (x, y) => {
 //   rolls    how high the snow lies in pillows, soft lumps some 11 m apart, [s, metres] points
 //   snow     how deep the snow on the floor is, [s, metres] points (0.4 all the way down, if it's not given)
 //   ice      where it's blown and frozen hard: { from, to }, in patches across the floor
-//            (or all of it, a sheet this many metres each side of `across`: sheet)
+//            (or all of it, a sheet this many metres each side of `across`: sheet; ragged: how uneven its edges are, 0 to 1, with snow lying on it here and there)
 //   rocks    boulders on the floor: [s, across, radius]
 //   band     how much of the mountain is worked out finely: { from, to (s), side (metres) }
 //   face     a mountain face to find a way down, not sunk into it at all: cliffs, chasms, rubble, and the ways through them (face.js)
@@ -140,7 +141,8 @@ function carve(V, R, land, logs, id) {
   // How icy it is, 0 to 1.
   const frozen = (x, y, s, a, w) => {
     if (!V.ice) return 0; let k = 0, sheet = 0;
-    for (const z of V.ice ?? []) { const here = smooth(z.from, z.from + 12, s) * (1 - smooth(z.to - 10, z.to, s)); if (z.sheet) sheet = Math.max(sheet, here * (1 - smooth(z.sheet - 3, z.sheet + 1.5, Math.abs(w - z.across) + 3 * (noise(x / 7 + 5, y / 7) - 0.5)))); else k = Math.max(k, here); }
+    for (const z of V.ice ?? []) { const here = smooth(z.from, z.from + 12, s) * (1 - smooth(z.to - 10, z.to, s)); if (z.ragged) { const g = z.ragged, q = w - z.across + 26 * (noise(x / 24 + 7, y / 24) - 0.5) * g, e = s + 44 * (noise(x / 15, y / 60 + 3) - 0.5) * g; sheet = Math.max(sheet, smooth(z.from, z.from + 9, e) * (1 - smooth(z.to - 9, z.to, e)) * (1 - smooth(z.sheet - 2.5, z.sheet + 1.5, Math.abs(q) + 7 * (noise(x / 5 + 5, y / 9) - 0.5) * g)) * (1 - 0.85 * smooth(0.66, 0.78, 0.7 * noise(x / 6 + 31, y / 17) + 0.3 * noise(x / 2.1, y / 5)))); }
+      else if (z.sheet) sheet = Math.max(sheet, here * (1 - smooth(z.sheet - 3, z.sheet + 1.5, Math.abs(w - z.across) + 3 * (noise(x / 7 + 5, y / 7) - 0.5)))); else k = Math.max(k, here); }
     return Math.max(sheet, k && k * (1 - smooth(half(s) - 1, half(s) + 2, a)) * smooth(0.18, 0.42, 0.7 * noise(x / 4.5, y / 11) + 0.3 * noise(x / 1.6 + 9, y / 4)));
   };
   const shape = (x, y) => {

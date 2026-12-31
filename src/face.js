@@ -4,16 +4,18 @@
 // across from the middle (a, + to the skier's left; the middle is the ravine's path). Nothing on it is quite straight, or
 // evenly spaced, or squared off: it's all pushed about by noise, but not so far as to spoil a way that goes.
 //
+//   zero    how far down the run everything here is counted from: above that it's below 0. (What's further up can be added to without moving what isn't.)
 //   bands   cliffs right across: { at, lip: [[a, m]] how much farther down its edge is there, high: [[a, m]] how high it stands there (0: a
 //           way through), run: over how many metres above the edge the ground rises to it, bow: how much of that is near the edge }.
 //           The ground stands up to the edge and is back where it was below it: so from above all he sees is the edge
 //           (out: how far across it begins to break up, if not two thirds of the way along it)
 //   belts   broad belts of buttresses, each with a crack or more through it from top to bottom: { from, to, high, tall: [[a, k]] how much of that it is there; cracks: [{
 //           across: [[s, a]] where it goes, half: [[s, m]] how wide it is (each way), floor: [[s, m]] how much lower (or higher) than the open slope its floor is }] }
-//   chasms  { at, wide, deep, up: how far the snow curls up to the near side, over `run` metres, side: how far it goes each way,
+//   chasms  { at, wide (or [[a, m]], wider in one place than another), deep, up: how far the snow curls up to the near side, over `run` metres, side: how far it goes each way,
 //           across: where its middle is, if not on the path; ice: it's a crevasse, in a glacier: blue inside, and pinched out at its ends;
 //           bend, slant: how much farther down it is out at its ends, and at its left end than its right (m);
-//           plank: { across, half }, a fin of snow left standing across it (there's a dip in the edge at its head: it can be found from above), back: how far above it he's put back }
+//           plank: { across, half }, a fin of snow left standing across it (there's a dip in the edge at its head: it can be found from above), islands: what's left standing in it: [{ across, half, from, to: how
+//           far beyond the near side it reaches (m), up: how far the snow curls up to its lower end, lean: how far across it goes for each metre down }], jag: how far its edges wander, besides (m), back: how far above it he's put back }
 //   tilt    how all of it's tipped: [[s, metres farther down for each across]]. Every place in it (but these) is given as if it weren't: down() and up() go between
 //   aretes  knife-edges, running down it: { from, to, across: [[s, a]], high: [[s, m]], half: how wide the snow along the top is (each way) }
 //   clear   where no lesser cliffs are to stand, off to the sides: [[from, to, a, a]]
@@ -39,9 +41,9 @@ export const bends = (P) => (a) => { if (a <= P[0][0]) return P[0][1]; for (let 
 // noise: (x, y) to 0…1. side: how far out it all goes; by there it's back to the open slope.
 export function buildFace(F, id, noise, side, end) {
   // Nothing lies square across it: it's all tipped, one way here and another there. (F.tilt.) down: how far down it the place really at s counts as; up: and back.
-  const tilt = bends(F.tilt ?? [[0, 0]]), down = (s, a) => s + tilt(s) * a, up = (t, a) => { let s = t; for (let i = 0; i < 24; i++) s = t - tilt(s) * a; return s; };
+  const zero = F.zero ?? 0, tilt = bends(F.tilt ?? [[0, 0]]), down = (s, a) => s - zero + tilt(s - zero) * a, up = (t, a) => { let s = t; for (let i = 0; i < 24; i++) s = t - tilt(s) * a; return s + zero; };
   const n0 = (x, y) => noise(x, y) - 0.5, rough2 = (x, y) => n0(x, y) + 0.5 * n0(x * 2.1 + 17, y * 2.1 + 5), spur = (x, y) => 1 - Math.abs(2 * noise(x, y) - 1);
-  const bands = (F.bands ?? []).map((b) => ({ bow: 1.7, ...b, lip: bends(b.lip ?? [[0, 0]]), high: bends(b.high), out: b.out ? b.out * 1.6 : Math.max(...b.high.map(([a]) => Math.abs(a))) })), chasms = (F.chasms ?? []).map((g) => ({ across: 0, bend: 0, slant: 0, ...g, lo: g.at - g.run - 6 - Math.abs(g.bend ?? 0) - Math.abs(g.slant ?? 0), hi: g.at + g.wide + 6 + Math.abs(g.bend ?? 0) + Math.abs(g.slant ?? 0) })), swells = (F.swells ?? []).map((q) => ({ ...q, across: bends(q.across) })), rubble = F.rubble ?? [], drifts = F.drifts ?? [], ribs = F.ribs ?? [], belts = (F.belts ?? []).map((b) => ({ ...b, tall: bends(b.tall ?? [[0, 1]]), cracks: b.cracks.map((c) => ({ across: bends(c.across ?? [[0, 0]]), half: bends(c.half), floor: bends(c.floor) })) })), aretes = (F.aretes ?? []).map((r) => ({ ...r, across: bends(r.across), high: bends(r.high) })), mid = F.mid ?? (() => 0);
+  const bands = (F.bands ?? []).map((b) => ({ bow: 1.7, ...b, lip: bends(b.lip ?? [[0, 0]]), high: bends(b.high), out: b.out ? b.out * 1.6 : Math.max(...b.high.map(([a]) => Math.abs(a))) })), chasms = (F.chasms ?? []).map((c) => (Array.isArray(c.wide) ? { ...c, wide: Math.max(...c.wide.map((p) => p[1])), narrow: bends(c.wide) } : c)).map((g) => ({ across: 0, bend: 0, slant: 0, ...g, lo: g.at - g.run - 6 - (g.jag ?? 0) - Math.abs(g.bend ?? 0) - Math.abs(g.slant ?? 0), hi: g.at + g.wide + 6 + (g.jag ?? 0) + Math.abs(g.bend ?? 0) + Math.abs(g.slant ?? 0) })), swells = (F.swells ?? []).map((q) => ({ ...q, across: bends(q.across) })), rubble = F.rubble ?? [], drifts = F.drifts ?? [], ribs = F.ribs ?? [], belts = (F.belts ?? []).map((b) => ({ ...b, tall: bends(b.tall ?? [[0, 1]]), cracks: b.cracks.map((c) => ({ across: bends(c.across ?? [[0, 0]]), half: bends(c.half), floor: bends(c.floor) })) })), aretes = (F.aretes ?? []).map((r) => ({ ...r, across: bends(r.across), high: bends(r.high) })), mid = (s) => (F.mid ? F.mid(s + zero) : 0);
   // (What lies within how far down, so that the rest needn't be asked.)
   for (const b of bands) { const l = Array.from({ length: 2 * side + 1 }, (_, i) => b.lip(i - side)); b.lo = b.at + Math.min(...l) - b.run - 4; b.hi = b.at + Math.max(...l) + 8; }
   for (const z of rubble) { const b = z.of == null ? null : bands[z.of]; z.lo = b ? b.lo + b.run + z.from - 6 : z.from - 4; z.hi = b ? b.hi + z.to * 1.35 + 3 : z.to * 1.35 + 3; }
@@ -59,7 +61,8 @@ export function buildFace(F, id, noise, side, end) {
     let k = 0;
     for (const z of rubble) {
       if (s < z.lo || s > z.hi || a < z.across[0] - 4 || a > z.across[1] + 4) continue;
-      const p = z.of == null ? s : past(bands[z.of], s, a); if (p < z.from - 3 || p > z.to * 1.35) continue; const u = (p - z.from) / (z.to - z.from);
+      if (z.of == null) { const x = (2 * a - z.across[0] - z.across[1]) / (z.across[1] - z.across[0]), y = (2 * s - z.from - z.to) / (z.to - z.from), n = Math.min(1, 9 / (z.across[1] - z.across[0])); k = Math.max(k, smooth(1.08, 0.9, (Math.abs(x) ** 2.4 + Math.abs(y) ** 2.4) ** (1 / 2.4) + (0.35 + 0.5 * n) * n0(a / 6 + z.from, s / 9) + 0.45 * n0(a / 2.4, s / 3.3 + z.to))); continue; }
+      const p = past(bands[z.of], s, a); if (p < z.from - 3 || p > z.to * 1.35) continue; const u = (p - z.from) / (z.to - z.from);
       const q = a + 2.4 * smooth(0.15, 0.7, u) * n0(p / 5, z.across[0]) * 2, reach = 0.72 + 1.1 * n0(a / 5.5 + z.across[0], 4.4) + 0.5 * n0(a / 1.9, 9.2), v = u / Math.max(z.solid ? 1 : 0.42, reach + 0.18), wide = Math.min(q - z.across[0], z.across[1] - q);
       k = Math.max(k, smooth(0, 0.05, u) * smooth(-0.8, 0.8, wide) * smooth(0.36, 0.5, 1.2 - v + 0.75 * rough2(a / 2.6, s / 4.4)));
     }
@@ -70,8 +73,10 @@ export function buildFace(F, id, noise, side, end) {
   const crack = (b, s, a) => { let m = 1e9; for (let i = 0; i < b.cracks.length; i++) m = Math.min(m, beside(b.cracks[i], i, s, a)); return m; };
   const edges = (g, s, a) => {
     if (g.ice) { const d = (a - g.across) / g.side, k = 1 - Math.abs(d) ** 3, at = g.at + g.bend * d * d + g.slant * d + 3 * n0(a / 9 + g.at, 1.3) + 1.2 * n0(a / 2.6, g.at); return k <= 0 ? { u: -1e3, v: -1e3 } : { u: s - at, v: at + g.wide * k + 1.6 * n0(a / 5, g.at + 4) - s, k }; }
-    const from = g.at + 5 * n0(a / 7.5 + g.at, 1.3) + 1.6 * n0(a / 2.2, 6.1), to = g.at + g.wide + 4 * n0(a / 6.5 + g.at, 21.3) + 1.6 * n0(a / 2, 16.1); return { u: s - from, v: to - s }; };
-  const cut = (s, a) => { let d = 0; for (const g of chasms) { if (s < g.lo || s > g.hi) continue; const { u, v } = edges(g, s, a); if (u > 0 && v > 0) { const p = g.plank; d = Math.max(d, g.deep * smooth(0, 0.8, u) * smooth(0, 0.9, v) * (g.ice ? 1 : 1 - smooth(g.side - 3, g.side + 4, Math.abs(a - g.across) + 3 * n0(s / 4, 2))) * (p ? smooth(p.half, p.half + 1.1, Math.abs(a - p.across - 1.6 * (noise(u / 6, 40) - 0.5)) + 0.7 * n0(u / 1.7, 44)) : 1)); } } return d; };
+    const jag = (g.jag ?? 0) * n0(a / 17 + g.at, 2.6), from = g.at + jag + 5 * n0(a / 7.5 + g.at, 1.3) + 1.6 * n0(a / 2.2, 6.1), to = jag * 0.4 + (g.jag ?? 0) * 0.5 * n0(a / 13, g.at + 8) + g.at + (g.narrow ? g.narrow(a) : g.wide) + 4 * n0(a / 6.5 + g.at, 21.3) + 1.6 * n0(a / 2, 16.1); return { u: s - from, v: to - s }; };
+  // (How far on to what's left standing in one, 0 to 1.)
+  const isle = (i, u, a) => { const m = (i.from + i.to) / 2, x = (a - i.across - (i.lean ?? 0) * (u - m)) / i.half, y = (u - m) / (i.to - m); return Math.abs(x) > 1.6 || Math.abs(y) > 1.6 ? 0 : smooth(1.12, 0.96, (Math.abs(x) ** 2.6 + Math.abs(y) ** 2.6) ** (1 / 2.6) + 0.42 * n0(a / 4.1 + i.from, u / 4.6) + 0.16 * n0(a / 1.4, u / 1.5)); };
+  const cut = (s, a) => { let d = 0; for (const g of chasms) { if (s < g.lo || s > g.hi) continue; const { u, v } = edges(g, s, a); if (u > 0 && v > 0) { const p = g.plank; d = Math.max(d, g.deep * smooth(0, 0.8, u) * smooth(0, 0.9, v) * (g.ice ? 1 : 1 - smooth(g.side - 3, g.side + 4, Math.abs(a - g.across) + 3 * n0(s / 4, 2))) * (p ? smooth(p.half, p.half + 1.1, Math.abs(a - p.across - 1.6 * (noise(u / 6, 40) - 0.5)) + 0.7 * n0(u / 1.7, 44)) : 1) * (g.islands ? 1 - g.islands.reduce((m, i) => Math.max(m, isle(i, u, a)), 0) : 1)); } } return d; };
   const face = {
     loose: F.loose ?? null, lines: F.lines ?? [], marks: F.marks ?? [], backs: F.backs ?? [], bands, chasms, rubble: rough, past,
     // How much higher the ground stands there than the open slope would.
@@ -86,7 +91,7 @@ export function buildFace(F, id, noise, side, end) {
         // (Its face isn't sheer all the way down: here and there it stands on a foot.)
         const foot = smooth(0.52, 0.7, noise(a / 4.4 + b.at, 31)) * 0.35, len = 1 + 1.8 * foot; up += h * (u <= 0 ? ((u + b.run) / b.run) ** b.bow : u < 1 ? 1 - u * (1 - foot) : Math.max(0, foot * (1 - (u - 1) / len)));
       }
-      for (const g of chasms) { if (s < g.lo || s > g.hi) continue; const { u, v, k } = edges(g, s, a); if (u > -g.run && v > 0) up += g.up * (g.plank ? 0.2 + 0.8 * smooth(g.plank.half * 0.6, g.plank.half + 2.4, Math.abs(a - g.plank.across)) : 1) * (g.ice ? smooth(0, 0.5, k) : 1 - smooth(g.side - 4, g.side + 6, Math.abs(a - g.across))) * (u <= 0 ? ((u + g.run) / g.run) ** 2 : 1 - u / Math.max(1, u + v)); }
+      for (const g of chasms) { if (s < g.lo || s > g.hi) continue; const { u, v, k } = edges(g, s, a); if (u > -g.run && v > 0) up += g.up * (g.plank ? 0.2 + 0.8 * smooth(g.plank.half * 0.6, g.plank.half + 2.4, Math.abs(a - g.plank.across)) : 1) * (g.ice ? smooth(0, 0.5, k) : 1 - smooth(g.side - 4, g.side + 6, Math.abs(a - g.across))) * (u <= 0 ? ((u + g.run) / g.run) ** 2 : 1 - u / Math.max(1, u + v)); if (g.islands && u > 0 && v > 0) for (const i of g.islands) up += (i.up ?? 0) * isle(i, u, a) * clamp01((u - i.from) / (i.to - i.from)) ** 2; }
       for (const q of swells) if (s > q.from && s < q.to) { const d = Math.abs(a - q.across(s)) / q.wide, end = Math.min(30, (q.to - q.from) / 2); if (d < 1) up += q.high * (1 - d * d) ** 2 * smooth(q.from, q.from + end, s) * (1 - smooth(q.to - end, q.to, s)); }
       up += rib(s, a) + arete(s, a);
       for (const o of near(s)) { const d = Math.abs(a - o.w) / o.wide; if (d >= 1) continue; const u = s - o.s - o.lean * (a - o.w) - o.wide * 0.35 * n0(a / 4.5, o.s) - 1.4 * n0(a / 1.6, o.s), h = o.high * (1 - d * d) * (0.75 + 0.5 * noise(a / 3.4, o.s + 9)); if (u > -o.run && u < o.steep) up += h * (u <= 0 ? ((u + o.run) / o.run) ** 2 : 1 - u / o.steep); }
@@ -102,15 +107,15 @@ export function buildFace(F, id, noise, side, end) {
     clings: (s, a) => smooth(0.4, 1.4, rib(s, a)),
     // Where the rock's ice instead: in a crevasse. (0 to 1)
     icy(s, a) { let k = 0; for (const g of chasms) if (g.ice && s > g.lo && s < g.hi) { const { u, v } = edges(g, s, a); k = Math.max(k, smooth(-1.6, -0.6, u) * smooth(-1.6, -0.6, v)); } return k; },
-    rubbly: ({ s, w }) => { const a = w - mid(s); return rough(down(s, a), a); },
+    rubbly: ({ s, w }) => { const a = w - mid(s - zero); return rough(down(s, a), a); },
     // Is that down a chasm? (Which one.)
     pit: (s, a) => chasms.find((g) => { const { u, v } = edges(g, s, a); return u > 0 && v > 0 && cut(s, a) > 4; }) ?? null,
   };
   // Lesser cliffs all about, off to the sides, where the rock breaks through: each flush with the snow above it, and sheer below.
   const lone = [], pick = rng(`${id} rocks`), rows = [];
-  for (let i = 0; i < 1200 && lone.length < (end - 60) * 0.092; i++) { const s = 34 + pick() * (end - 66), w = (pick() < 0.5 ? -1 : 1) * (47 + pick() ** 0.8 * (side - 54)), high = 2.5 + pick() ** 2 * 9, wide = high * (1.1 + pick() * 1.6) + 3; if (Math.abs(w) - wide < 41 || belts.some((b) => s > b.from - 20 && s < b.to + 25) || (F.clear ?? []).some(([s0, s1, a0, a1]) => s > s0 && s < s1 && w + wide > a0 && w - wide < a1)) continue; lone.push({ s, w, high, wide, run: high * 2.2 + 3, steep: 1 + high * 0.3, lean: (pick() - 0.5) * 1.1 }); }
-  for (const o of lone) for (let k = Math.floor((o.s - o.run - o.wide * 1.2) / 16); k <= (o.s + o.steep + o.wide * 1.2) / 16; k++) (rows[k] ??= []).push(o);
-  const none = [], near = (s) => rows[Math.floor(s / 16)] ?? none;
+  for (let i = 0; i < 2000 && lone.length < (end - 60) * 0.092; i++) { const s = 34 - zero + pick() * (end - 66), w = (pick() < 0.5 ? -1 : 1) * (47 + pick() ** 0.8 * (side - 54)), high = 2.5 + pick() ** 2 * 9, wide = high * (1.1 + pick() * 1.6) + 3; if (Math.abs(w) - wide < 41 || belts.some((b) => s > b.from - 20 && s < b.to + 25) || (F.clear ?? []).some(([s0, s1, a0, a1]) => s > s0 && s < s1 && w + wide > a0 && w - wide < a1)) continue; lone.push({ s, w, high, wide, run: high * 2.2 + 3, steep: 1 + high * 0.3, lean: (pick() - 0.5) * 1.1 }); }
+  for (const o of lone) for (let k = Math.max(0, Math.floor((o.s + zero - o.run - o.wide * 1.2) / 16)); k <= (o.s + zero + o.steep + o.wide * 1.2) / 16; k++) (rows[k] ??= []).push(o);
+  const none = [], near = (s) => rows[Math.floor((s + zero) / 16)] ?? none;
   // The buttresses: a jumble of spurs and gullies, up out of the slope in steps, and off again lower down in others. c: m from the crack.
   function buttress(belt, s, w, c) {
     const near = smooth(26, 8, c), q = w + 9 * n0(s / 26, w / 30), r = spur(q / 21 + 4, s / 95) * 0.7 + spur(q / 8.5, s / 42) * 0.3, top = belt.from + 60 * n0(q / 27, 1.1) + 20 * n0(q / 6.5, 2.7) - 14 * near;
@@ -135,10 +140,11 @@ export function buildFace(F, id, noise, side, end) {
     return Math.max(0, top);
   }
   // The boulders lying in the rubble: [s, a, radius], the same every time.
-  const rand = rng(`${id} rubble`); face.boulders = [];
-  for (const z of rubble) for (let s = z.from + 1; s < z.to * 1.3; s += 4.4) for (let a = z.across[0] + 1; a < z.across[1] - 0.5; a += 4.6) { const q = rand(), r = 0.7 + rand() ** 2 * 1.3, w = a + (rand() - 0.5) * 3.8, b = bands[z.of], p = s + rand() * 3.6 + (b ? b.at + b.lip(w) : 0); if (q > 0.3 && w > z.across[0] + r * 0.6 && w < z.across[1] - r * 0.6 && rough(p, w) > 0.6) face.boulders.push([up(p, w), w, r]); }
+  // (Each patch by its own chances: one can be changed without shuffling the boulders in all the rest.)
+  face.boulders = []; let rand = null;
+  for (const z of rubble) { rand = rng(`${id} rubble ${z.of ?? 'x'} ${z.across}`); for (let s = z.from + 1, end = z.of == null ? z.to : z.to * 1.15; s < end; s += 4.4) for (let a = z.across[0] + 1; a < z.across[1] - 0.5; a += 4.6) { const q = rand(), r = 0.7 + rand() ** 2 * 1.3, w = a + (rand() - 0.5) * 3.8, b = bands[z.of], p = s + rand() * 3.6 + (b ? b.at + b.lip(w) : 0); if (q > 0.3 && w > z.across[0] + r * 0.6 && w < z.across[1] - r * 0.6 && rough(p, w) > 0.6) face.boulders.push([up(p, w), w, r]); } }
   for (const k of ['lift', 'drift', 'stony', 'clings', 'icy', 'pit', 'rubble', 'cut']) { const f = face[k]; face[k] = (s, a) => f(down(s, a), a); }
-  return Object.assign(face, { down, up, marks: face.marks.map((m) => ({ ...m, at: up(m.at, m.across) })) });
+  return Object.assign(face, { zero, down, up, marks: face.marks.map((m) => ({ ...m, at: up(m.at, m.across) })) });
 }
 
 // Which ways he takes, as he goes. (told: called with each of them he makes.)

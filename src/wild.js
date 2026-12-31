@@ -39,8 +39,8 @@ export class Wild {
   // On a steep face the snow he cuts loose comes down after him: the harder he turns, the more of it. It runs down the hollows,
   // and spares the ribs between them.
   cut(dt, sp) {
-    const { player, L } = this.ctx, F = L.ravine.face?.loose, s = this.run.skis.s, P = player.pos; if (!F || sp < 3) return;
-    const q = L.run.frame(P.x, P.y).s; if (q < F.from || q > F.to) return;
+    const { player, L } = this.ctx, F = L.ravine.face?.loose, zero = L.ravine.face?.zero ?? 0, s = this.run.skis.s, P = player.pos; if (!F || sp < 3) return;
+    const q = L.run.frame(P.x, P.y).s - zero; if (q < F.from || q > F.to) return;
     this.owed = (this.owed ?? 0) + dt * F.much * Math.min(1.6, (sp / 15) * (0.45 + Math.abs(s.steer ?? 0) + (s.plough ?? 0)));
     if (this.slab === null && F.slab && q > F.slab.at) this.release(F.slab, L.run.frame(P.x, P.y).w);
     if (this.owed < 0.5) return; const back = 6 + Math.random() * 5; this.slide.pour(P.x - (this.v.x / sp) * back + (Math.random() - 0.5) * 3, P.y - (this.v.y / sp) * back + (Math.random() - 0.5) * 3, this.owed, this.v.x * 0.7, this.v.y * 0.7, 2.6);
@@ -49,9 +49,9 @@ export class Wild {
 
   // And before long the whole slope above him goes: down every hollow near him at once.
   release(B, w) {
-    const { L, sound, player } = this.ctx, R = L.run, s = B.from + 22, z = (a) => L.terrainHeight(...R.at(s, a)), from = [];
+    const { L, sound, player } = this.ctx, R = L.run, top = B.from + L.ravine.face.zero, s = top + 22, z = (a) => L.terrainHeight(...R.at(s, a)), from = [];
     for (let a = -L.ravine.half(s) + 3; a < L.ravine.half(s) - 3; a += 0.5) if (z(a) < z(a - 0.5) && z(a) <= z(a + 0.5) && z(a) < Math.max(z(a - 8), z(a + 8)) - 1 && a - (from.at(-1) ?? -99) > 6) from.push(a);
-    this.slab = { ...B, from: from.sort((a, b) => Math.abs(a - w) - Math.abs(b - w)).slice(0, this.ctx.lite ? 3 : 4), s: B.from, t: 0 };
+    this.slab = { ...B, from: from.sort((a, b) => Math.abs(a - w) - Math.abs(b - w)).slice(0, this.ctx.lite ? 3 : 4), s: top, t: 0 };
     sound?.crack?.(1); sound?.crump?.(1); player.camShake = 1; this.quiet = 0; this.say('slab', 'WHOOMPH! It’s ALL going! Get up on a rib!', 'There it goes again! Up on a rib!', 'WHOOMPH!');
   }
   slabs(dt) {

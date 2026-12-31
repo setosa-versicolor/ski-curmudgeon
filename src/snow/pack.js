@@ -54,7 +54,7 @@ export async function makePack(renderer, map, L, { lite = false, slide = null } 
   B.layers = buffer(lay.byteLength); device.queue.writeBuffer(B.layers, 0, lay);
   const course = new Float32Array(8 + 24 * 8), patches = [map.coarse, ...map.fine].slice(0, 24);
   course.set([patches.length, L.layers ? 0 : 1, 0, 0, Y.ns, Y.nw, Y.dw, L.layers ? 1 : 0]);
-  patches.forEach((p, i) => course.set([p.x0, p.y0, p.s, p.row0, p.nx, p.ny, 0, 0], 8 + i * 8));
+  patches.forEach((p, i) => course.set([p.x0, p.y0, p.s, p.row0, p.nx, p.ny, p.col0, 0], 8 + i * 8));
   if (slide) B.slid = buffer(16, UNIFORM);
   B.course = buffer(course.byteLength, UNIFORM); device.queue.writeBuffer(B.course, 0, course);
 

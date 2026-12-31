@@ -10,11 +10,12 @@ import { chunkInstanced } from './chunks.js';
 import { park } from './park.js';
 import { buildApex } from './apex.js';
 import { offTheLine } from './lamp.js';
+import { bends } from './face.js';
 
 export function buildScenery(L, { lite }) {
   const scene = new THREE.Group(), snow = applySnowLook(), rand = rng(L.course.trees.seed);
   const { list, near } = treePlan(L, rand, lite);
-  scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), mountains(rand, lite));
+  scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), mountains(rand, lite, L.course.mountain));
   if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`), lite));
   if (L.course.mountain.crags) scene.add(crags(L, rng(`${L.course.id} crags`), lite));
   if (L.ravine?.roof) scene.add(cave(L, lite));
@@ -33,7 +34,7 @@ export function buildScenery(L, { lite }) {
 // The ground, coarsely, out to the far peaks. (Close by, the snow cover is drawn over it: gpusnow.js.)
 function ground(L, snow, lite) {
   // (Farther out behind a mountain that stands farther back.)
-  const SIZE = 4600, N = lite ? 300 : 460, back = Math.max(0, Math.ceil(((L.course.mountain.peak[1] - 1400) * N) / SIZE)) * (L.course.mountain.massif ? 1 : 0), plane = new THREE.PlaneGeometry(SIZE, SIZE + (back * SIZE) / N, N, N + back).rotateX(-Math.PI / 2).translate(0, 0, (-back * SIZE) / N / 2), P = plane.attributes.position;
+  const SIZE = 4600, N = lite ? 300 : 460, back = Math.max(0, Math.ceil(((L.course.mountain.peak[1] + 0.45 * L.course.mountain.radius - SIZE / 2) * N) / SIZE)) * (L.course.mountain.massif ? 1 : 0), plane = new THREE.PlaneGeometry(SIZE, SIZE + (back * SIZE) / N, N, N + back).rotateX(-Math.PI / 2).translate(0, 0, (-back * SIZE) / N / 2), P = plane.attributes.position;
   for (let i = 0; i < P.count; i++) P.setY(i, L.landHeight(P.getX(i), -P.getZ(i)));
   const packed = L.run.track || L.run.park, g = packed ? finer(L, plane, SIZE / N, lite ? 9 : 8) : plane;
   g.computeVertexNormals();
@@ -498,7 +499,7 @@ export function treePlan(L, rand, lite) {
   const R = L.run, T = L.course.trees, count = lite ? Math.round(T.count * 0.43) : T.count, TOWN = 229;
   const clearing = (x, y) => Math.sin(x * 0.011 + 1.3) * Math.sin(y * 0.013 + 0.7) + 0.4 * Math.sin(x * 0.031 - y * 0.027) > 0.75;
   const [[vx, vy], [tx, ty]] = T.view, vl = Math.hypot(tx - vx, ty - vy), ux = (tx - vx) / vl, uy = (ty - vy) / vl;
-  const list = [], near = [];
+  const list = [], near = [], clear = Array.isArray(T.clear) ? bends(T.clear) : () => T.clear;
   const add = (x, y, sc, k, s, w) => {
     const z = L.ravine?.inside(x, y) ? L.terrainHeight(x, y) : L.landHeight(x, y);
     list.push([x, y, z, sc, k]);
@@ -526,8 +527,11 @@ export function treePlan(L, rand, lite) {
   // (Not on rock or ice, nor in the way of a log, nor just over, or just under, a drop or a rock to jump off.)
   if (T.glades) {
     const V = L.ravine, own = rng(T.seed + ' glades');
-    for (const { from, to, gap } of T.glades) for (let s0 = from, row = 0; s0 < to; s0 += gap, row++) for (let w0 = -V.half(s0) + (row % 2) * gap / 2; w0 < V.half(s0); w0 += gap) {
-      const s = s0 + (own() - 0.5) * gap * 0.5, w = w0 + (own() - 0.5) * gap * 0.5, [x, y] = R.at(s, R.centre(s) + w), k = own() < 0.6 ? 0 : own() < 0.6 ? 1 : 2, sc = 0.55 + own() * 0.5;
+    for (const { from, to, gap, ways = [], room, out } of T.glades) for (let s0 = from, row = 0; s0 < to; s0 += gap, row++) for (let wide = out ?? V.half(s0), w0 = -wide + (row % 2) * gap / 2; w0 < wide; w0 += gap) {
+      const s = s0 + (own() - 0.5) * gap * 0.5, w = w0 + (own() - 0.5) * gap * 0.5, [x, y] = R.at(s, R.centre(s) + w), k = own() < 0.6 ? 0 : own() < 0.6 ? 1 : 2, far = out ? Math.max(0, (Math.abs(w) - 40) / (out - 40)) : 0, sc = 0.55 + own() * (0.5 + 1.3 * far);
+      // (A wood that goes on past the run's edges has none of its own: it straggles out, up the hill and to the sides.)
+      if (out && own() < 0.75 * far ** 2 + 0.95 * Math.max(0, 1 - (s - from) / (46 + 40 * Math.sin(w * 0.043 + 1) + 22 * Math.sin(w * 0.117)))) continue;
+      if (ways.some((q) => Math.abs(w - bends(q)(V.face ? V.face.down(s, w) + V.face.zero : s)) < room + KINDS[k].r * sc)) continue;
       if (L.course.night && offTheLine(L.course.night.way, s, w) < 3 + KINDS[k].r * sc) continue;   // (there's a way through)
       if (own() < 0.12 || L.rockAt(x, y) > 0.1 || L.iceAt(x, y) > 0.1 || V.drops.some((d) => s > d.at - 16 && s < d.at + 34)) continue;
       if ((V.ledges ?? []).some((l) => s > l.at - l.run - 5 && s < l.at + 24 && Math.abs(w - l.across) < l.half + 2.4) || V.rocks.some(([a, b, r]) => Math.hypot(s - a, w - b) < r + 2)) continue;
@@ -541,7 +545,7 @@ export function treePlan(L, rand, lite) {
     if (rand() < Math.max(0, (r - 700) / 1400) * 0.6) continue;   // (thinner toward the horizon)
     if (r < TOWN || clearing(x, y)) continue;
     const { s, w } = R.frame(x, y);
-    if (s > -30 && s < R.len + 60 && Math.abs(w - R.centre(s)) < T.clear) continue;
+    if (s > -30 && s < R.len + 60 && Math.abs(w - R.centre(s)) < clear(s)) continue;
     if (woods && s > T.band[0] && s < T.band[1] && Math.abs(w) < woods) continue;
     if (T.top && L.landHeight(x, y) > T.top * (0.55 + 0.45 * rand())) continue;   // (no trees grow higher than that)
     // From the foot of the run the town shows over the treetops.
@@ -554,8 +558,9 @@ export function treePlan(L, rand, lite) {
 }
 
 // The far peaks: ridges and gullies running down from a crooked top. (Where rock shows through: gpumats.js.)
-function mountains(rand, lite) {
-  const parts = [], S = Math.sin, AROUND = lite ? 36 : 56, UP = lite ? 8 : 16;
+// (Round about a mountain with ridges, wherever that stands.)
+function mountains(rand, lite, M) {
+  const north = M.massif ? Math.max(0, M.peak[1] - 2460) : 0, parts = [], S = Math.sin, AROUND = lite ? 36 : 56, UP = lite ? 8 : 16;
   for (let i = 0; i < 46; i++) {
     const a = rand() * Math.PI * 2, r = 2300 + rand() * 900, h = 400 + rand() * 700, w = h * (0.5 + rand() * 0.4), sides = 5 + Math.floor(rand() * 3), turn = rand() * 6.28; rand();
     const g = new THREE.CylinderGeometry(0, 1, 1, AROUND, UP, true), P = g.attributes.position;
@@ -564,7 +569,7 @@ function mountains(rand, lite) {
       const ridge = 1 - Math.abs(S((bent * sides) / 2)) * 1.1, small = 1 - Math.abs(S(bent * sides * 1.5 + 1.3 * S(down * 9 + i))) * 1.6, out = w * down * (1 + 0.3 * ridge + 0.1 * small);
       P.setXYZ(k, Math.cos(q - turn) * out + 0.1 * w * S(down * 5 + i) * (1 - down), (1 - down) * h * (1 + 0.05 * small * down) + 14 * S(q * 9 + down * 21) * down, Math.sin(q - turn) * out);
     }
-    g.computeVertexNormals(); parts.push(clean(g.translate(Math.cos(a) * r, -20, -Math.sin(a) * r)));
+    g.computeVertexNormals(); parts.push(clean(g.translate(Math.cos(a) * r, -20, -Math.sin(a) * r - north)));
   }
   return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ roughness: 1, userData: { peaks: true } }));
 }

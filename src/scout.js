@@ -3,7 +3,7 @@
 // way down. (On a course with a `ravine.face`: face.js. The flags are kept on this device, for as long as it's the same mountain.)
 import * as THREE from 'three';
 
-const MOST = 10, TALL = 5.5, COLOURS = ['#e8252f', '#2468d8', '#f5a81c', '#7a2fb5', '#159a54', '#f0489b', '#f26a1b', '#17a9b8', '#7b4a2a', '#23202b'], WORDS = ['red', 'blue', 'yellow', 'purple', 'green', 'pink', 'orange', 'turquoise', 'brown', 'black'];
+const MOST = 14, TALL = 5.5, COLOURS = ['#e8252f', '#2468d8', '#f5a81c', '#7a2fb5', '#159a54', '#f0489b', '#f26a1b', '#17a9b8', '#7b4a2a', '#23202b', '#8fce1c', '#7a1230', '#1f2f7a', '#ffb48a'], WORDS = ['red', 'blue', 'yellow', 'purple', 'green', 'pink', 'orange', 'turquoise', 'brown', 'black', 'lime', 'maroon', 'navy', 'peach'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // His flags on the mountain.
@@ -49,7 +49,7 @@ export function startScout(L, camera, flags, { touch, ways, onStart }) {
       #scout{position:fixed;inset:0;z-index:18;touch-action:none;cursor:crosshair;color:var(--paper)}
       #scout section{position:absolute;left:calc(12px + var(--sl));bottom:calc(12px + var(--sb));width:min(330px,calc(100vw - 24px - var(--sl) - var(--sr)));box-sizing:border-box;background:rgba(46,20,51,.9);border-radius:10px 14px 11px 16px;padding:13px 15px 15px;cursor:default;font-size:14px;line-height:1.35}
       #scout h2{font:var(--cut);font-size:27px;margin:0 0 5px;color:var(--gold)} #scout p{margin:0 0 9px}
-      #scout ul{list-style:none;margin:0 0 11px;padding:0;display:flex;flex-wrap:wrap;gap:4px 5px;font-size:12px} #scout li{border:1px solid rgba(255,246,227,.35);border-radius:99px;padding:2px 8px;opacity:.65} #scout li.on{background:var(--paper);color:var(--plum);opacity:1;font-weight:700}
+      #scout ul{list-style:none;margin:0 0 11px;padding:0;max-height:38vh;overflow-y:auto;touch-action:pan-y;display:flex;flex-wrap:wrap;gap:4px 5px;font-size:12px} #scout li{border:1px solid rgba(255,246,227,.35);border-radius:99px;padding:2px 8px;opacity:.65} #scout li.on{background:var(--paper);color:var(--plum);opacity:1;font-weight:700}
       #scout .row{display:flex;gap:9px} #scout .row button{font-size:20px;min-height:46px} #scout .row [data-do=clear]{flex:0 0 auto;font-size:15px}
       #scout nav{position:absolute;right:calc(14px + var(--sr));top:calc(14px + var(--st));display:grid;gap:9px} #scout nav button{width:46px;height:46px;border-radius:50%;border:2.5px solid var(--paper);background:var(--plum);color:var(--paper);font:700 25px/1 system-ui,sans-serif;cursor:pointer;padding:0 0 3px}
       #scout button:focus-visible{outline:3px solid var(--gold);outline-offset:2px} #scout [disabled]{opacity:.4;cursor:default}

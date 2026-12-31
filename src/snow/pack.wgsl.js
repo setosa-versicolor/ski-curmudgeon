@@ -46,7 +46,7 @@ struct Course { count: vec4f, grid: vec4f, patches: array<Patch, 24> }   // (pat
 fn ground(p: vec2f) -> vec4f {
   var k = 0;
   for (var i = 1; i < i32(C.count.x); i++) { let q = C.patches[i]; let g = (p - q.o.xy) / q.o.z; if (g.x > 1. && g.y > 1. && g.x < q.n.x - 2. && g.y < q.n.y - 2.) { k = i; } }
-  let q = C.patches[k]; let g = clamp((p - q.o.xy) / q.o.z, vec2f(0.), q.n.xy - 1.001); let i = vec2i(floor(g)); let f = fract(g); let r = vec2i(0, i32(q.o.w));
+  let q = C.patches[k]; let g = clamp((p - q.o.xy) / q.o.z, vec2f(0.), q.n.xy - 1.001); let i = vec2i(floor(g)); let f = fract(g); let r = vec2i(i32(q.n.z), i32(q.o.w));
   return mix(mix(textureLoad(map, i + r, 0), textureLoad(map, i + r + vec2i(1, 0), 0), f.x), mix(textureLoad(map, i + r + vec2i(0, 1), 0), textureLoad(map, i + r + vec2i(1, 1), 0), f.x), f.y);
 }
 fn layerAt(s: f32, w: f32) -> vec4f {
