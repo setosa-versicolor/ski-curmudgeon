@@ -59,17 +59,17 @@ or poles; any one will do, and then he can clip in. There's a marker over the ne
 getting to any of it, something slides down after him. (`search` in the course file, and `src/search.js`.)
 
 **The Bad Idea:** a whole mountain, a mile and a half of it and 2,200 m from top to bottom, at 40° and thereabouts (50° in the couloir). It starts from across the valley: look it over (drag, zoom), and plant up to fourteen flags, for from
-above all there is to see of a cliff is where the snow stops. Then ski it. Anywhere but on a way that goes he comes down on bare rock, and that's that, though the snow leads him to it (`swells`) and some of it looks as if it might go. From the top:
+above all there is to see of a cliff is where the snow stops. Then ski it. Anywhere but on a way that goes he comes down on bare rock, and that's that, though the snow leads him to it (`swells`) and some of it looks as if it might go. Whoever sticks to the middle has it hard, all the way: the easy ways round are 40 m and more off to one side or the other, and have to be looked for. From the top:
 
 - **The summit:** over the cornice at 40 km/h or more, or through the notch in it.
 - **The staircase:** three drops in a row, each to one side of the last, all of them at 45 km/h or more; or by the slots at the side.
 - **The ice:** he can't steer much on it, so the lane has to be picked before it. The one straight ahead ends in rocks.
 - **The gorge:** on to the rock in the middle of it at 70 km/h, and straight off again; or along a ledge.
-- **Two bands of cliffs,** each with a narrow slot through it, a drop that wants 55 km/h and one that wants 70. Between them, a couloir with a bend in it, then **a gap:** nothing under 70 clears it, so he can't brake his way round the bend; or there's a fin of snow across, not much wider than he is. Then **ribs,** and the slope above them letting go: stay up on a rib, or outrun it.
+- **Two bands of cliffs,** each with a narrow slot through it, a drop that wants 55 km/h and one that wants 70. Between them, a couloir, then **a gap:** nothing under 70 clears it. There's another couloir, narrower and well off to the side, with a fin of snow across its gap, not much wider than he is. Then **ribs,** and the slope above them letting go: stay up on a rib, or outrun it.
 - **The glacier:** three rows of crevasses across it. Jump them all at 65 km/h or more, or find the snow between them (at 60 or so too, if the slope's on his heels).
 - **Three chutes:** one bends, one has a step in it that won't be rushed, and the wide one down the middle ends in the air, over rocks. Which he takes says what he can get to after it.
-- **The knife-edge,** and off the end of it; or a slot beside it, or a way round for whoever saw it.
-- **The woods:** two ways through the trees, and a cliff in the middle of them.
+- **The knife-edge,** and off the end of it; or a way round it on each side, for whoever saw them in time.
+- **The woods:** two ways through the trees, and a cliff in the middle of them. (A third way in stops at it.)
 - **The last gorge:** right across. 30 m wide where he comes to it with any speed (70 km/h and more), and half that where he doesn't.
 
 Fallen, he's put back above what he fell at. Twenty-nine ways down have names, told once skied, and kept. V (or the binoculars) looks it over again. (The face's own places are counted from `zero`, not from the summit: see `src/face.js`.)

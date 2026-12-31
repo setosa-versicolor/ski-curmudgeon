@@ -40,14 +40,14 @@ test('it is steep: 38° and more, all the way to below the last cliffs', () => {
 });
 // The new top, and the new bottom.
 const TOP = {
-  'The Front Door': (v) => [[-628, 0, v], [-598, 0, v], [-545, 14, v], [-510, 24, 40]], 'The Side Door': (v) => [[-628, 29.4, v], [-545, 29.4, v], [-500, 28, 40]],
-  'The Staircase': (v) => [[-505, -12, v], [-468, -12, v], [-440, -10, v], [-402, 8, v], [-375, 8, v], [-332, -11.5, v], [-280, -11, 40]], 'The Fire Escape': (v) => [[-500, 33.5, v], [-468, 33.5, v], [-440, 34, v], [-418, 43.5, v], [-385, 44, v], [-350, 31, v], [-325, 30.5, v], [-280, 30, v]],
+  'The Front Door': (v) => [[-628, 0, v], [-598, 0, v], [-545, 14, v], [-510, 24, 40]], 'The Side Door': (v) => [[-640, -40, v], [-622, -43, v], [-600, -44, v], [-555, -44, v], [-500, -30, 40]],
+  'The Staircase': (v) => [[-505, -12, v], [-468, -12, v], [-440, -10, v], [-402, 8, v], [-375, 8, v], [-332, -11.5, v], [-280, -11, 40]], 'The Fire Escape': (v) => [[-500, 60, v], [-490, 62, v], [-468, 66, v], [-442, 67, v], [-418, 76.5, v], [-385, 77, v], [-350, 64, v], [-325, 63, v], [-280, 62, v]],
   'Black Ice': (v) => [[-277, -26, v], [-170, -27, v], [-140, -22, v]], 'Cold Feet': (v) => [[-277, 21, v], [-140, 20, v]], 'The Handrail': (v) => [[-277, -43, v], [-165, -43, v], [-135, -34, v]],
-  'Stepping Stone': (v) => [[-125, -2, v], [-60, -3, v], [30, -3, 45]], 'The Catwalk': (v) => [[-125, 27.5, v], [-25, 27.5, v], [30, 20, 45]],
-}, WOODS = { Timber: (v) => [[1500, 0, v], [1560, 14, v], [1622, 12.5, v], [1660, 10, v], [1712, 2, v]], 'The Deer Path': (v) => [[1500, -14, v], [1560, -38, v], [1590, -26, v], [1622, -32, v], [1650, -38, v], [1712, -46, v]], 'The Last Laugh': (v) => [[1712, 1, v], [1750, 1, v], [1850, 1, 50]], 'The Narrows': (v) => [[1712, -47, v], [1750, -47, v], [1850, -30, 50]] };
+  'Stepping Stone': (v) => [[-125, -2, v], [-60, -3, v], [30, -3, 45]], 'The Catwalk': (v) => [[-125, 50, v], [-110, 52.5, v], [-25, 52.5, v], [30, 40, 45]],
+}, WOODS = { Timber: (v) => [[1500, 0, v], [1560, 14, v], [1622, 12.5, v], [1660, 10, v], [1712, 2, v]], 'The Deer Path': (v) => [[1500, 44, v], [1556, 66, v], [1590, 91, v], [1622, 98.5, v], [1650, 95, v], [1712, 64, v]], 'The Last Laugh': (v) => [[1712, 1, v], [1750, 1, v], [1850, 1, 50]], 'The Narrows': (v) => [[1712, 60, v], [1750, 60, v], [1850, 45, 50]] };
 test('off the summit: over the cornice with some speed, or by the notch in it', () => {
   for (const v of [42, 50, 72]) goes('The Front Door', ski(TOP['The Front Door'](v), -505)); for (const v of [15, 25]) doesnt(`The Front Door at ${v}`, ski(TOP['The Front Door'](v), -505));
-  for (const v of [15, 40, 60]) goes('The Side Door', ski(TOP['The Side Door'](v), -505)); for (const a of [-30, -16, 16, 36]) for (const v of [30, 45]) doesnt(`${a} across at ${v}`, over(-600, a, v, -505));
+  for (const v of [15, 40, 60]) goes('The Side Door', ski(TOP['The Side Door'](v), -505)); for (const a of [-30, -16, 16, 29, 36]) for (const v of [30, 45]) doesnt(`${a} across at ${v}`, over(-600, a, v, -505));
 });
 test('the staircase: three drops, each to one side of the last, and no slowing down; or round by the slots at the side', () => {
   for (const v of [48, 55, 62]) goes('The Staircase', ski(TOP['The Staircase'](v), -288)); for (const v of [20, 30, 38]) doesnt(`the staircase at ${v}`, ski(TOP['The Staircase'](v), -288)); for (const v of [18, 30, 42]) goes('The Fire Escape', ski(TOP['The Fire Escape'](v), -288));
@@ -59,9 +59,10 @@ test('the ice: he’s to pick his lane before it, and the one straight ahead end
 });
 test('the gorge: one jump on to the rock in the middle of it, and another off again; or along the ledge', () => {
   for (const v of [70, 80, 92]) goes('Stepping Stone', ski(TOP['Stepping Stone'](v), 25)); for (const v of [30, 45, 55]) doesnt(`the gorge at ${v}`, ski(TOP['Stepping Stone'](v), 25)); doesnt('beside the rock', ski([[-125, 14, 80], [-30, 14, 80]], 20));
-  for (const v of [15, 30, 45]) goes('The Catwalk', ski(TOP['The Catwalk'](v), 20)); doesnt('off the ledge', ski([[-125, 20, 40], [-30, 20, 40]], 20));
+  for (const v of [15, 30, 45]) goes('The Catwalk', ski(TOP['The Catwalk'](v), 20)); for (const a of [20, 27.5, 40]) doesnt(`off the ledge, ${a} across`, ski([[-125, a, 40], [-30, a, 40]], 20));
 });
-test('the woods: two ways through the trees, and a cliff in the middle of them', () => {
+test('the woods: two ways through the trees, and a cliff in the middle of them; and a third way in that stops at it', () => {
+  for (const v of [25, 45]) doesnt(`the third at ${v}`, ski([[1500, -14, v], [1560, -38, v], [1590, -26, v], [1622, -32, v], [1712, -32, v]], 1711));
   for (const v of [45, 55, 70]) goes('Timber', ski(WOODS.Timber(v), 1711)); for (const v of [18, 28]) doesnt(`Timber at ${v}`, ski(WOODS.Timber(v), 1711)); for (const v of [20, 38, 50]) goes('The Deer Path', ski(WOODS['The Deer Path'](v), 1711)); for (const a of [-50, -20, 0, 20, 40]) for (const v of [35, 60]) doesnt(`through the trees at ${a}`, ski([[1500, a, v], [1712, a, v]], 1711));
 });
 test('the last of it: a gorge right across, wide in the middle, narrower where he’s least likely to have any speed', () => {
@@ -74,48 +75,54 @@ test('from the summit to the finish without stopping, through the new parts', ()
   const c = ski([[1440, 0, 40], ...WOODS['The Deer Path'](50), ...WOODS['The Narrows'](50).slice(1)], 1845, true); for (const n of ['The Deer Path', 'The Narrows']) goes(n, c);
 });
 test('the first cliffs below them: the slot if he keeps his speed down, the small drop if he doesn’t, and the big one flat out', () => {
-  for (const v of [30, 45, 60]) goes('The Keyhole', over(170, -34, v, 235)); assert.ok(!over(170, -34, 95, 235).made.length, 'too fast, he’s off the shoulder above it and in the air');
+  for (const v of [30, 45, 60]) goes('The Keyhole', over(180, -88, v, 240));
   for (const v of [60, 75]) goes('Granny Drop', over(170, 25, v, 235)); for (const v of [20, 35]) doesnt(`Granny Drop at ${v}`, over(170, 25, v, 235));
   for (const v of [78, 90]) goes('The Widowmaker', over(182, 0, v, 245)); for (const v of [25, 45, 60]) doesnt(`The Widowmaker at ${v}`, over(182, 0, v, 245));
 });
 test('anywhere else along them, it’s rocks, though it looks as if it might go', () => {
-  for (const a of [-38, -20, -16, 12, 47, 50]) for (const v of [30, 60, 80]) doesnt(`${a} across at ${v}`, over(170, a, v, 240));
+  for (const a of [-38, -34, -20, -16, 12, 47, 50]) for (const v of [30, 60, 80]) doesnt(`${a} across at ${v}`, over(170, a, v, 240));
 });
 test('the gap: anything short of flat out is short; and there’s a way across at a crawl', () => {
   const gap = (v) => ski([[400, -2, v], [428, -2, v], [500, -2, 55]], 490);
   for (const v of [76, 82, 88]) goes('Mind the Gap', gap(v)); for (const v of [20, 35, 60]) doesnt(`the gap at ${v}`, gap(v, 0));
-  goes('Tightrope', ski([[400, 5.6, 25], [460, 5.6, 25], [500, 0, 40]], 480));
-  const short = gap(35), [x, y] = R.at(Z + 434, R.centre(Z + 434)); assert.ok(face.pit(Z + 434, 0) && !face.pit(Z + 434, 5.6) && !face.pit(Z + 420, 0) && short.s < 450, `${short.s}`); assert.ok(L.terrainHeight(x, y) < L.terrainHeight(...R.at(Z + 420, R.centre(Z + 420))) - 25);
+  for (const v of [15, 25, 40]) goes('Tightrope', ski([[285, -46, v], [318, -54, v], [350, -67, v], [385, -72, v], [402, -71.4, v], [450, -71.4, v], [500, -55, 40]], 485));
+  const short = gap(35), [x, y] = R.at(Z + 434, R.centre(Z + 434)); assert.ok(face.pit(Z + 434, 0) && face.pit(Z + 434, 5.6) && !face.pit(Z + 428, -71.4) && !face.pit(Z + 420, 0) && short.s < 450, `${short.s}`); assert.ok(L.terrainHeight(x, y) < L.terrainHeight(...R.at(Z + 420, R.centre(Z + 420))) - 25);
 });
 test('the last cliffs: a slot, a drop with some speed, and a bigger one with more', () => {
-  for (const v of [30, 45, 60]) goes('The Back Stairs', over(652, -27, v, 712)); for (const v of [60, 75]) goes('Soft Landing', over(652, 4, v, 712)); for (const v of [20, 32]) doesnt(`Soft Landing at ${v}`, over(652, 4, v, 712));
+  for (const v of [30, 45, 60]) goes('The Back Stairs', over(655, 74, v, 716)); for (const v of [60, 75]) goes('Soft Landing', over(652, 4, v, 712)); for (const v of [20, 32]) doesnt(`Soft Landing at ${v}`, over(652, 4, v, 712));
   for (const v of [75, 85]) goes('The Last Resort', over(660, 32, v, 716)); for (const v of [20, 40]) doesnt(`The Last Resort at ${v}`, over(660, 32, v, 716));
-  for (const a of [-46, -12, 17, 44]) for (const v of [30, 60]) doesnt(`${a} across at ${v}`, over(652, a, v, 712));
+  for (const a of [-46, -27, -12, 17, 44]) for (const v of [30, 60]) doesnt(`${a} across at ${v}`, over(652, a, v, 712));
 });
 // The ways through the lower half, each [how far down, how far across].
 const LOWER = {
-  Hopscotch: [[765, 0], [945, 2]], 'The Zigzag': [[770, -14], [785, -26], [800, -29], [816, -28], [830, -6], [843, 17], [858, 23], [872, 8], [893, -27], [908, -30], [940, -22]],
+  Hopscotch: [[765, 0], [945, 2]], 'The Zigzag': [[770, -14], [785, -26], [800, -29], [816, -29], [830, -45], [843, -60], [862, -68], [880, -81], [895, -86], [912, -86], [940, -77]],
   'The Dogleg': [[960, 0], [985, 12], [1030, 30], [1068, 29], [1078, 31], [1104, 49], [1140, 54], [1172, 46]], 'The Chimney': [[960, 0], [985, -10], [1030, -22], [1075, -31], [1120, -45], [1165, -51]],
-  'The Knife': [[1205, 14], [1218, 14], [1250, 7], [1286, -8], [1310, 0], [1332, 7], [1357, 4], [1384, -1], [1440, -1]], 'The Back Door': [[1205, -14], [1230, -16], [1282, -23], [1340, -19], [1384, -21.5], [1440, -21]], 'Round the Back': [[1200, 44], [1215, 47], [1240, 50], [1290, 66], [1335, 64], [1385, 56], [1440, 56]],
+  'The Knife': [[1205, 14], [1218, 14], [1250, 7], [1286, -8], [1310, 0], [1332, 7], [1357, 4], [1384, -1], [1440, -1]], 'The Back Door': [[1195, -44], [1238, -60], [1290, -77], [1335, -71], [1384, -74], [1450, -74]], 'Round the Back': [[1200, 44], [1215, 47], [1240, 50], [1290, 66], [1335, 64], [1385, 56], [1440, 56]],
 }, by = (name, v) => LOWER[name].map(([s, a]) => [s, a, v]);
 test('the glacier: over the crevasses fast, or round them on the snow between', () => {
   for (const v of [72, 80, 88]) goes('Hopscotch', ski(by('Hopscotch', v), 942)); for (const v of [20, 35, 50]) doesnt(`the crevasses at ${v}`, ski(by('Hopscotch', v), 942));
   for (const v of [20, 35, 50]) goes('The Zigzag', ski(by('The Zigzag', v), 942));
-  assert.ok(face.pit(Z + 907, 0) && !face.pit(Z + 907, -27)); const [x, y] = R.at(Z + 903.6, R.centre(Z + 903.6)); assert.ok(L.iceAt(x, y) + L.sheerAt(x, y) > 0.5, 'it’s ice');
+  assert.ok(face.pit(Z + 907, 0) && !face.pit(Z + 907, -86)); let ice = 0; for (let s = Z + 890; s < Z + 915; s += 0.5) { const [x, y] = R.at(s, R.centre(s)); ice = Math.max(ice, L.iceAt(x, y) + L.sheerAt(x, y)); } assert.ok(ice > 0.5, `${ice}: it’s ice`);
 });
 test('three chutes through the buttresses: one bends, one has a step in it and won’t be rushed, and the wide one down the middle is a trap', () => {
   for (const v of [25, 45, 65]) goes('The Dogleg', ski(by('The Dogleg', v), 1205)); for (const v of [25, 40, 55]) goes('The Chimney', ski([...by('The Chimney', v), [1210, -34, 30]], 1205));
   for (const v of [80, 95]) doesnt(`The Chimney at ${v}`, ski([...by('The Chimney', v), [1210, -34, 30]], 1205));
   for (const v of [20, 35, 50, 65, 80, 95]) doesnt(`down the middle at ${v}`, ski([[985, 0, v], [1040, 1, v], [1100, 9, v], [1170, 4, v], [1210, 6, v]], 1212));
 });
-test('the knife-edge, and off the end of it with speed enough; the slot beside it; the way round; and on its other side, rocks', () => {
+test('the knife-edge, and off the end of it with speed enough; the ways round, one each side; and on its other side, rocks', () => {
   for (const v of [55, 62, 70]) { const r = ski(by('The Knife', v), 1450); goes('The Knife', r); goes('The Long Goodbye', r); } for (const a of [0, 2]) doesnt('off the end at a crawl', over(1384, a, 18, 1445));
   for (const v of [25, 45, 65]) goes('The Back Door', ski(by('The Back Door', v), 1450)); for (const v of [55, 65]) goes('Round the Back', ski(by('Round the Back', v), 1450)); doesnt('Round the Back at 28', ski(by('Round the Back', 28), 1450));
+  for (const v of [25, 40, 55]) doesnt(`where the slot looks to be, at ${v}`, over(1384, -21.5, v, 1445));
   for (const a of [-30, -12, 14, 24]) for (const v of [30, 55, 80]) doesnt(`${a} across at ${v}`, over(1384, a, v, 1445));
 });
-test('fallen, he’s put back above what he fell at, on snow, with every way still open', () => {
+test('fallen, he’s put back above what he fell at, on snow, with more than one way still open', () => {
   assert.ok(face.backs.length >= 3); for (const b of face.backs) { const at = face.up(b.at, b.across), [x, y] = R.at(at, R.centre(at) + b.across); assert.ok(b.at < b.from && L.rockAt(x, y) < 0.1 && !face.pit(at, b.across) && L.slopeAt(x, y) < 1.25, `${b.at}`); }
-  const { at, across } = face.backs.at(-1); for (const [name, i] of [['The Knife', 2], ['The Back Door', 2], ['Round the Back', 2]]) goes(name, ski([[at, across, 6], [1222, 11, 25], ...by(name, name === 'Round the Back' ? 58 : 35).slice(i)], 1450));
+  const { at, across } = face.backs.at(-1); for (const [name, i] of [['The Knife', 2], ['Round the Back', 2]]) goes(name, ski([[at, across, 6], [1222, 11, 25], ...by(name, name === 'Round the Back' ? 58 : 35).slice(i)], 1450));
+});
+test('stick to the middle and it’s jumps, all the way; the easy ways round are off to one side or the other, and to be looked for', () => {
+  const ways = ['The Side Door', 'The Fire Escape', 'The Catwalk', 'The Keyhole', 'Tightrope', 'The Back Stairs', 'The Zigzag', 'The Back Door', 'The Deer Path'].map((n) => { const [a, b] = face.lines.find((l) => l.name === n).across; return (a + b) / 2; });
+  assert.ok(ways.every((a) => Math.abs(a) > 40), `${ways}`); for (const k of [-1, 1]) { const there = ways.filter((a) => a * k > 0); assert.ok(there.length >= 4 && Math.max(...there.map(Math.abs)) - Math.min(...there.map(Math.abs)) > 25, `${there}`); }
+  for (const [from, to] of [[-630, -540], [-500, -290], [-277, -145], [-125, 20], [130, 240], [300, 490], [610, 712], [985, 1212], [1500, 1700], [1705, 1845]]) for (const a of [-20, -10, 0, 10, 20]) { const r = ski([[from, a, 28], [to + 20, a, 28]], to); assert.ok(r.crash || r.s < to - 2 || (from === -277 && Math.abs(a) === 20), `${from}, ${a} across: ${says(r)}`); }
 });
 test('it’s not too much for the graphics card: the snow map is one picture, 4096 high at most, with nothing on top of anything else', () => {
   const parts = [{ x0: 0, y0: 0, s: 2, nx: 262, ny: (R.bounds.bottom + 170) / 2 + 12 }, { ...L.ravine }].map(({ x0, y0, s, nx, ny }) => ({ x0, y0, s, nx, ny })), whole = parts[1], [W, H] = layOut(parts); assert.ok(H <= 4096 && W <= 4096 && W * H < 4.6e6, `${W} × ${H}`);
@@ -126,11 +133,11 @@ test('and there’s nothing dug into it: no trench, with a wall along both sides
   for (const s of [180, 410, 540, 735, Z + 110, Z + 250, Z + 540, Z + 740, Z + 965, Z + 1480]) { const z = (w) => L.terrainHeight(...R.at(s, w)) - L.landHeight(...R.at(s, w)), mid = R.centre(s); let wall = 0; for (let w = mid - 40; w < mid + 40; w += 0.5) wall = Math.max(wall, Math.abs(z(w + 0.5) - z(w)) / 0.5); assert.ok(wall < 2, `${s}: ${wall.toFixed(1)}`); }
 });
 test('from the top to the bottom, by any of the ways put together, with the slope coming down after him', () => {
-  const A = { 'The Keyhole': [[100, -34, 43], [140, -34, 32], [235, -34, 43]], 'Granny Drop': [[80, 24, 40], [150, 25, 62], [177, 25, 62], [235, 25, 50]], 'The Widowmaker': [[130, 0, null], [184, 0, null], [250, 0, 50]] };
-  const B = { Tightrope: [[330, 0, 43], [385, 0, 32], [415, 5.6, 29], [455, 5.6, 29]], 'Mind the Gap': [[330, 0, 68], [380, 0, 72], [400, 0, null], [430, 0, null], [490, 0, 58]] };
-  const C = { 'The Back Stairs': [[525, -27, 47], [660, -27, 50], [720, -27, 72]], 'Soft Landing': [[525, -1.5, 60], [610, -1.5, 60], [655, 4, 60], [720, 4, 79]], 'The Last Resort': [[590, 24, 60], [630, 32, 76], [662, 32, 76], [720, 30, 78]] };
+  const A = { 'The Keyhole': [[60, -20, 40], [110, -76, 40], [135, -88, 40], [245, -88, 40]], 'Granny Drop': [[80, 24, 40], [150, 25, 62], [177, 25, 62], [235, 25, 50]], 'The Widowmaker': [[130, 0, null], [184, 0, null], [250, 0, 50]] };
+  const B = { Tightrope: [[318, -54, 30], [350, -67, 30], [385, -72, 30], [402, -71.4, 30], [450, -71.4, 30], [470, -64, 45]], 'Mind the Gap': [[330, 0, 68], [380, 0, 72], [400, 0, null], [430, 0, null], [490, 0, 58]] };
+  const C = { 'The Back Stairs': [[505, -30, 65], [545, 24, 65], [590, 66, 65], [625, 74, 65], [720, 74, 72]], 'Soft Landing': [[525, -1.5, 60], [610, -1.5, 60], [655, 4, 60], [720, 4, 79]], 'The Last Resort': [[590, 24, 60], [630, 32, 76], [662, 32, 76], [720, 30, 78]] };
   const D = ['Hopscotch', 'The Zigzag'], E = ['The Dogleg', 'The Chimney', 'The Dogleg'], F = ['The Knife', 'The Back Door', 'Round the Back'];
-  const a = Object.keys(A), b = Object.keys(B); Object.keys(C).forEach((c, i) => { const r = ski([[40, 0, 0], ...A[a[i]], [300, 0, 50], ...B[b[i % 2]], ...C[c], ...by(D[i % 2], i % 2 ? 64 : 76), ...by(E[i], 48), ...by(F[i], 58), [1500, 0, 60]], 1520, true); for (const name of [a[i], b[i % 2], c, D[i % 2], E[i], F[i]]) goes(name, r); });
+  const a = Object.keys(A), b = Object.keys(B); Object.keys(C).forEach((c, i) => { const r = ski([[40, 0, 0], ...A[a[i]], [285, i ? 0 : -46, i ? 50 : 32], ...B[b[i % 2]], ...C[c], ...(i ? by(D[i % 2], i === 1 ? 64 : 76) : [[760, 52, 74], [800, 46, 74], [850, 36, 74], [945, 30, 74]]), ...by(E[i], 48).slice(i ? 0 : 1), ...by(F[i], 58), [1500, 0, 60]], 1520, true); for (const name of [a[i], b[i % 2], c, D[i % 2], E[i], F[i]]) goes(name, r); });
 });
 test('on the ribs the loose snow goes by on both sides; down in a hollow, more often than not, it has him', () => {
   // (How it comes down is by chance: the same chances every time here, and a few goes at each.)
@@ -142,7 +149,7 @@ test('on the ribs the loose snow goes by on both sides; down in a hollow, more o
   } finally { Math.random = chance; }
 });
 test('a way down only counts skied: not fallen down, nor walked', () => {
-  const told = [], q = new Lines(face, (l) => told.push(l.name)), down = (up, air = false) => { q.reset(); for (let s = 160; s < 250; s++) q.step(Z + s, -34, up(s), air); };
+  const told = [], q = new Lines(face, (l) => told.push(l.name)), down = (up, air = false) => { q.reset(); for (let s = 170; s < 260; s++) q.step(face.up(s, -88), -88, up(s), air); };
   down((s) => s < 200); down(() => false); down(() => true, true); assert.deepEqual(told, []); down(() => true); assert.deepEqual(told, ['The Keyhole']);
 });
 test('a flag goes where he points, from across the valley', () => {
