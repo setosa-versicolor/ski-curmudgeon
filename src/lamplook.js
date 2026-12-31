@@ -17,6 +17,7 @@ const CONE = 0.8, SOFT = 1, lerp = THREE.MathUtils.lerp, ease = (k) => k * k * (
 // (Linear: the light there is in the dark, and under the northern lights; the sky.)
 const DARK = { sky: rgb(0.0007, 0.0013, 0.0042), haze: rgb(0.0018, 0.0032, 0.0085), air: rgb(0.017, 0.030, 0.070), low: rgb(0.006, 0.010, 0.022), fog: 0.0011 };
 const LIT = { sky: rgb(0.0025, 0.010, 0.030), haze: rgb(0.018, 0.070, 0.095), air: rgb(0.030, 0.075, 0.115), low: rgb(0.012, 0.028, 0.045), fog: 0.00052, sun: rgb(0.42, 1.0, 0.72) };
+const OTHERS = 6, NEAREST = 2;   // (friends, at most; and how many of them light up the snow they're on)
 const FIRE = vec3(1.0, 0.42, 0.11), GREEN = vec3(0.16, 1.0, 0.45), VIOLET = vec3(0.62, 0.20, 1.0), TEAL = vec3(0.08, 0.72, 0.85);
 
 export class LampLook {
@@ -34,7 +35,10 @@ export class LampLook {
     const glow = (p) => { const r = ripple(p); return mix(GREEN, VIOLET, smoothstep(0.45, 1, r.hue)).mul(r.much).mul(uK).mul(0.27); };
     // (And what spills from his lamp all round him.)
     const near = positionWorld.sub(this.uAt), spill = vec3(1, 0.86, 0.62).mul(this.uBright).mul(0.075).div(dot(near, near).mul(0.045).add(1));
-    hemi.colorNode = this.uAir.add(FIRE.mul(torchlight(positionWorld)).mul(1.6)).add(glow(positionWorld)).add(spill);
+    // (Friends have lamps too: the nearest of them are seen by what they shed. xyz: where; w: how much of it.)
+    this.uPals = lamp.ctx.L.course.race ? Array.from({ length: NEAREST }, () => uniform(new THREE.Vector4())) : [];
+    const theirs = this.uPals.reduce((sum, u) => { const d = positionWorld.sub(u.xyz); return sum.add(vec3(1, 0.86, 0.62).mul(u.w).mul(0.16).div(dot(d, d).mul(0.09).add(1))); }, vec3(0));
+    hemi.colorNode = this.uAir.add(FIRE.mul(torchlight(positionWorld)).mul(1.6)).add(glow(positionWorld)).add(spill).add(theirs);
     hemi.groundColor.setRGB(0, 0, 0); hemi.intensity = 1;
     sun.colorNode = this.uSun;
 
@@ -84,13 +88,14 @@ export class LampLook {
     const g = mergeGeometries([[new THREE.CylinderGeometry(0.045, 0.065, 2.5, 7).translate(0, 0.95, 0), wood], [new THREE.CylinderGeometry(0.13, 0.08, 0.36, 8).translate(0, 2.2, 0), '#2a1a12'], [new THREE.TorusGeometry(0.12, 0.025, 5, 10).rotateX(Math.PI / 2).translate(0, 2.08, 0), '#b8262a']].map(([q, c]) => tint(q, c)));
     const poles = this.poles = new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 }), n); poles.castShadow = true; poles.frustumCulled = false; poles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.scene.add(poles);
-    // Flames, their glow in the air, and sparks: all one lot of little pictures. Where, and how big; what (0 flame, 1 glow, 2 spark), which, and how bright.
-    const SPARKS = this.lite ? 24 : 48, m = n * 2 + SPARKS; this.spark = Array.from({ length: SPARKS }, () => ({ t: 1, life: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 })); this.nextSpark = 0;
+    // Flames, their glow in the air, and sparks: all one lot of little pictures. Where, and how big; what (0 flame, 1 glow, 2 spark), which, and how bright. (And 3: a friend's lamp.)
+    const SPARKS = this.lite ? 24 : 48, m = n * 2 + SPARKS + (this.uPals.length ? OTHERS : 0); this.spark = Array.from({ length: SPARKS }, () => ({ t: 1, life: 1, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0 })); this.nextSpark = 0;
     const at = this.at = new THREE.InstancedBufferAttribute(new Float32Array(m * 4), 4).setUsage(THREE.DynamicDrawUsage), what = this.what = new THREE.InstancedBufferAttribute(new Float32Array(m * 3), 3).setUsage(THREE.DynamicDrawUsage);
     const a = instancedBufferAttribute(at), k = varying(instancedBufferAttribute(what)), { uT } = this;
     const mat = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     // (Far off, a torch is never smaller than a dot: it's what he steers by.)
-    const far = length(cameraPosition.sub(a.xyz)), near = varying(smoothstep(2.5, 13, far)); mat.positionNode = a.xyz; mat.scaleNode = a.w.mul(max(float(1), far.div(k.x.greaterThan(0.5).select(float(70), float(130)))));
+    const far = length(cameraPosition.sub(a.xyz)), near = varying(smoothstep(2.5, 13, far)); mat.positionNode = a.xyz.add(cameraPosition.sub(a.xyz).div(far).mul(k.x.greaterThan(2.5).select(float(0.8), float(0))));   // (a friend's: this side of their head)
+    mat.scaleNode = a.w.mul(max(float(1), far.div(k.x.greaterThan(2.5).select(float(38), k.x.greaterThan(0.5).select(float(70), float(130))))));
     mat.colorNode = Fn(() => {
       const p = uv().sub(0.5).mul(2), seed = k.y.mul(7.3), r = length(p);
       // A flame: a teardrop that leans and licks, white-gold inside, red at its tips.
@@ -100,7 +105,8 @@ export class LampLook {
       const flame = mix(vec3(1, 0.16, 0.02), vec3(1, 0.55, 0.12), body).mul(body).mul(2.6).add(vec3(1, 0.8, 0.38).mul(core).mul(4.2));
       const halo = FIRE.mul(pow(max(float(1).sub(r), 0), 2.6)).mul(0.34).mul(sin(uT.mul(12).add(seed)).mul(0.08).add(0.92));
       const spark = vec3(1, 0.5, 0.14).mul(smoothstep(1, 0.2, r)).mul(5);
-      return k.x.lessThan(0.5).select(flame, k.x.lessThan(1.5).select(halo.mul(near), spark)).mul(k.z);
+      const lamp = vec3(1, 0.93, 0.78).mul(smoothstep(0.24, 0.1, r).mul(4).add(pow(max(float(1).sub(r), 0), 3).mul(0.5)));
+      return k.x.lessThan(0.5).select(flame, k.x.lessThan(1.5).select(halo.mul(near), k.x.lessThan(2.5).select(spark, lamp))).mul(k.z);
     })();
     const s = this.flames = new THREE.Sprite(mat); s.count = m; s.frustumCulled = false; s.renderOrder = 4; this.scene.add(s);
     this.q = new THREE.Quaternion(); this.m = new THREE.Matrix4(); this.axis = new THREE.Vector3(); this.one = new THREE.Vector3(); this.p = new THREE.Vector3();
@@ -186,6 +192,12 @@ export class LampLook {
     }
     this.setTorches();
     const n = lamp.torches.length * 2; this.spark.forEach((q, i) => { if (q.t < 1) { q.t = Math.min(1, q.t + dt / q.life); q.vy -= 2.2 * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; } this.at.array.set([q.x, q.y, q.z, q.t < 1 ? 0.09 * (1 - q.t) + 0.02 : 0], (n + i) * 4); this.what.array.set([2, i, q.t < 1 ? 1 - q.t : 0], (n + i) * 3); });
+    // His friends' lamps: a speck of light on each, to be seen from as far off as a torch.
+    if (this.uPals.length) {
+      const all = lamp.others, h = n + this.spark.length, off = (r) => Math.hypot(r.x - p.x, r.y - p.y), lit = (r) => (r.up ? 1 : 0.5) * (r.hoo?.root.visible === false ? 0 : 1), near = [...all].sort((a, b) => off(a) - off(b));
+      for (let i = 0; i < OTHERS; i++) { const r = all[i]; this.at.array.set(r ? [r.x, r.z + (r.up ? 1.7 : 0.8), -r.y, 0.55] : [0, 0, 0, 0], (h + i) * 4); this.what.array.set([3, i, r ? lit(r) : 0], (h + i) * 3); }
+      this.uPals.forEach((u, i) => { const r = near[i]; if (r) u.value.set(r.x, r.z + 1.7, -r.y, lit(r) * lerp(1, 0.4, k)); else u.value.set(0, 0, 0, 0); });
+    }
     this.at.needsUpdate = this.what.needsUpdate = true;
     // The dark, and the light coming.
     const { scene } = this; this.uTop.value.lerpVectors(DARK.sky, LIT.sky, k); const z1 = this.uHaze.value.lerpVectors(DARK.haze, LIT.haze, k); scene.fog.color.setRGB(z1.x, z1.y, z1.z); scene.fog.density = lerp(DARK.fog, LIT.fog, k);

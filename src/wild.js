@@ -64,10 +64,13 @@ export class Wild {
     B.owed = 0;
   }
 
+  // (His friends: what holds him up has to hold them too, and it comes down after them the same.)
+  others() { return (this.run.race?.guests?.pals ?? []).filter((r) => !r.out).map((r) => ({ x: r.x, y: r.y, z: r.z, v: Math.hypot(r.vx, r.vy), on: r.state === 'ski' && !r.skis.s.air })); }
+
   update(dt) {
     const { player, L } = this.ctx, sk = this.run.skis, s = sk.s, P = player.pos, on = sk.on && !s.air && !s.rail;
     const v = this.v = sk.on ? { x: s.vx, y: s.vy, z: s.vz } : { x: player.hv.x, y: player.hv.y, z: 0 }, sp = Math.hypot(v.x, v.y);
-    this.lips.update(dt, this.me = { x: P.x, y: P.y, z: sk.on ? s.z : P.z, v: sp, on: on || (!sk.on && player.onGround), g: on ? clamp(s.N ?? 1, 0.5, 3) : 1 });
+    this.lips.update(dt, this.me = { x: P.x, y: P.y, z: sk.on ? s.z : P.z, v: sp, on: on || (!sk.on && player.onGround), g: on ? clamp(s.N ?? 1, 0.5, 3) : 1 }, this.others());
     if (on) this.cut(dt, sp); this.slabs(dt);
     if (player.tumble) this.lips.clumps.part(P.x, P.y, P.z, 1.1, dt);
     this.slide.update(dt, this.me); this.ice?.update(dt, this.me);

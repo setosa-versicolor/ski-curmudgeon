@@ -1,6 +1,7 @@
 {
   "id": "the-groaner",
   "name": "The Groaner",
+  "pals": { "field": 7 },
   "music": "outlaw",
   "search": true,
   "mountain": {
@@ -24,9 +25,9 @@
       { "at": 1172, "height": [[-18, 4], [0, 7], [18, 4]], "run": 18, "deep": 0.8 }
     ],
     "gaps": [
-      { "at": 622, "wide": 7, "deep": 15, "up": 1.2, "run": 14, "fall": 2.5 },
-      { "at": 662, "wide": 9.5, "deep": 17, "up": 1.5, "run": 16, "fall": 3.5 },
-      { "at": 708, "wide": 10.5, "deep": 19, "up": 1.8, "run": 18, "fall": 4.5 }
+      { "at": 622, "wide": 7, "deep": 15, "up": 1.2, "run": 14, "fall": 2.5, "back": 22 },
+      { "at": 662, "wide": 9.5, "deep": 17, "up": 1.5, "run": 16, "fall": 3.5, "back": 22 },
+      { "at": 708, "wide": 10.5, "deep": 19, "up": 1.8, "run": 18, "fall": 4.5, "back": 22 }
     ],
     "ledges": [
       { "at": 1010, "across": -8, "half": 2.8, "height": 3, "run": 11 },

@@ -1,6 +1,7 @@
 {
   "id": "last-light",
   "name": "Last Light",
+  "pals": { "field": 7 },
   "music": "night",
   "mountain": {"peak": [0, 1850], "height": 930, "radius": 1380, "steepness": 1.22, "shelf": {"at": [0, 1856], "z": 921, "inner": 9, "outer": 20}},
   "line": [[0, 1850], [-40, 480]],

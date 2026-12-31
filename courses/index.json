@@ -3,6 +3,7 @@
     "id": "curmudgeon-run",
     "name": "Curmudgeon Run",
     "kind": "Open face",
+    "pals": true,
     "about": "A wide open face, deep powder and one big jump, with a few rails off to the sides.",
     "medals": { "time": [30, 36, 50] }
   },
@@ -10,6 +11,7 @@
     "id": "grumble-gulch",
     "name": "Grumble Gulch",
     "kind": "Back country",
+    "pals": true,
     "about": "Back country: steep ice between cliffs, trees to thread, and big drops off the rocks into deep powder.",
     "medals": { "time": [53, 63, 80] }
   },
@@ -17,6 +19,7 @@
     "id": "the-groaner",
     "name": "The Groaner",
     "kind": "Huge back country",
+    "pals": true,
     "about": "Grumble Gulch’s huge, bad-tempered big brother: a knife-edge ridge, a glacier, an ice tunnel, and snow that breaks off and comes down after you.",
     "medals": { "time": [60, 72, 95] }
   },
@@ -32,6 +35,7 @@
     "id": "the-bobbin",
     "name": "The Bobbin",
     "kind": "Steep berms",
+    "pals": true,
     "about": "Steep, fast and banked all the way: walls over your head, with ice along the top.",
     "medals": { "time": [45, 54, 72] }
   },
@@ -67,6 +71,7 @@
     "id": "last-light",
     "name": "Last Light",
     "kind": "Night run",
+    "pals": true,
     "about": "Pitch dark, but for your lamp and a line of torches. Ski close to each one: let your light go out, and you’ve four seconds to find another. Listen for the drops, and wait for the sky.",
     "medals": { "time": [60, 70, 90] }
   },

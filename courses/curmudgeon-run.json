@@ -1,6 +1,7 @@
 {
   "id": "curmudgeon-run",
   "name": "Curmudgeon Run",
+  "pals": { "field": 7 },
   "music": "grump",
   "mountain": {
     "peak": [0, 1600], "height": 400, "radius": 900, "steepness": 1.6,

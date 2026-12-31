@@ -38,6 +38,12 @@ test('over the edge the northern lights come out, time slows a while, and it all
   assert.equal(lamp.pace, 1); assert.equal(lamp.aurora, 1); assert.equal(lamp.level, 1);
   lamp.reset(); assert.ok(!lamp.lights && lamp.aurora === 0 && lamp.count === 0 && lamp.torches.every((t) => !t.lit));
 });
+test('with friends: a torch flares as one goes by, and is still his to light; time doesn’t slow; and lost, he’s lit again at the last one he passed', () => {
+  const { lamp, go } = setUp(), flared = []; lamp.onFlare = (t) => flared.push(t.s); lamp.ctx.L.course.race = { only: true };
+  lamp.passed({ x: 50, y: 2, z: 0 }); lamp.passed({ x: 51, y: 2, z: 0 }); assert.deepEqual(flared, [50]); assert.equal(lamp.count, 0); go(1, 52, 2); assert.equal(lamp.count, 2);
+  go(52, 88, 40, 3); assert.ok(lamp.lost); assert.equal(lamp.last.s, 50); lamp.relight(); assert.ok(!lamp.lost && !lamp.out && lamp.level === 1);
+  go(99, 102, 0, 10, { air: true }); assert.ok(lamp.lights); assert.equal(lamp.pace, 1);
+});
 test('skied into, a torch bends over and springs back up', () => {
   const { lamp, go } = setUp(); go(15, 21, 0, 15); const t = lamp.torches[0]; assert.ok(Math.abs(t.lean) > 0.1);
   for (let i = 0; i < 400; i++) lamp.update(1 / 60, { x: 60, y: 30, z: 0, v: 0, vx: 0, vy: 0, air: false }, 25); assert.equal(t.lean, 0);

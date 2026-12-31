@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { MOST, LEAD, LONGEST, AWAY, tidy, cast, place, still, atGate, seat, newRace, over, view } from '../relay/rules.js';
 import { Follow, pack, unpack, newRoom, isRoom, told } from '../src/friends.js';
 import { buildMountain } from '../src/mountain.js';
+import { SkiRun } from '../src/run.js';
 import { Race } from '../src/race.js';
 import { Guests } from '../src/guests.js';
 
@@ -53,6 +54,15 @@ test('where he is goes into bytes and comes out again; nonsense doesn’t', () =
 
 test('the courses to race friends on are the ones that are races, or say they can be', () => {
   for (const c of JSON.parse(readFileSync(new URL('../courses/index.json', import.meta.url)))) { const own = JSON.parse(readFileSync(new URL(`../courses/${c.id}.json`, import.meta.url))); assert.equal(!!c.race, !!own.race, c.id); assert.equal(!!c.pals, !!own.pals, c.id); assert.ok(!(c.race && c.pals), c.id); }
+});
+test('wherever friends can go down it together, all seven stand level at the gate; and a crevasse is no place to be left', () => {
+  const all = JSON.parse(readFileSync(new URL('../courses/index.json', import.meta.url))).filter((c) => c.pals); assert.equal(all.length, 6);
+  for (const { id } of all.filter((c) => c.id !== 'the-bad-idea')) {
+    const own = JSON.parse(readFileSync(new URL(`../courses/${id}.json`, import.meta.url))), M = buildMountain({ ...own, race: { ...own.pals, only: true } }), R = M.run, c = R.centre?.(R.top) ?? 0;
+    const z = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5].map((w) => M.terrainHeight(...R.at(R.top, c + w))); assert.ok(Math.max(...z) - Math.min(...z) < 0.5, `${id} ${z}`);
+    const at = (s) => { const w = R.centre(s), [x, y] = R.at(s, w); return SkiRun.prototype.holed.call({ ctx: { L: M, player: { pos: { x, y, z: M.terrainHeight(x, y) } } }, race: {} }, s, w); };
+    for (const g of M.ravine?.gaps ?? []) { assert.ok(at(g.at + g.wide / 2), `${id} ${g.at}`); assert.ok(!at(g.at - 4) && !at(g.at + g.wide + 4)); assert.ok(g.back >= 20, 'room for a run at it'); }
+  }
 });
 
 // ---------- the race ----------

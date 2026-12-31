@@ -31,13 +31,15 @@ he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis
 
 **Playing with friends:** *Play with friends*, where you pick a course, opens a lobby. Send them the link: whoever opens it is in, up to seven, each on their own screen, and you all stay together
 from one course to the next. *Pick a course* (or *Change*, or the courses after a race) takes everybody there; whoever's still on their way down follows when they're down. The ones to go down together are
-The Hootenanny, The Big Whoomph, Tumbledown, The Rigmarole and The Bad Idea: anyone there can start it, and everyone's off together. The others are skied alone, with the lobby still there: the gold
+the four races, The Bad Idea, Curmudgeon Run, Grumble Gulch, The Groaner, The Bobbin and Last Light: anyone there can start it, and everyone's off together. The trick courses (Candy Cane Park, Neon Gully and Apex Line) are skied alone, with the lobby still there: the gold
 button at the top goes back to it, wherever they've got to. Nobody's out of it till they press *Leave*, or haven't been heard of for a quarter of an hour (`AWAY`, in `relay/rules.js` and `src/lobby.js`):
 a locked phone or a closed tab only shows them as away, and the game opened again on that device offers the way back.
 Hoos fill the places that are left. Friends are as solid as anyone: shove them, bowl them over, land on them. Walls, baubles, doors and the avalanche do the same on
 everyone's screen, and come down for the lot of you. It can't start till everyone's screen is ready. The race doesn't stop for a menu.
 (Times and places against friends aren't kept as records.)
-The Bad Idea can be gone down together too (`pals`, in the course and in `courses/index.json`): it's a race only with friends in it, and there are no Hoos. They can look the mountain over from where they gather. Fallen, they've still
+The ones that aren't races (`pals`, in the course and in `courses/index.json`) are a race only with friends in it, and there are no Hoos. In a race there's no going back to the top: out of a crevasse on The Groaner he's put back above it, with room for a run at it;
+and lost in the dark on Last Light, at the last torch he passed. There the others are seen by the lamps they carry, and torches flare as they go by. The Groaner's bridges and overhangs bear everybody's weight: somebody ahead may have brought one down.
+They can look The Bad Idea over from where they gather. Fallen in the back country, they've still
 to walk to their skis (Reset won't do instead, for the first 15 seconds), and are seen to; and when one of them sets the slope off, it comes down on everybody's screen. After five minutes the rest can start again without whoever's still up there.
 
 **The Big Whoomph:** a race against the Hoos and an avalanche. One of them yodels, the mountain lets go, and it's

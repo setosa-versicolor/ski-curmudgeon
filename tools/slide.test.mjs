@@ -35,6 +35,9 @@ test('a bridge stands by itself, and goes once he is on it', () => {
   const b = make(), up = Math.max(...b.L.surfaces(33, 0)); assert.ok(b.B.under(33, 0));
   for (let i = 0; i < 60 * 5; i++) { b.B.update(1 / 60, { x: 33, y: 0, z: up, v: 0, on: true }); b.S.update(1 / 60); }
   assert.ok(b.B.broke > 3); assert.equal(b.B.under(33, 0), null); assert.ok(b.S.poured > 0);
+  // (Or a friend is, and he's nowhere near. But not if they're only passing over it.)
+  const far = { x: -200, y: 0, z: 50, v: 0, on: true }, c = make(), d = make(); for (let i = 0; i < 60 * 5; i++) { c.B.update(1 / 60, far, [{ x: 33, y: 0, z: up, v: 0, on: true }]); d.B.update(1 / 60, far, [{ x: 33, y: 0, z: up + 4, v: 0, on: false }]); }
+  assert.ok(c.B.broke > 3); assert.equal(c.B.riding, null); assert.equal(d.B.broke, 0);
 });
 
 test('snow running on ahead of him, out of reach, never heaps up where it stops being followed', () => {

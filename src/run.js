@@ -103,16 +103,22 @@ export class SkiRun {
     if (player.tumble && player.tumble.t < LIE) { this.wantReset = true; return; } this.wantReset = false; this.putting = true;
     this.ctx.fade(() => { this.putting = false; if (!this.end && !race.held && !race.chuck.out) this.putBack(); });
   }
-  putBack() {
+  // (to: just there, { s, w }.)
+  putBack(to = null) {
     const { player, L, toast } = this.ctx, R = L.run, { race } = this, me = race?.chuck; if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble();
-    const { s, w: w0 } = R.frame(player.pos.x, player.pos.y), F = L.ravine?.face, down = F ? F.down(s, w0 - R.centre(s)) : s, zone = F?.backs.find((b) => down > b.from && down < b.to), kept = L.ravine?.face ? s : R.track || !race ? this.kept : me.kept, hole = [...(L.ravine?.gaps ?? []), ...(L.ravine?.face?.chasms ?? [])].find((g) => down > g.at - 8 && down < g.at + g.wide + 3 && (g.side == null || Math.abs(w0 - R.centre(s) - (g.across ?? 0)) < g.side + 8)), from = clamp(Math.min(s, kept, zone ? F.up(zone.at, zone.across) : Infinity, hole ? hole.at + (F?.zero ?? 0) - (hole.back ?? 8) : Infinity, this.astray && F ? s - 40 : Infinity), R.top, R.finish - 2), at = race?.traps?.clear(from) ?? from, mid = R.track ? 0 : (R.centre?.(at) ?? 0) + (zone?.across ?? (hole?.plank ? hole.across : 0));
+    const { s, w: w0 } = R.frame(player.pos.x, player.pos.y), F = L.ravine?.face, down = F ? F.down(s, w0 - R.centre(s)) : s, zone = F?.backs.find((b) => down > b.from && down < b.to), kept = L.ravine?.face ? s : R.track || !race ? this.kept : me.kept, hole = [...(L.ravine?.gaps ?? []), ...(L.ravine?.face?.chasms ?? [])].find((g) => down > g.at - 8 && down < g.at + g.wide + 3 && (g.side == null || Math.abs(w0 - R.centre(s) - (g.across ?? 0)) < g.side + 8)), from = clamp(Math.min(s, kept, zone ? F.up(zone.at, zone.across) : Infinity, hole ? hole.at + (F?.zero ?? 0) - (hole.back ?? 8) : Infinity, this.astray && F ? s - 40 : Infinity), R.top, R.finish - 2), at = to ? to.s : race?.traps?.clear(from) ?? from, mid = to ? to.w : R.track ? 0 : (R.centre?.(at) ?? 0) + (zone?.across ?? (hole?.plank ? hole.across : 0));
     // (Not into a tree: where it's clear, as near the middle as can be.)
     let w = mid; for (let i = 0; i < 24; i++) { const c = mid + Math.ceil(i / 2) * (i % 2 ? 1 : -1), [x, y] = R.at(at, c); if (L.obstaclesNear(x, y).every((o) => Math.hypot(o.x - x, o.y - y) > o.r + 1.2)) { w = c; break; } if (R.track && i > 6) break; }
-    this.astray = false;   // (off the side of a face, he's back a bit higher: it's no way round a cliff)
+    this.lamp?.again(); this.astray = false;   // (off the side of a face, he's back a bit higher: it's no way round a cliff)
     const [x, y] = R.at(at, w), h = R.headingAt(at) + (R.track ? 0 : Math.atan((R.centre(at + 3) - R.centre(at - 3)) / 6));
     this.skis.unequip(); player.spawn(x, y, (h * 180) / Math.PI); this.skis.equip(x, y, h); if (me) { me.wobble = 0; me.lx = x; me.ly = y; }
     if (race?.slide) { this.skis.s.vx = Math.cos(h) * 6; this.skis.s.vy = Math.sin(h) * 6; }   // (no time to lose)
-    toast(R.track ? 'Back on the track.' : 'Back on the run.');
+    toast(to ? 'Back at the last torch.' : R.track ? 'Back on the track.' : 'Back on the run.');
+  }
+  // Down a hole there's no skiing out of. (By himself, out of a crevasse is back to the top. In a race there's no going back there.)
+  holed(s, w) {
+    const { L, player } = this.ctx, V = L.ravine, R = L.run; if (V?.face) return V.face.pit(s, w - R.centre(s)); if (!this.race || this.race.slide) return false;
+    return !!V?.gaps?.some((g) => s > g.at - 1 && s < g.at + g.wide + 1 && player.pos.z < L.terrainHeight(...R.at(g.at + g.wide + 1.5, w)) - 1.5);
   }
   // Back to the top of the run, on skis. (quiet: at once, without fading out first.) Asked for in the
   // first moments of a crash, it waits till he's had them, then goes, however long he'd have lain there.
@@ -167,7 +173,11 @@ export class SkiRun {
     if (this.end) this.after(dt, real, s);
     else if (!this.done && !this.race?.held) { const on = this.skis.on, k = on ? this.skis.s : { vx: player.hv.x, vy: player.hv.y }; this.story.step(player.pos.x, player.pos.y, Math.hypot(k.vx, k.vy), !on ? FALL : k.air ? AIR : k.rail ? RAIL : SKI); }
     if (this.lamp) { const k = this.skis.s, on = this.skis.on, vx = on ? k.vx : player.hv.x, vy = on ? k.vy : player.hv.y; this.lamp.update(dt, { x: player.pos.x, y: player.pos.y, z: on ? k.z : player.pos.z, v: Math.hypot(vx, vy), vx, vy, air: on && k.air, down: !!player.tumble }, s, real); }
-    if (this.lamp?.lost && (this.lostT += real) > 3 && !this.wantTop && !this.sent) { this.sent = true; this.toTop(); }
+    if (this.lamp?.lost && (this.lostT += real) > 3 && !this.wantTop && !this.sent) {
+      this.sent = true; if (!this.race) this.toTop();
+      else this.ctx.fade(() => { this.sent = false; if (this.end || !this.lamp.lost) return; const t = this.lamp.last; this.lamp.relight(); this.putBack(t ? { s: t.s, w: R.centre(t.s) + t.a - 1.5 * (Math.sign(t.a) || 1) } : { s: R.top, w: R.centre(R.top) }); });
+    }
+    if (this.lamp && this.race) { this.lamp.others = (this.race.guests?.pals ?? []).filter((r) => r.out !== 'gone'); for (const r of this.lamp.others) if (r.up) this.lamp.passed(r); }
     if (this.lamp?.lights) this.leapt ??= this.story.pts.length - 1;   // (where the northern lights came out)
     // The clock: from the banner to the finish, falls and all. (On a track, going round through the
     // woods to come out much farther down doesn't count.)
@@ -196,7 +206,7 @@ export class SkiRun {
     // Too far off, or at the foot of the mountain: back up he goes.
     // (In a ravine, over its rim and out of it is off the run too.)
     // (Stood down in a hole on his skis, there's no way on: back above it.)
-    if (this.lines && this.skis?.on && !this.putting) { const v = this.skis.s; this.stuck = Math.hypot(v.vx, v.vy) < 2 && L.ravine.face.pit(s, w - R.centre(s)) ? (this.stuck ?? 0) + 1 : 0; if (this.stuck > 50) { this.stuck = 0; this.putting = true; this.ctx.fade(() => { this.putting = false; this.putBack(); }); } }
+    if ((this.lines || this.race) && this.skis?.on && !this.putting && !this.race?.held) { const v = this.skis.s; this.stuck = Math.hypot(v.vx, v.vy) < 2 && this.holed(s, w) ? (this.stuck ?? 0) + 1 : 0; if (this.stuck > 50) { this.stuck = 0; this.putting = true; this.ctx.fade(() => { this.putting = false; this.putBack(); }); } }
     const stay = R.bounds.stay, out = stay && s > stay.from && s < stay.to && Math.abs(w - R.centre(s)) > stay.side;
     if ((s > R.bounds.bottom || Math.abs(w) > R.bounds.side || out) && !player.tumble && performance.now() > (this.sentAt ?? 0) + 1500) {
       this.sentAt = performance.now(); if (this.end) { this.results(); return; }
@@ -225,10 +235,11 @@ export class SkiRun {
     const best = this.record(`far.${L.course.id}`, at, 'farthest yet');
     toast({ kind: 'wipe', title: how === 'gap' ? 'Down the crevasse!' : 'Swallowed!', text: how === 'gap' ? 'Take it faster than that.' : `${left} m from safety.`, rows: [[`of ${race.all.length}`, ordinal(race.place)]], news: best ? [best] : [] });
   }
-  // His lamp's been out too long: that's it, this time. (Back to the top by itself, in a moment.)
+  // His lamp's been out too long: that's it, this time. (Back to the top by itself, in a moment. Against friends, only to the last torch: they're not waiting.)
   blackout() {
     const { L, player, toast } = this.ctx, { lamp } = this, at = Math.round(lamp.s - L.run.top);
-    this.done = true; this.lostT = 0; if (this.skis.on) this.skis.crash('dark'); else if (!player.tumble) player.stumble('trip'); if (this.wipe) this.wipe.told = true;
+    this.done = !this.race; this.lostT = 0; if (this.skis.on) this.skis.crash('dark'); else if (!player.tumble) player.stumble('trip'); if (this.wipe) this.wipe.told = true;
+    if (this.race) { toast({ kind: 'wipe', title: 'Lights out!', text: 'Back to the last torch with you.', rows: [], news: [] }); return; }
     const best = this.record(`far.${L.course.id}`, at, 'farthest yet');
     toast({ kind: 'wipe', title: 'Lights out!', text: 'Too long in the dark.', rows: [['m down', at], [`of ${lamp.torches.length} torches`, lamp.count]], news: best ? [best] : [] });
   }
@@ -421,7 +432,7 @@ export class SkiRun {
     const early = !!player.tumble;
     if (early) { if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble(); }
     const { s, w } = R.frame(player.pos.x, player.pos.y);
-    if (L.ravine?.face?.pit(s, w - R.centre(s))) { fade(() => { if (this.canClipIn) this.putBack(); }); return; }   // (there's no skiing out of there)
+    if (this.holed(s, w)) { fade(() => { if (this.canClipIn) this.putBack(); }); return; }   // (there's no skiing out of there)
     if (!R.track || s < 0 || s > R.finish) {
       this.skis.unequip(); const h = (this.race || early || this.search) && s < R.finish ? R.headingAt(s) + Math.atan((R.centre(s + 3) - R.centre(s - 3)) / 6) : player.heading;   // (not up yet, he has no way he's facing: down the run, or the way the ravine winds)
       this.skis.equip(player.pos.x, player.pos.y, h);

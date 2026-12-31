@@ -90,7 +90,7 @@ const noise = (x, y) => {
 //            after it. (height: a number; or [across, metres] points, higher in one place than another)
 //   ledges   rocks to jump off, a few metres wide: { at, across, half, height, run }: snow banked up behind each, and
 //            a face in front
-//   gaps     crevasses right across, to be jumped: { at, wide, deep, up: how far the snow curls up to its near lip, over
+//   gaps     crevasses right across, to be jumped: { at, wide, deep, back: how far above it he's put after a fall into it, for a run at it (8), up: how far the snow curls up to its near lip, over
 //            `run` metres, fall: how much lower the far side lies }
 //            (proud: how much of its height it stands up by, 0.4 if it's not given. keep: what it drops isn't made good further on: he comes down on a slope as steep as the hill.
 //            ease: [from, to], how far below it that's made good, if not over the usual 30 to 80 m)

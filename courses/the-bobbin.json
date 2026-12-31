@@ -1,6 +1,7 @@
 {
   "id": "the-bobbin",
   "name": "The Bobbin",
+  "pals": { "field": 7 },
   "music": "grump",
   "mountain": { "peak": [0, 1600], "height": 720, "radius": 880, "steepness": 1.12 },
   "line": {

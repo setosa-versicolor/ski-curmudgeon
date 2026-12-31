@@ -1,6 +1,7 @@
 {
   "id": "grumble-gulch",
   "name": "Grumble Gulch",
+  "pals": { "field": 7 },
   "music": "outlaw",
   "search": true,
   "mountain": {

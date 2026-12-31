@@ -30,11 +30,12 @@ export class Lamp {
     this.ctx = ctx; const { L } = ctx, R = L.run, N = this.N = L.course.night;
     this.torches = N.torches.map(([s, a, big = 1]) => { const [x, y] = R.at(s, R.centre(s) + a); return { s, a, big, x, y, z: L.terrainHeight(x, y) + L.snowDepthAt(x, y), lit: false, flare: 0, lean: 0, leanV: 0, way: 0 }; });
     const V = L.ravine; this.drops = V.drops.map((d) => ({ at: d.at, high: typeof d.height === 'number' ? d.height : Math.max(...d.height.map((h) => h[1])) }));
+    this.others = [];   // (his friends, with lamps of their own)
     this.reset();
   }
   reset() {
     this.level = 1; this.count = 0; this.lights = false; this.aurora = 0; this.slowT = 0; this.leapt = false; this.hear = 0; this.told = {}; this.out = this.lost = false; this.dark = DARK; this.beat = this.thump = this.s = 0;
-    for (const t of this.torches) { t.lit = false; t.flare = 0; t.lean = 0; t.leanV = 0; }
+    for (const t of this.torches) { t.lit = t.seen = false; t.flare = 0; t.lean = 0; t.leanV = 0; }
   }
   // How much slower than usual time goes (1: not).
   get pace() { return this.slowT > 0 ? 1 - (1 - SLOW) * Math.min(1, this.slowT / 0.4, (SLOWED - this.slowT) / 0.12 + 0.1) : 1; }
@@ -43,6 +44,11 @@ export class Lamp {
 
   say(key, what) { if (!this.told[key]) { this.told[key] = true; this.ctx.toast(what); } }
 
+  // Lost in the dark, but there are others to catch up with: he's back at the last torch he came past, and it's lit afresh (run.js).
+  relight() { this.level = 1; this.out = this.lost = false; this.dark = DARK; }
+  get last() { return this.torches.filter((t) => t.s <= this.s).reduce((a, b) => (a && a.s >= b.s ? a : b), null); }
+  // Whoever else is out there: a torch flares as they go by. (him: { x, y, z })
+  passed(him) { for (const t of this.torches) if (!t.lit && !t.seen && Math.hypot(t.x - him.x, t.y - him.y) < REACH && Math.abs(him.z - t.z) < 6) { t.seen = true; t.flare = 1; this.onFlare?.(t); } }
   // Back in his skis after a fall: he's had no chance to look for a torch, so it's not as good as over.
   again() { if (!this.lights && !this.lost) { this.level = Math.max(this.level, AGAIN); this.out = false; } }
   // Out: his heart in his ears, quicker and quicker, till he's at a torch, or it's too late. (Not in mid-air: there may be one where he lands.)
@@ -81,7 +87,7 @@ export class Lamp {
       this.lights = true; this.out = false; this.level = 1; sound?.aurora(); this.ctx.toast('The northern lights!');
     }
     if (!this.lights && !this.lost) this.outage(dt, real, p);
-    if (this.lights && !this.leapt && p.air && s < this.N.lights + 25) { this.leapt = true; this.slowT = SLOWED; }
+    if (this.lights && !this.leapt && p.air && s < this.N.lights + 25) { this.leapt = true; if (!this.ctx.L.course.race) this.slowT = SLOWED; }   // (with friends there's one clock for all of them, and it doesn't slow)
     if (this.slowT > 0) this.slowT = p.air ? Math.max(0, this.slowT - real) : Math.min(this.slowT, Math.max(0, this.slowT - real * 4));
     this.ctx.player.lookUp = this.lights ? (this.slowT > 0 || (p.air && s < this.N.lights + 60) ? 1 : 0.4) : 0;   // (the camera takes in the sky)
     if (this.lights) this.aurora = Math.min(1, this.aurora + real / 2.6);

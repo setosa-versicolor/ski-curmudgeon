@@ -73,22 +73,24 @@ export class Lips {
   // Something shakes the ground here: how hard (1: a landing off a cliff).
   shake(x, y, z, k) { this.shakes.push({ x, y, z, k, t: 0 }); }
 
-  // me: { x, y, z, v (m/s), on: skiing on the snow }.
-  update(dt, me) {
+  // me: { x, y, z, v (m/s), on: skiing on the snow }. others: the same, whoever's up there with him: it bears their weight too.
+  update(dt, me, others = []) {
     for (const k of this.shakes) k.t += dt; this.shakes = this.shakes.filter((k) => k.t < 0.7);
     const on = me.on ? this.under(me.x, me.y, me.z + 0.6) : null; this.riding = on && Math.abs(me.z - on.top) < 0.6 ? on.q : null;
+    const up = this.riding ? [{ q: on.q, a: on.a, g: me.g ?? 1 }] : [];
+    for (const o of others) { const u = o.on ? this.under(o.x, o.y, o.z + 1) : null; if (u && Math.abs(o.z - u.top) < 1) up.push({ q: u.q, a: u.a, g: 1 }); }
     for (const q of this.slabs) {
       if (q.state === 'up') {
-        const d = Math.hypot(q.x - me.x, q.y - me.y); if (d > 140 && q.due === null && !q.crept && ![-1, 1].some((e) => { const o = q.row.slabs[q.n + e]; return o && o.state !== 'up'; })) continue;
+        const d = Math.hypot(q.x - me.x, q.y - me.y); let by = me, near = me.on ? d : Infinity; for (const o of others) { const e = Math.hypot(q.x - o.x, q.y - o.y); if (o.on && e < near) { near = e; by = o; } } if (Math.min(d, near) > 140 && q.due === null && !q.crept && ![-1, 1].some((e) => { const o = q.row.slabs[q.n + e]; return o && o.state !== 'up'; })) continue;
         // What it bears, against what it can.
         let load = q.near; const own = q.span ? RHO * G * q.span ** 2 / (2 * q.thick) : 2 * RHO * G * q.out ** 2 / q.thick;   // (Pa: a beam held at both ends, or at one)
-        const his = (arm) => (6 * WEIGHT * (me.g ?? 1) * arm) / (q.wide * q.thick ** 2) / own * q.near;
-        if (this.riding && this.riding.row === q.row) { const far = Math.abs(this.riding.n - q.n); if (q.span) load += his(q.span / 8) * 11; else if (far < 3) load += his(Math.max(0.5, on.a)) * [3.2, 1.6, 0.6][far]; }   // (all on two thin skis, that cut into it: worth several times what it would be spread out)
+        const his = (arm, g) => (6 * WEIGHT * g * arm) / (q.wide * q.thick ** 2) / own * q.near;
+        for (const u of up) if (u.q.row === q.row) { const far = Math.abs(u.q.n - q.n); if (q.span) load += his(q.span / 8, u.g) * 11; else if (far < 3) load += his(Math.max(0.5, u.a), u.g) * [3.2, 1.6, 0.6][far]; }   // (all on two thin skis, that cut into it: worth several times what it would be spread out)
         for (const e of [-1, 1]) { const o = q.row.slabs[q.n + e]; if (o && o.state !== 'up') load *= 1 + 0.12 + 0.36 * Math.exp(-o.t * 1.6); }
         for (const k of this.shakes) load += 0.34 * k.k / (1 + (Math.hypot(q.x - k.x, q.y - k.y) / 34) ** 2);
         // (Him tearing along underneath: the echo of it runs on ahead of him, so it's down by the time he gets there.)
-        if (q.row.kind === 'rim' && me.on) load += 0.24 * clamp(me.v / 20, 0, 1.2) * smooth(118, 72, d);
-        else if (q.row.kind === 'edge' && me.on) load += 0.1 * clamp(me.v / 20, 0, 1.3) * smooth(32, 12, d);
+        if (q.row.kind === 'rim' && by.on) load += 0.24 * clamp(by.v / 20, 0, 1.2) * smooth(118, 72, near);
+        else if (q.row.kind === 'edge' && by.on) load += 0.1 * clamp(by.v / 20, 0, 1.3) * smooth(32, 12, near);
         // (Left alone, it stands, as it has all winter.)
         q.load = load; if (load > q.near + 0.01) q.crept += Math.min(12, RATE * load ** CREEP) * dt;
         const sag = 0.1 * Math.min(1, q.crept) ** 1.5; if (Math.abs(sag - q.sag) > 0.002) { q.sag = sag; this.changed = true; }
