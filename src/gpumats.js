@@ -4,7 +4,7 @@
 import * as THREE from 'three/webgpu';
 import {
   Fn, vec2, vec3, float, texture, reference, positionWorld, cameraPosition, attribute, mix, smoothstep, floor,
-  fract, sin, dot, abs, min, max, clamp, step, length, normalize, mx_noise_float, materialColor,
+  fract, sin, output, dot, abs, min, max, clamp, step, length, normalize, mx_noise_float, materialColor,
   vec4, vertexColor, varying, pow, positionGeometry, If, dFdx, dFdy, cross,
 } from 'three/tsl';
 import { SNOW_UNIFORMS } from './snow/look.js';
@@ -80,7 +80,11 @@ export function peakNodeMaterial(src) {
   const a = mx_noise_float(p.mul(vec3(0.011, 0.0045, 0.011))).toVar(), b = mx_noise_float(p.mul(vec3(0.036, 0.012, 0.036))).toVar(), c = mx_noise_float(p.mul(0.075));
   const k = smoothstep(-0.12, 0.2, a.mul(0.9).add(b.mul(0.55)).add(c.mul(0.22)).sub(N.y.sub(0.5).mul(1.5))).mul(smoothstep(60, 260, p.y).mul(0.7).add(0.3));
   m.colorNode = mix(vec3(0.95, 0.97, 1), mix(vec3(0.17, 0.185, 0.225), vec3(0.34, 0.33, 0.34), smoothstep(-0.4, 0.5, b.add(c.mul(0.5)))), k.mul(0.85));
-  m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.add(vec3(b, c.mul(0.5), a.add(c).negate()).mul(0.5))), 0)).xyz;
+  // (These run out into the valley floor: down there their snow's the same as the ground's.)
+  const H = src.userData.haze, g = H ? snowGrain(p.xz) : null, low = H ? smoothstep(80, 620, p.y).oneMinus().mul(k.oneMinus()) : null; if (H) m.colorNode = m.colorNode.mul(mix(vec3(1), snowTone(g), low));
+  m.normalNode = cameraViewMatrix.mul(vec4(normalize(N.add(vec3(b, c.mul(0.5), a.add(c).negate()).mul(H ? k.mul(0.38).add(smoothstep(80, 700, p.y).mul(0.1)) : float(0.5))).sub(H ? vec3(g.lean.x, 0, g.lean.y).mul(low.mul(SNOW_GRAIN)) : vec3(0))), 0)).xyz;
+  // (So far off there's nothing but air to be seen: with no end to them, the last are lost in it. haze: from where to where, m.)
+  if (H) m.outputNode = vec4(mix(output.rgb, reference('value', 'color', SNOW_UNIFORMS.uAir), smoothstep(H[0], H[1], length(cameraPosition.sub(p)))), output.a);
   return m;
 }
 // Dye sprayed on the snow (strip in scenery.js: uv.x across the line): thin and speckled toward its edges, and it takes the snow's grain.

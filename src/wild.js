@@ -14,6 +14,8 @@ export class Wild {
     this.slide = new SnowSlide(L, { dig: 0.002, most: 700, rub: 0.5 });   // (heavier going than the Whoomph's: it takes less along with it, and heaps up sooner; and pieces roll down on top, lips.js)
     this.lips = new Lips(L, this.slide, rng(`${L.course.id} lips`)); overSnow(L, this.slide, this.lips); if (ctx.lite) this.lips.clumps.max = 110;
     this.ice = L.ravine.roof ? new Icicles(L, rng(`${L.course.id} icicles`)) : null;
+    // (A friend's set the slope off: race.js, guests.js. Down it comes here too, from where they are.)
+    ctx.onSlab = (r) => { const B = L.ravine.face?.loose?.slab; if (B && this.slab === null && r && !run.race?.held) this.release(B, r.w, r); };
     this.slab = null; this.roar = { on: false, near: 200, poured: 0, t: 0 }; this.told = {}; this.toss = 0;
     const say = (k, ...lines) => { const n = this.told[k] = (this.told[k] ?? 0) + 1; if (n <= lines.length && (k === 'under' || performance.now() > (this.quiet ?? 0))) { toast(lines[n - 1]); this.quiet = performance.now() + 1100; } }, near = (d) => clamp(1.15 - d / 75, 0, 1);
     this.say = say; const on = this.lips.on;
@@ -42,17 +44,19 @@ export class Wild {
     const { player, L } = this.ctx, F = L.ravine.face?.loose, zero = L.ravine.face?.zero ?? 0, s = this.run.skis.s, P = player.pos; if (!F || sp < 3) return;
     const q = L.run.frame(P.x, P.y).s - zero; if (q < F.from || q > F.to) return;
     this.owed = (this.owed ?? 0) + dt * F.much * Math.min(1.6, (sp / 15) * (0.45 + Math.abs(s.steer ?? 0) + (s.plough ?? 0)));
-    if (this.slab === null && F.slab && q > F.slab.at) this.release(F.slab, L.run.frame(P.x, P.y).w);
+    if (this.slab === null && F.slab && q > F.slab.at) { this.release(F.slab, L.run.frame(P.x, P.y).w); this.run.race?.guests?.slab(); }
     if (this.owed < 0.5) return; const back = 6 + Math.random() * 5; this.slide.pour(P.x - (this.v.x / sp) * back + (Math.random() - 0.5) * 3, P.y - (this.v.y / sp) * back + (Math.random() - 0.5) * 3, this.owed, this.v.x * 0.7, this.v.y * 0.7, 2.6);
     this.cutLoose = (this.cutLoose ?? 0) + this.owed; this.owed = 0; this.say('loose', 'It’s all coming down after you! Get up on a rib!');
   }
 
   // And before long the whole slope above him goes: down every hollow near him at once.
-  release(B, w) {
+  // (by: which of his friends did it.)
+  release(B, w, by = null) {
     const { L, sound, player } = this.ctx, R = L.run, top = B.from + L.ravine.face.zero, s = top + 22, z = (a) => L.terrainHeight(...R.at(s, a)), from = [];
     for (let a = -L.ravine.half(s) + 3; a < L.ravine.half(s) - 3; a += 0.5) if (z(a) < z(a - 0.5) && z(a) <= z(a + 0.5) && z(a) < Math.max(z(a - 8), z(a + 8)) - 1 && a - (from.at(-1) ?? -99) > 6) from.push(a);
     this.slab = { ...B, from: from.sort((a, b) => Math.abs(a - w) - Math.abs(b - w)).slice(0, this.ctx.lite ? 3 : 4), s: top, t: 0 };
-    sound?.crack?.(1); sound?.crump?.(1); player.camShake = 1; this.quiet = 0; this.say('slab', 'WHOOMPH! It’s ALL going! Get up on a rib!', 'There it goes again! Up on a rib!', 'WHOOMPH!');
+    const far = by ? Math.abs(R.frame(player.pos.x, player.pos.y).s - top) : 0, near = clamp(1.2 - far / 350, 0, 1); sound?.crack?.(near); sound?.crump?.(near); if (near > 0) player.camShake = Math.max(player.camShake ?? 0, near); this.quiet = 0;
+    if (by) { if (near > 0) this.ctx.toast?.(`WHOOMPH! ${by.name} set the whole slope off!`); } else this.say('slab', 'WHOOMPH! It’s ALL going! Get up on a rib!', 'There it goes again! Up on a rib!', 'WHOOMPH!');
   }
   slabs(dt) {
     const B = this.slab, R = this.ctx.L.run; if (!B || B.t > B.long) return; B.t += dt; B.owed = (B.owed ?? 0) + dt; if (B.owed < 0.07) return; const h = R.headingAt(B.s);

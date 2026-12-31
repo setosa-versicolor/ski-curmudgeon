@@ -15,7 +15,7 @@ import { bends } from './face.js';
 export function buildScenery(L, { lite }) {
   const scene = new THREE.Group(), snow = applySnowLook(), rand = rng(L.course.trees.seed);
   const { list, near } = treePlan(L, rand, lite);
-  scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), mountains(rand, lite, L.course.mountain));
+  scene.add(ground(L, snow, lite), kickers(L, snow), rails(L), plant(list, rand), L.course.mountain.massif ? ranges(L, lite) : mountains(rand, lite));
   if (L.ravine) scene.add(cliffs(L, lite), boulders(L, rng(`${L.course.id} rocks`), lite));
   if (L.course.mountain.crags) scene.add(crags(L, rng(`${L.course.id} crags`), lite));
   if (L.ravine?.roof) scene.add(cave(L, lite));
@@ -558,9 +558,8 @@ export function treePlan(L, rand, lite) {
 }
 
 // The far peaks: ridges and gullies running down from a crooked top. (Where rock shows through: gpumats.js.)
-// (Round about a mountain with ridges, wherever that stands.)
-function mountains(rand, lite, M) {
-  const north = M.massif ? Math.max(0, M.peak[1] - 2460) : 0, parts = [], S = Math.sin, AROUND = lite ? 36 : 56, UP = lite ? 8 : 16;
+function mountains(rand, lite) {
+  const parts = [], S = Math.sin, AROUND = lite ? 36 : 56, UP = lite ? 8 : 16;
   for (let i = 0; i < 46; i++) {
     const a = rand() * Math.PI * 2, r = 2300 + rand() * 900, h = 400 + rand() * 700, w = h * (0.5 + rand() * 0.4), sides = 5 + Math.floor(rand() * 3), turn = rand() * 6.28; rand();
     const g = new THREE.CylinderGeometry(0, 1, 1, AROUND, UP, true), P = g.attributes.position;
@@ -569,9 +568,35 @@ function mountains(rand, lite, M) {
       const ridge = 1 - Math.abs(S((bent * sides) / 2)) * 1.1, small = 1 - Math.abs(S(bent * sides * 1.5 + 1.3 * S(down * 9 + i))) * 1.6, out = w * down * (1 + 0.3 * ridge + 0.1 * small);
       P.setXYZ(k, Math.cos(q - turn) * out + 0.1 * w * S(down * 5 + i) * (1 - down), (1 - down) * h * (1 + 0.05 * small * down) + 14 * S(q * 9 + down * 21) * down, Math.sin(q - turn) * out);
     }
-    g.computeVertexNormals(); parts.push(clean(g.translate(Math.cos(a) * r, -20, -Math.sin(a) * r - north)));
+    g.computeVertexNormals(); parts.push(clean(g.translate(Math.cos(a) * r, -20, -Math.sin(a) * r)));
   }
   return new THREE.Mesh(mergeGeometries(parts), new THREE.MeshStandardMaterial({ roughness: 1, userData: { peaks: true } }));
+}
+
+// Round about a mountain as high as that, he can see over the first of them, and the next: so it's mountains all the way out, one land with valleys
+// and ridges in it, till it's lost in the haze (gpumats.js). A ring round the valley, in finer steps close to than far off.
+function ranges(L, lite) {
+  const [px, py] = L.course.mountain.peak, S = 2300, back = py + 0.45 * L.course.mountain.radius, MID = 700, IN = 1900, OUT = 10500, AROUND = lite ? 230 : 380, ROWS = lite ? 58 : 92;
+  const seed = rng(`${L.course.id} ranges`), lot = Float32Array.from({ length: 4096 }, seed), dot = (i, j) => lot[((i * 73 + j * 1571) & 4095)], ease = (u) => u * u * (3 - 2 * u);
+  const n = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = ease(x - i), v = ease(y - j), a = dot(i, j), b = dot(i, j + 1); return (a + (dot(i + 1, j) - a) * u) * (1 - v) + (b + (dot(i + 1, j + 1) - b) * u) * v; };
+  const rise = (a, b, v) => ease(Math.max(0, Math.min(1, (v - a) / (b - a))));
+  // How much higher it is there than the land that's there already.
+  const high = (x, y, r) => {
+    const u = x + 420 * (n(x / 900 + 7, y / 900) - 0.5), v = y + 420 * (n(x / 900, y / 900 + 31) - 0.5), up = rise(2000, 3500, r + 900 * (n(x / 1100 + 50, y / 1100) - 0.5)) * rise(2050, 3100, Math.hypot(x - px, y - py)); if (up <= 0) return 0;
+    let sum = 0, w = 1, f = 1 / 1700, a = 1; for (let k = 0; k < 6; k++) { const q = Math.max(0, 1.05 - Math.hypot(2 * n(u * f + k * 17, v * f + k * 9) - 1, 0.05 + 0.03 * k)) ** 1.45; sum += q * w * a; w = Math.min(0.8, q * 1.25); f *= 2.13; a *= 0.5; }
+    return up * (20 + sum * 820 * (0.55 + 0.8 * n(x / 2600 + 3, y / 2600 + 80)));
+  };
+  const pos = new Float32Array((AROUND + 1) * (ROWS + 1) * 3), bare = new Uint8Array((AROUND + 1) * (ROWS + 1)), idx = [];
+  for (let j = 0, k = 0; j <= ROWS; j++) for (let i = 0; i <= AROUND; i++, k++) {
+    const r = IN * (OUT / IN) ** (j / ROWS), a = ((i % AROUND) + (j % 2) * 0.5) * ((Math.PI * 2) / AROUND), x = Math.cos(a) * r, y = MID + Math.sin(a) * r, h = high(x, y, r), inside = Math.abs(x) < S - 60 && y > -S + 60 && y < back - 60;
+    // (Where there's nothing of it, the ground's there: under that it goes, and out of the way.)
+    bare[k] = inside && h < 1 ? 1 : 0; pos[k * 3] = x; pos[k * 3 + 1] = L.landHeight(x, y) + h - (inside ? Math.max(0, 14 - h * 0.4) : 0); pos[k * 3 + 2] = -y;
+  }
+  for (let j = 0; j < ROWS; j++) for (let i = 0; i < AROUND; i++) { const k = j * (AROUND + 1) + i, q = k + AROUND + 1; for (const t of j % 2 ? [[k, q + 1, k + 1], [k, q, q + 1]] : [[k, q, k + 1], [k + 1, q, q + 1]]) if (!t.every((c) => bare[c])) idx.push(...t); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((pos.length / 3) * 2), 2)); g.setIndex(idx); g.computeVertexNormals();
+  // (Where the ring's ends meet, they're to face the same way.)
+  const N = g.attributes.normal; for (let j = 0; j <= ROWS; j++) { const a = j * (AROUND + 1), b = a + AROUND, v = [0, 1, 2].map((c) => N.array[a * 3 + c] + N.array[b * 3 + c]), l = Math.hypot(...v) || 1; for (const e of [a, b]) N.setXYZ(e, v[0] / l, v[1] / l, v[2] / l); }
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ roughness: 1, userData: { peaks: true, haze: [5400, 8500] } })); m.name = 'ranges'; return m;
 }
 
 // Moon and stars (by night).

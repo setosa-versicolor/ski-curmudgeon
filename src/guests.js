@@ -20,6 +20,7 @@ const TELLS = 12;        // how often the Hoos are told of (a second)
 const SILENT = 0.8, NEXT = 0.35;   // nothing heard of them for so long (s): somebody else has them; and how much longer each waits than the one before
 const FAR = 90;          // (whoever's so far behind isn't waited for (m))
 const TOPPLE = 4.2;      // (race.js's)
+const SLAB = 1 << 15;    // (among the walls and trees that have gone: it's the snow itself. No course has so many of them)
 const QUIET = { burst() {}, spawn() {} }, STATES = ['on', 'tip', 'fall', 'roll', 'gone'];
 
 export class Guests {
@@ -46,9 +47,8 @@ export class Guests {
   // Who's in it; the rest of the Hoos are at home.
   field(racers) {
     const { race } = this; race.racers = racers; race.all = [race.chuck, ...racers];
-    for (const r of race.bots) if (!racers.includes(r)) this.hide(r);
+    for (const r of race.bots) if (!racers.includes(r)) race.hide(r);
   }
-  hide(r) { r.rag.active = false; r.skis.unequip(); if (r.hoo) r.hoo.root.visible = false; }
 
   // They're off in a moment. room: the race, as the relay tells it; slot: which of them is him.
   begin({ n, at, racers }, slot) { this.seat(racers, slot, `${n} ${at}`); this.n = n; this.at = at; if (this.order[0] === slot) this.take(); }
@@ -60,7 +60,8 @@ export class Guests {
     this.turn = Math.floor(rand() * 7); this.order = racers.map((r) => r.slot);
     for (const { o, w } of them) this.ready(race.bots[o.slot], o, w);
     // The Hoos who are left, either side of them.
-    const hoos = race.bots.filter((r) => !racers.some((o) => o.slot === r.i)).map((r) => [rand(), r]).sort((a, b) => a[0] - b[0]).map(([, r]) => r);
+    // (On a course that's only for friends they stay at home.)
+    const hoos = race.only ? [] : race.bots.filter((r) => !racers.some((o) => o.slot === r.i)).map((r) => [rand(), r]).sort((a, b) => a[0] - b[0]).map(([, r]) => r);
     hoos.forEach((r, i) => { r.weighs ??= r.mass; this.asHoo(r); race.gate(r, ((racers.length + 1) / 2 + Math.floor(i / 2)) * SPACE * (i % 2 ? 1 : -1)); this.away(r); });
     this.pals = them.map(({ o }) => race.bots[o.slot]); this.hoos = hoos; this.field([...this.pals, ...hoos]);
     // (To begin with, whoever's first on the list has them: begin.)
@@ -89,7 +90,7 @@ export class Guests {
     const news = []; for (const o of racers) {
       const r = this.pals.find((q) => q.i === o.slot); if (!r) continue; const was = r.out, home = r.finished, lost = was === 'slide' || was === 'gap';
       r.finished = o.time; r.out = o.time != null ? null : lost ? was : o.out ? 'out' : o.here ? null : 'gone';
-      if (r.out === 'gone' && was !== 'gone') { this.hide(r); news.push(`${r.name} has gone.`); }
+      if (r.out === 'gone' && was !== 'gone') { this.race.hide(r); news.push(`${r.name} has gone.`); }
       if (was === 'gone' && r.out !== 'gone') this.ready(r, o, r.w ?? 0);
       if (r.finished && !home) news.push(`${r.name} is home!`);
     }
@@ -100,7 +101,7 @@ export class Guests {
   // ---------- the Hoos, and what's after everybody ----------
   // Every frame: is it his to look after? And if it is, it's time it was told. (resting: he's done, and gone; they're somebody else's.)
   update() {
-    if (this.at === null || this.resting) return; const { race } = this, t = race.t, F = race.falls;
+    if (this.at === null || this.resting || this.race.only) return; const { race } = this, t = race.t, F = race.falls;
     // (He's been away: it's all moved on.)
     if (this.mine && t - this.wasT > 1 && this.wasT > -90) this.give(); this.wasT = t;
     if (!this.mine && t > -1.5 && t - Math.max(this.heardAt, -2.5) > SILENT + NEXT * this.order.indexOf(this.slot)) this.take();
@@ -120,7 +121,7 @@ export class Guests {
   // Something somebody's said (friends.js: told()).
   hear(m) {
     if (this.at === null || this.resting || m.n !== (this.n & 255)) return; const { race } = this, t = this.time();
-    if (m.kind === 'gone') this.fell(m.falls); else if (m.kind === 'bump') this.bumped(m);
+    if (m.kind === 'gone') { if (m.falls & SLAB) race.ctx.onSlab?.(this.pals.find((r) => r.i === m.slot)); else this.fell(m.falls); } else if (m.kind === 'bump') this.bumped(m);
     else if (m.kind === 'world') {
       // (Two of them at it: whoever took it on last has it.)
       if (this.mine) { const newer = (m.term - this.term + 256) % 256; if (!(newer === 0 ? m.slot < this.slot : newer < 128)) return; this.give(); }
@@ -130,6 +131,8 @@ export class Guests {
       this.after(m, clamp(t - m.t, 0, 0.5));
     }
   }
+  // He's set the whole slope off (wild.js): it comes down for everybody.
+  slab() { if (this.at !== null && !this.resting) this.say(tell('gone', { n: this.n, falls: SLAB })); }
   fell(falls) { this.known |= falls; const F = this.race.falls; if (F) for (const g of F.groups) if (g.kind !== 'canyon' && (falls & (1 << g.i))) F.loose(g); }
   // Where whatever's after them had got to, on the screen that has it, late seconds ago.
   after({ after: q, doors }, late) {
@@ -195,7 +198,12 @@ export class Guests {
         r.x = s.x; r.y = s.y; r.z = s.z; r.vx = s.vx; r.vy = s.vy; r.vz = s.air ? s.vz : 0; sk.effects(dt);
       }
       sk.pose(dt);
-    } else if (r.state === 'sit') { r.hoo?.dazed(dt); if (p?.on) this.up(r, p);
+    } else if (r.state === 'sit' || r.state === 'walk') {
+      // (Where they've to find their own skis, they're soon up and off to look for them.)
+      const far = p ? Math.hypot(p.x - r.x, p.y - r.y) : 0;
+      if (p?.on) this.up(r, p);
+      else if (r.state === 'sit') { r.hoo?.dazed(dt); r.t += dt; if (ctx.L.course.search && r.t > 0.7 && far > 0.7) { r.state = 'walk'; r.pace = 0; } }
+      else { const k = far > 12 ? 1 : Math.min(1, dt * 6), dx = (p ? p.x - r.x : 0) * k, dy = (p ? p.y - r.y : 0) * k; r.x += dx; r.y += dy; r.z = L.terrainHeight(r.x, r.y) + L.snowDepthAt(r.x, r.y) * 0.45; r.pace += ((k < 1 ? Math.hypot(dx, dy) / Math.max(dt, 1e-3) : 0) - r.pace) * Math.min(1, dt * 6); r.hoo?.walk(dt, r, r.pace, Math.atan2(dy, dx)); }
     } else if (r.state === 'hop') {
       const to = p ?? r.hopTo; r.t += dt; const k = Math.min(1, r.t / r.hopFor), a = r.from; r.x = a.x + (to.x - a.x) * k; r.y = a.y + (to.y - a.y) * k; r.z = a.z + (to.z - a.z) * k + 3.6 * k * (1 - k);
       r.hoo?.hop(dt, k, r, to.h ?? 0);

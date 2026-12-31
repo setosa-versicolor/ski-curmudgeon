@@ -53,6 +53,8 @@ const COURSE = 'skicurmudgeon.course';
 const courses = await getJson(versioned('courses/index.json'));
 let chosen = params.get('course'); if (!chosen) try { chosen = localStorage.getItem(COURSE); } catch { /* private mode */ }
 const course = await getJson(versioned(`courses/${(courses.find((c) => c.id === chosen) ?? courses[0]).id}.json`));
+// (Some are raced with friends, and never by himself. With them it's a race like any other, but for the Hoos: they've more sense. only: race.js.)
+if (course.pals && params.get('room')) course.race = { ...course.pals, only: true };
 const L = buildMountain(course);
 
 const canvas = $('game');
@@ -108,7 +110,7 @@ function setNight(on) {
   sun.color.set(m.sun[0]); sun.intensity = m.sun[1];
   renderer.toneMappingExposure = m.exposure;
   SNOW_UNIFORMS.uNight.value = on ? 1 : 0;
-  SNOW_UNIFORMS.uSky.value.set(m.shine ?? m.sky); SNOW_UNIFORMS.uSunCol.value.set(m.sun[0]).multiplyScalar(m.sun[1]); SNOW_UNIFORMS.uSunDir.value.set(...m.dir).normalize();
+  SNOW_UNIFORMS.uAir.value.set(m.sky); SNOW_UNIFORMS.uSky.value.set(m.shine ?? m.sky); SNOW_UNIFORMS.uSunCol.value.set(m.sun[0]).multiplyScalar(m.sun[1]); SNOW_UNIFORMS.uSunDir.value.set(...m.dir).normalize();
   scenery.sky.visible = on;
   town.setNight(on); player.rig.setNight(on); post.setNight(on);
   shadowAt = -1e9;
@@ -360,7 +362,8 @@ const bestOn = (id) => { const best = records(), t = best[`time.${id}`], place =
 const medalOn = (id) => { const r = records(); return medalFor(goalsOf(id), { place: r[`place.${id}`], time: r[`time.${id}`], score: r[`score.${id}`], gates: r[`gates.${id}`] ?? (r[`score.${id}`] ? goalsOf(id)?.gates?.[0] : 0) }); };   // (a score there from before gates were counted: he'd done them all)
 // (withPals: only the ones that can be raced with friends; and that's what they're picked for.)
 let withPals = false;
-const pals = () => { if (picked === course.id) { if (lobby.on) lobby.gather(); else lobby.open(); } else if (lobby?.on) lobby.take(picked); else goTo(picked, 'new'); };
+const together = (c) => !!(c.race || c.pals);   // (friends can go down it together)
+const pals = () => { if (picked === course.id && lobby) { if (lobby.on) lobby.gather(); else lobby.open(); } else if (lobby?.on) lobby.take(picked); else goTo(picked, 'new'); };
 const ski = () => { if (withPals) pals(); else if (picked === course.id && lobby?.on) lobby.gather(); else if (picked === course.id) { closeCard(); run.toTop(); } else goTo(picked); };
 function pick(id) {
   picked = id; const c = courses.find((q) => q.id === id), best = bestOn(id);
@@ -368,9 +371,9 @@ function pick(id) {
   $('pickName').textContent = c.name; $('pickAbout').textContent = c.about; $('pickBest').textContent = best ? `Your best: ${best}` : 'Not skied yet';
   // (With friends there, wherever it is it's all of them.)
   const here = id === course.id, on = !!lobby?.on; $('pickGo').hidden = withPals; $('pickGo').textContent = !here ? 'Ski it' : on ? 'To your friends' : 'Start again';
-  $('pickPals').hidden = !c.race || (on && !withPals); $('pickPals').disabled = on && !here && lobby.busy; $('pickPals').textContent = !on ? 'Race friends' : here ? 'To your friends' : lobby.busy ? 'They’re still racing' : 'Take everyone here';
+  $('pickPals').hidden = !together(c) || (on && !withPals); $('pickPals').disabled = on && !here && lobby.busy; $('pickPals').textContent = !on ? 'Race friends' : here ? 'To your friends' : lobby.busy ? 'They’re still racing' : 'Take everyone here';
 }
-const shown = () => (withPals ? courses.filter((c) => c.race) : courses);
+const shown = () => (withPals ? courses.filter(together) : courses);
 // (after: he's just been down one, and this is what it was worth: its poster gets a stamp, and the next is picked for him.)
 // (friends: the ones for racing friends, or not; as it was, if nobody says.)
 function openCourses(after = null, friends = !!lobby?.on) {
@@ -452,11 +455,12 @@ function tapScroll(el, fn) {
 }
 // A face to find a way down: looked over from across the valley first, and again whenever he likes. (From the top, after.)
 const flags = L.ravine?.face ? new Flags(L, scene) : null;
-function scout() {
-  if (!flags || flyover || carded || paused) return; toScout = false; run.toTop(true); paused = true;
-  flyover = startScout(L, camera, flags, { touch, ways: run.ways, onStart: () => { flyover = null; paused = false; } });
+// (friends: from where they gather, and back there after. In a race against them there's no stopping to look.)
+function scout(friends = false) {
+  if (!flags || flyover || carded || paused || (course.race && friends !== true)) return; toScout = false; if (!friends) run.toTop(true); paused = true;
+  flyover = startScout(L, camera, flags, { touch, ways: run.ways, go: friends ? 'Back to the others' : 'Drop in', onStart: () => { flyover = null; paused = false; if (friends) lobby.looked(); } });
 }
-if (flags) { $('tbScout').hidden = false; tap($('tbScout'), scout); }
+if (flags && !course.race) { $('tbScout').hidden = false; tap($('tbScout'), () => scout()); }
 const INTRO = 'skicurmudgeon.intro';
 const INTRO_V = '7';   // (how-to card's edition: a new one, with something new to do in it, is shown once more)
 const closeCard = () => {
@@ -474,7 +478,7 @@ tapScroll($('coursesDone'), closeCard);
 tapScroll($('pickGo'), ski);
 // Racing friends (lobby.js): on any course that's a race. (?room=…: he's been asked to one. 'new': he's just asked for one.)
 let asked = params.get('room');
-if (course.race) lobby = new (await import('./lobby.js')).Lobby({ run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), dress: (await import('./pals.js')).dresser(scene), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined, course, known: (id) => courses.some((c) => c.id === id && c.race), go: goTo, change: () => openCourses(null, true) });
+if (course.race) lobby = new (await import('./lobby.js')).Lobby({ run, player, camera, show, results, toast, tap: tapScroll, tidy: () => hooGear.sync(), dress: (await import('./pals.js')).dresser(scene), touch, relay: params.get('relay') === 'local' ? 'ws://localhost:8787' : undefined, course, known: (id) => courses.some((c) => c.id === id && together(c)), go: goTo, change: () => openCourses(null, true), scout: flags && { look: () => { show(null); scout(true); }, stop: () => flyover?.start() } });
 else asked = null;
 tapScroll($('pickPals'), () => { if (!$('pickPals').disabled) pals(); });
 tapScroll($('setSound'), () => { sound.unlock(); sound.setOn(!sound.on); $('setSound').setAttribute('aria-checked', sound.on); });
@@ -714,7 +718,7 @@ music.warm();
 canvas.addEventListener('webglcontextlost', () => window.__flight?.note('WebGL context lost'));
 $('loading').classList.add('gone'); setTimeout(() => { if (!gpuGone) $('loading').classList.add('off'); }, 700);
 
-toScout = !!flags && !params.has('play') && !back;
+toScout = !!flags && !course.race && !params.has('play') && !back;
 let seenIntro = false; try { seenIntro = localStorage.getItem(INTRO) === INTRO_V; } catch { /* private mode */ }
 if (back) { toast('Your phone’s graphics stopped, so here’s a fresh start from the top.'); if (asked) closeCard(); }
 else if (course.id === 'apex-line' && !params.has('play')) {

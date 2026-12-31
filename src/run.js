@@ -15,6 +15,7 @@ import { Snowballs } from './snow/balls.js';
 import { Story, medalFor, nextMedal, grumble, MEDALS, SKI, AIR, RAIL, FALL } from './story.js';
 
 const LIE = 1.2;   // how long a crash plays (s) before he can be sent back to the top, or put his skis back on
+const HOPELESS = 15;           // against friends: so long off his skis (s), and he can ask to be put back without them
 // Over the line: how slow time goes for a moment, and for how long (s, by the clock on the wall). Then he glides to a stop, and
 // the results come up. That's STAY after the line, whatever he's doing; in a race FUN: time to ski on into some Hoos.
 const SLOW = 0.32, SLOWED = 0.55, EASED = 1.3, STAY = 4.5, FUN = 5;
@@ -95,16 +96,19 @@ export class SkiRun {
 
   // In a race there's no going back to the top: he's put back on the course, about where he is, from a standstill. It's what's done
   // with him, too, when he's somewhere he can't ski out of. (In the middle of a crash: once he's had the best of it, as for the top.)
-  reset() {
+  // Where he's to find his own skis after a fall, that's not the way round it: not till he's looked a good while. (gone: he's off the mountain, so it's that or nothing.)
+  reset(gone = false) {
     const { player } = this.ctx, { race } = this; if (this.putting || this.end || race.held || race.chuck.out || this.lamp?.lost) return;
+    if (!gone && this.search && !this.skis.on && !this.search.got && this.offT < HOPELESS) { this.ctx.toast(`Find your skis first! (Or give it ${Math.ceil(HOPELESS - this.offT)} s.)`); return; }
     if (player.tumble && player.tumble.t < LIE) { this.wantReset = true; return; } this.wantReset = false; this.putting = true;
     this.ctx.fade(() => { this.putting = false; if (!this.end && !race.held && !race.chuck.out) this.putBack(); });
   }
   putBack() {
     const { player, L, toast } = this.ctx, R = L.run, { race } = this, me = race?.chuck; if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble();
-    const { s } = R.frame(player.pos.x, player.pos.y), F = L.ravine?.face, down = F ? F.down(s, R.frame(player.pos.x, player.pos.y).w - R.centre(s)) : s, zone = F?.backs.find((b) => down > b.from && down < b.to), kept = L.ravine?.face ? s : R.track || !race ? this.kept : me.kept, hole = [...(L.ravine?.gaps ?? []), ...(L.ravine?.face?.chasms ?? [])].find((g) => down > g.at - 8 && down < g.at + g.wide + 3), from = clamp(Math.min(s, kept, zone ? F.up(zone.at, zone.across) : Infinity, hole ? hole.at + (F?.zero ?? 0) - (hole.back ?? 8) : Infinity), R.top, R.finish - 2), at = race?.traps?.clear(from) ?? from, mid = R.track ? 0 : (R.centre?.(at) ?? 0) + (zone?.across ?? 0);
+    const { s } = R.frame(player.pos.x, player.pos.y), F = L.ravine?.face, down = F ? F.down(s, R.frame(player.pos.x, player.pos.y).w - R.centre(s)) : s, zone = F?.backs.find((b) => down > b.from && down < b.to), kept = L.ravine?.face ? s : R.track || !race ? this.kept : me.kept, hole = [...(L.ravine?.gaps ?? []), ...(L.ravine?.face?.chasms ?? [])].find((g) => down > g.at - 8 && down < g.at + g.wide + 3), from = clamp(Math.min(s, kept, zone ? F.up(zone.at, zone.across) : Infinity, hole ? hole.at + (F?.zero ?? 0) - (hole.back ?? 8) : Infinity, this.astray && F ? s - 40 : Infinity), R.top, R.finish - 2), at = race?.traps?.clear(from) ?? from, mid = R.track ? 0 : (R.centre?.(at) ?? 0) + (zone?.across ?? 0);
     // (Not into a tree: where it's clear, as near the middle as can be.)
     let w = mid; for (let i = 0; i < 24; i++) { const c = mid + Math.ceil(i / 2) * (i % 2 ? 1 : -1), [x, y] = R.at(at, c); if (L.obstaclesNear(x, y).every((o) => Math.hypot(o.x - x, o.y - y) > o.r + 1.2)) { w = c; break; } if (R.track && i > 6) break; }
+    this.astray = false;   // (off the side of a face, he's back a bit higher: it's no way round a cliff)
     const [x, y] = R.at(at, w), h = R.headingAt(at) + (R.track ? 0 : Math.atan((R.centre(at + 3) - R.centre(at - 3)) / 6));
     this.skis.unequip(); player.spawn(x, y, (h * 180) / Math.PI); this.skis.equip(x, y, h); if (me) { me.wobble = 0; me.lx = x; me.ly = y; }
     if (race?.slide) { this.skis.s.vx = Math.cos(h) * 6; this.skis.s.vy = Math.sin(h) * 6; }   // (no time to lose)
@@ -143,7 +147,7 @@ export class SkiRun {
   // (real: seconds as the clock on the wall has them, where time's been slowed.)
   update(dt, real = dt) {
     const { player, L, toast } = this.ctx, R = L.run;
-    this.skis.updateLoose(dt); if (!this.done) this.search?.update(dt); else if (this.search) this.search.rest();
+    this.offT = this.skis.on ? 0 : (this.offT ?? 0) + dt; this.skis.updateLoose(dt); if (!this.done) this.search?.update(dt); else if (this.search) this.search.rest();
     if (this.wantTop && !(player.tumble?.t < LIE)) this.toTop();
     if (this.wantReset && !(player.tumble?.t < LIE)) this.reset();
     if (this.say && this.skis.on && this.skis.s.slip > 0.4 && !this.skis.s.spun) this.say('slip', 'Sliding! Steer the other way!');
@@ -196,7 +200,7 @@ export class SkiRun {
     const stay = R.bounds.stay, out = stay && s > stay.from && s < stay.to && Math.abs(w - R.centre(s)) > stay.side;
     if ((s > R.bounds.bottom || Math.abs(w) > R.bounds.side || out) && !player.tumble && performance.now() > (this.sentAt ?? 0) + 1500) {
       this.sentAt = performance.now(); if (this.end) { this.results(); return; }
-      if (this.race && !this.race.held && !this.race.chuck.out) { this.reset(); return; }
+      if (this.race && !this.race.held && !this.race.chuck.out) { this.astray = true; this.reset(true); return; }
       toast(s > R.bounds.bottom ? 'That’s the end of the snow. Back to the top!' : out ? 'Down the ravine, not round it! Back to the top.' : 'Off the mountain! Back to the top.');
       this.toTop();
     }
@@ -361,7 +365,7 @@ export class SkiRun {
 
   // His speed, along the top (or, off his skis, his records).
   meter() {
-    const s = this.skis.s, { L, player } = this.ctx;
+    const s = this.skis.s, { L, player } = this.ctx, timed = this.time !== null ? `${this.race ? `${ordinal(this.race.place)} of ${this.race.all.length}` : clock(this.time, 0)} · ` : '';
     // (How near it is, on the bar.)
     if (this.challenge) {
       const c = this.challenge, gate = c.gates[c.cleared];
@@ -377,7 +381,7 @@ export class SkiRun {
     if (this.race?.slide && !this.race.held && !this.done) { const n = this.race, d = Math.max(0, Math.round(n.slide.near)); return { label: `${ordinal(n.place)} of ${n.all.length} · AVALANCHE ${d} m · ${this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!'}`, value: 1 - d / 75, warn: d < 28, alarm: true }; }
     if (this.race?.chaser?.roll.on && this.race.chaser.head.state === 'roll' && !this.done) { const n = this.race, d = Math.round(n.chaser.roll.near); return { label: `${ordinal(n.place)} of ${n.all.length} · SNOWBALL ${d} m · ${this.skis.on ? `${Math.round(Math.hypot(s.vx, s.vy) * 3.6)} km/h` : 'DOWN!'}`, value: 1 - d / 40, warn: d < 12, alarm: true }; }
     if (this.race?.chuck.out) return { label: `${ordinal(this.race.place)} of ${this.race.all.length} · ${this.race.chuck.out === 'gap' ? 'DOWN THE CREVASSE' : 'SWALLOWED'}`, value: 1, warn: true, alarm: true };
-    if (this.race && !this.skis.on && this.time !== null) return { label: `${ordinal(this.race.place)} of ${this.race.all.length} · ${clock(this.time, 0)} · DOWN!`, value: 0, warn: false };
+    if (this.race && !this.skis.on && this.time !== null && !(this.search && !this.done && !player.tumble && (this.search.got || this.search.looking))) return { label: `${ordinal(this.race.place)} of ${this.race.all.length} · ${clock(this.time, 0)} · DOWN!`, value: 0, warn: false };
     if (this.race?.held) return { label: this.race.slide ? (this.race.slide.on ? 'AVALANCHE!' : 'Quiet, everyone…') : 'On your marks…', value: 0, warn: false };
     if (this.lamp?.lost) return { label: 'LIGHTS OUT', value: 0, warn: true, alarm: true };
     if (this.lamp?.out && !player.tumble) return { label: `GET TO A TORCH! ${this.lamp.dark.toFixed(1)} s`, value: this.lamp.dark / DARK, warn: true, alarm: true };
@@ -392,8 +396,8 @@ export class SkiRun {
       if (this.lamp && !this.lamp.lights) { const k = this.lamp.level; return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h · ${k < 0.3 ? 'FIND A TORCH!' : `LAMP ${Math.round(k * 100)}%`}`, value: k, warn: k < 0.3, alarm: k < 0.3 }; }
       return { label: `${this.time !== null ? clock(this.time, this.done ? 1 : 0) + ' · ' : ''}${Math.round(sp * 3.6)} km/h${s.air ? ` · AIRBORNE ${s.airT.toFixed(1)} s` : s.sliding > 0.8 ? ' · SLIDE!' : s.ice > 0.5 ? ' · ICE' : ''}`, value: sp / (L.run.track ? 36 : 30), warn: L.run.track ? s.ice > 0.5 || s.sliding > 0.8 : sp > 22 };
     }
-    if (this.search?.got && !this.done) return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}Got a ${this.search.got.pole ? 'pole' : 'ski'}!`, value: 1, warn: false };
-    if (this.search?.looking && !player.tumble && !this.done) return { label: `${this.time !== null ? clock(this.time, 0) + ' · ' : ''}${this.search.label}`, value: this.search.target ? 1 - this.search.d / 30 : 0, warn: false };
+    if (this.search?.got && !this.done) return { label: `${timed}Got a ${this.search.got.pole ? 'pole' : 'ski'}!`, value: 1, warn: false };
+    if (this.search?.looking && !player.tumble && !this.done) return { label: `${timed}${this.search.label}`, value: this.search.target ? 1 - this.search.d / 30 : 0, warn: false };
     const r = this.rec;
     return { label: `Best: ${r.air ? `${r.air} s of air` : 'no air yet'}${r.wipeout ? ` · ${r.wipeout.toFixed(0)} m tumble` : ''}${r.spin ? ` · ${r.spin}°` : ''}${r.rail ? ` · ${r.rail} m slide` : ''}`, value: 0, warn: false, rest: true };
   }

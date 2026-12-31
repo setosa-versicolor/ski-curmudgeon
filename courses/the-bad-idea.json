@@ -1,7 +1,8 @@
 {
  "id": "the-bad-idea",
  "name": "The Bad Idea",
- "search": { "climb": 1.2, "near": 60, "brought": [18, 32] },
+ "pals": { "field": 7 },
+  "search": { "climb": 1.2, "near": 60, "brought": [18, 32] },
  "music": "outlaw",
  "mountain": {
   "peak": [0, 3160],

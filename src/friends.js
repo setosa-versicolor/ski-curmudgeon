@@ -136,7 +136,7 @@ export class Follow {
   at(t) {
     const p = this.last; if (!p) return null; const { off, rate, ground } = this, late = t - p.t, a = clamp(late, 0, FAR), going = late < FAR * 2 ? 1 : 0;
     const x = p.x + p.vx * a + rate.ax * a * a / 2, y = p.y + p.vy * a + rate.ay * a * a / 2, g = ground(x, y);
-    const z = p.air ? Math.max(g, p.z + p.vz * a - FALL * a * a / 2) : p.z + (p.on ? g - ground(p.x, p.y) : 0);
+    const z = p.air ? Math.max(g, p.z + p.vz * a - FALL * a * a / 2) : p.z + (p.on ? Math.max(g - ground(p.x, p.y), -1.6 * Math.hypot(x - p.x, y - p.y) - FALL * a * a / 2 - 0.3) : 0);   // (over an edge he falls: he doesn't follow the rock down it)
     return { ...p, x: x + off.x, y: y + off.y, z: z + off.z, h: p.h + rate.h * a + off.h, flip: p.flip + rate.flip * a + off.flip, vx: p.vx * going, vy: p.vy * going, vz: p.vz * going, airT: p.airT + (p.air ? a : 0), pole: p.pole != null ? p.pole + a : null, late };
   }
 }

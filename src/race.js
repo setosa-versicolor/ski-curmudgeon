@@ -87,7 +87,8 @@ export class Race {
       r.rag = new HooRag(hoo?.m ?? BODY, hoo?.scale ?? 1.35);
       return r;
     });
-    this.bots = this.racers; this.guests = null;   // (guests: friends, in place of the Hoos: guests.js)
+    // (only: friends, and nobody else. Till they're there he's by himself.)
+    this.only = !!ctx.L.course.race.only; this.bots = this.racers; if (this.only) { for (const r of this.bots) this.hide(r); this.racers = []; } this.guests = null;   // (guests: friends, in place of the Hoos: guests.js)
     this.all = [this.chuck, ...this.racers];
     this.slide = ctx.L.course.avalanche ? new Avalanche(ctx.L, ctx.L.course.avalanche) : null;
     this.falls = ctx.L.course.falls || ctx.L.course.traps ? this.tumbling(new Falls(ctx.L, rng(`${ctx.L.course.id} falls`), ctx.lite ? { many: 84, coarse: true } : {})) : null;
@@ -109,6 +110,7 @@ export class Race {
   }
   // How much the Hoos hold back for him when he's behind. (A course's `race.patience`: so many falls and they've stopped waiting. Friends they always wait for.)
   get wait() { const most = this.L.course.race.patience; return most && !this.guests ? WAITS * Math.max(0, 1 - this.chuck.falls / most) : WAITS; }
+  hide(r) { r.rag.active = false; r.skis.unequip(); if (r.hoo) r.hoo.root.visible = false; }
   // Somebody at the gate, so far across it.
   gate(r, w) {
     const R = this.L.run, [x, y] = R.at(R.top, w), h = R.headingAt(R.top), z = this.L.terrainHeight(x, y);
@@ -453,7 +455,7 @@ export class Race {
   // (Where everyone was, for the next frame.)
   mark() { for (const r of this.all) { r.lx = r.x; r.ly = r.y; r.lz = r.z; } }
   wide(r) { return r.chuck || r.friend ? CHUCK_WIDE : r.state === 'ski' ? WIDE : 0.5; }
-  low(r) { return r.chuck ? !!this.ctx.player.tumble : r.state !== 'ski'; }
+  low(r) { return r.chuck ? !!this.ctx.player.tumble : r.state !== 'ski' && r.state !== 'walk'; }
   mass(r) { return r.chuck && !r.up && !this.ctx.player.tumble ? 6 : r.mass; }
   shift(r, dx, dy) {
     if (r.chuck ? r.up : r.state === 'ski') { r.skis.s.x += dx; r.skis.s.y += dy; }

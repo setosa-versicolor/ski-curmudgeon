@@ -67,7 +67,7 @@ export class Hoo extends HooBody {
     this.t = i * 1.7; this.style = i; this.seed = i * 2.39; this.yaw = 0; this.near = 0; this.prevPos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.acc = new THREE.Vector3();
     this.reset();
   }
-  reset() { this.blend = 1; this.knocked = 0; this.jolt = 0; this.joltDir = 0; this.airK = 0; this.happy = 0; this.rank = 0; this.starK = 0; this.yodel = 0; for (const k in this.S) { this.S[k].v = this.S[k].vel = 0; } this.S.lid.v = 1; this.prevPos.set(0, 0, 0); this.snowed((c) => c.set(0)); }
+  reset() { this.blend = 1; this.knocked = 0; this.jolt = 0; this.joltDir = 0; this.airK = 0; this.happy = 0; this.rank = 0; this.starK = 0; this.yodel = 0; this.afoot = false; for (const k in this.S) { this.S[k].v = this.S[k].vel = 0; } this.S.lid.v = 1; this.prevPos.set(0, 0, 0); this.snowed((c) => c.set(0)); }
   // What's on them of the snow they've fallen in, changed. (As Chuck's does: caked.js.)
   snowed(f) { f(this.caked); this.caked.pack(); }
 
@@ -153,6 +153,7 @@ export class Hoo extends HooBody {
   // From wherever they lie to sitting up. (The ragdoll's last pose is kept, and eased out of.)
   freeze() { this.joints.forEach((j, i) => this.snap[i].copy(j.quaternion)); this.snapAt.copy(this.root.position); this.snapQ.copy(this.root.quaternion); this.snapHip.copy(this.hips.position); this.blend = 0; }
   sit(x, y, L) {
+    this.afoot = false;
     this.freeze(); const up = v1.set(0, 1, 0).applyQuaternion(this.root.quaternion), front = v2.set(0, 0, 1).applyQuaternion(this.root.quaternion), k = front.y > 0 ? -1 : 1;
     this.yaw = Math.hypot(up.x, up.z) > 0.2 ? Math.atan2(up.x * k, up.z * k) : Math.atan2(front.x, front.z); this.at = [x, L.terrainHeight(x, y) + L.snowDepthAt(x, y) * 0.6, -y]; this.knocked = 1;
   }
@@ -162,9 +163,19 @@ export class Hoo extends HooBody {
     P.thXL = -1.35; P.thXR = -1.35; P.knL = 0.2; P.knR = 0.35; P.thZL = -0.25; P.thZR = 0.25; P.torsoX = 0.15; P.headZ = Math.sin(t * 3) * 0.3; P.headX = Math.cos(t * 3) * 0.2; P.shZL = -0.5; P.shZR = 0.5; P.shXL = P.shXR = 0.3; P.smile = 0.1; P.mouth = 0.25; P.brow = 0.6; P.lid = 0.75;
     this.root.position.set(...this.at); this.root.position.y -= (this.m.hipsY - this.m.legR * 1.6 - 0.05) * SCALE; this.root.rotation.set(0, this.yaw, 0); this.pose(dt, P, 2.6);
   }
+  // On foot, off to find their skis: r is where, v how fast (m/s), h which way.
+  walk(dt, r, v, h) {
+    if (!this.afoot) { this.afoot = true; this.freeze(); this.stride = 0; this.snowed((c) => c.shed(0.6)); }
+    this.t += dt; this.starK = Math.max(0, this.starK - dt * 4); this.stride += dt * Math.min(14, 2 + v * 3.2) * (v > 0.25 ? 1 : 0);
+    const P = this.base(), k = Math.min(1, v / 1.6), a = Math.sin(this.stride) * 0.75 * k, b = Math.cos(this.stride) * k;
+    P.thXL = -a - 0.12; P.thXR = a - 0.12; P.knL = 0.2 + 0.75 * Math.max(0, b); P.knR = 0.2 + 0.75 * Math.max(0, -b); P.shXL = a * 0.8; P.shXR = -a * 0.8; P.elL = P.elR = -0.5; P.torsoX = 0.16 + 0.08 * k; P.torsoZ = Math.sin(this.stride) * 0.06 * k; P.smile = -0.4; P.brow = -0.4;
+    P.headY = Math.sin(this.t * 1.1 + this.seed) * 0.6; P.headX = 0.2;   // (looking about for them)
+    if (v > 0.25) this.yaw += Math.atan2(Math.sin(h + Math.PI / 2 - this.yaw), Math.cos(h + Math.PI / 2 - this.yaw)) * Math.min(1, dt * 6);
+    this.root.position.set(r.x, r.z, -r.y); this.root.rotation.set(0, this.yaw, 0); this.pose(dt, P, 3);
+  }
   // Up they jump, and round to face down the hill; their skis are on their feet again by the time they're down.
   hop(dt, k, r, h) {
-    if (this.knocked) { this.freeze(); this.knocked = 0; this.yaw0 = this.yaw; this.snowed((c) => c.shed(0.85)); for (const m of [...r.skis.skis, ...r.skis.poles]) m.visible = false; }
+    this.afoot = false; if (this.knocked) { this.freeze(); this.knocked = 0; this.yaw0 = this.yaw; this.snowed((c) => c.shed(0.85)); for (const m of [...r.skis.skis, ...r.skis.poles]) m.visible = false; }
     this.t += dt; this.starK = Math.max(0, this.starK - dt * 4);
     const P = this.base(), to = h + Math.PI / 2, d = Math.atan2(Math.sin(to - this.yaw0), Math.cos(to - this.yaw0)); this.crouch(P, 0.3 + 0.7 * Math.sin(Math.PI * k)); P.shXL = P.shXR = -2.2 * Math.sin(Math.PI * k); P.elL = P.elR = -0.5; P.torsoX = 0.3; P.smile = 0.5; P.brow = -0.4;
     this.yaw = this.yaw0 + d * smooth(k); this.root.position.set(r.x, r.z, -r.y); this.root.rotation.set(0, this.yaw, 0); this.pose(dt, P, 5);

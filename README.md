@@ -29,11 +29,13 @@ each grab, and the bass comes back as he lands. (On or off in Settings. How it w
 twice (or one good hit) bowls them over. Hit one too fast and he goes down too. Landing on one is a springboard. Once down, they gather below the finish to cheer, like skittles. After a crash
 he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis on). Cutting through the woods costs him his place.
 
-**Racing friends:** *Play with friends*, where you pick a course, shows the courses that can be raced together: The Hootenanny, The Big Whoomph, Tumbledown and
-The Rigmarole. Pick one, then Race friends, and send them the link. Up to seven, each on their own screen; anyone there can start it, and everyone's off together.
+**Racing friends:** *Play with friends*, where you pick a course, shows the courses that can be raced together: The Hootenanny, The Big Whoomph, Tumbledown,
+The Rigmarole and The Bad Idea. Pick one, then Race friends, and send them the link. Up to seven, each on their own screen; anyone there can start it, and everyone's off together.
 Hoos fill the places that are left. Friends are as solid as anyone: shove them, bowl them over, land on them. Walls, baubles, doors and the avalanche do the same on
 everyone's screen, and come down for the lot of you. It can't start till everyone's screen is ready. *Change*, where friends gather, takes everybody to another course. The race doesn't stop for a menu.
 (Times and places against friends aren't kept as records.)
+The Bad Idea can be gone down together too (`pals`, in the course and in `courses/index.json`): it's a race only with friends in it, and there are no Hoos. They can look the mountain over from where they gather. Fallen, they've still
+to walk to their skis (Reset won't do instead, for the first 15 seconds), and are seen to; and when one of them sets the slope off, it comes down on everybody's screen. After five minutes the rest can start again without whoever's still up there.
 
 **The Big Whoomph:** a race against the Hoos and an avalanche. One of them yodels, the mountain lets go, and it's
 every skier for himself down an open face, any line you like. The avalanche never drops far behind, and surges past on both sides to

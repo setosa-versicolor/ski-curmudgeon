@@ -24,6 +24,7 @@
     "id": "the-bad-idea",
     "name": "The Bad Idea",
     "kind": "Big mountain",
+    "pals": true,
     "about": "A whole enormous mountain, summit to town: cliffs right across it, gorges, blue ice, a glacier full of holes, a knife-edge, and trees with a cliff in them. Some ways down go, some only at the right speed, and some don’t go at all. Look it over from across the valley, plant flags, and pick your line.",
     "medals": { "time": [138, 160, 240] }
   },

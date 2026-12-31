@@ -4,6 +4,7 @@ import * as THREE from 'three';
 // gpusnow.js (the deformable cover round Chuck).
 export const SNOW_UNIFORMS = {
   uNight: { value: 0 },   // 0 by day, 1 at night
+  uAir: { value: new THREE.Color('#bcdcf5') },   // (what far things fade into: as the fog)
   uSky: { value: new THREE.Color('#bcdcf5') }, uSunCol: { value: new THREE.Color('#fff1dc') }, uSunDir: { value: new THREE.Vector3(0.45, 0.8, 0.35).normalize() },   // (what ice mirrors: ice.js)
 };
 

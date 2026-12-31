@@ -35,8 +35,8 @@ export function strike(L, x, y, z, dx, dy, dz, far = 5000) {
   return null;
 }
 
-// ways: [[name, found]]. onStart: he's off. Like startFlyover's (flyover.js): main.js draws, and nothing else goes on, till then.
-export function startScout(L, camera, flags, { touch, ways, onStart }) {
+// ways: [[name, found]]. go: what the button says that ends it. onStart: he's off. Like startFlyover's (flyover.js): main.js draws, and nothing else goes on, till then.
+export function startScout(L, camera, flags, { touch, ways, go: off = 'Drop in', onStart }) {
   const R = L.run, canvas = document.querySelector('canvas'), eye = new THREE.Vector3(), target = new THREE.Vector3(), panel = document.createElement('div'), keys = new Set(), was = { fov: camera.fov, big: 1 };
   { const [x, y] = R.at(R.finish * 1.8, -430); eye.set(x, L.landHeight(...R.at(R.finish * 0.5, 0)) + 40, -y); }
   const toward = (s) => { const [x, y] = R.at(s, R.centre(s) * 0.5), v = new THREE.Vector3(x, L.terrainHeight(x, y), -y).sub(eye); return { yaw: Math.atan2(v.x, -v.z), pitch: Math.atan2(v.y, Math.hypot(v.x, v.z)) }; };
@@ -63,7 +63,7 @@ export function startScout(L, camera, flags, { touch, ways, onStart }) {
     <p>${touch ? 'Drag to look about, pinch to zoom.' : 'Drag to look about, scroll to zoom.'} ${touch ? 'Tap' : 'Click'} the mountain to plant a flag you can steer by. <b data-is="left"></b></p>
     <p>${found} of ${ways.length} ways down found.</p>
     <ul>${ways.map(([name, on]) => `<li class="${on ? 'on' : ''}">${on ? esc(name) : '???'}</li>`).join('')}</ul>
-    <div class="row"><button data-do="clear">Pull up flags</button><button class="primary" data-do="go">Drop in</button></div></section>`;
+    <div class="row"><button data-do="clear">Pull up flags</button><button class="primary" data-do="go">${off}</button></div></section>`;
   document.body.append(panel);
   const $ = (q) => panel.querySelector(q), go = $('[data-do=go]'), aim = $('i'), left = () => { const n = MOST - flags.count; $('[data-is=left]').textContent = n ? `${n} flag${n > 1 ? 's' : ''} left.` : 'No flags left.'; $('[data-do=clear]').disabled = n === MOST; };
   // (Held upright, a phone's screen is a third covered by the panel: the whole mountain's to be seen above that.)

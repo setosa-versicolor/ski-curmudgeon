@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { MOST, LEAD, LONGEST, tidy, cast, seat, newRace, over, view } from '../relay/rules.js';
-import { Follow, pack, unpack, newRoom, isRoom } from '../src/friends.js';
+import { Follow, pack, unpack, newRoom, isRoom, told } from '../src/friends.js';
 import { buildMountain } from '../src/mountain.js';
 import { Race } from '../src/race.js';
 import { Guests } from '../src/guests.js';
@@ -40,8 +40,8 @@ test('where he is goes into bytes and comes out again; nonsense doesn’t', () =
   assert.ok(pack(p).byteLength <= 128);
 });
 
-test('the courses to race friends on are the ones that are races', () => {
-  for (const c of JSON.parse(readFileSync(new URL('../courses/index.json', import.meta.url)))) assert.equal(!!c.race, !!JSON.parse(readFileSync(new URL(`../courses/${c.id}.json`, import.meta.url))).race, c.id);
+test('the courses to race friends on are the ones that are races, or say they can be', () => {
+  for (const c of JSON.parse(readFileSync(new URL('../courses/index.json', import.meta.url)))) { const own = JSON.parse(readFileSync(new URL(`../courses/${c.id}.json`, import.meta.url))); assert.equal(!!c.race, !!own.race, c.id); assert.equal(!!c.pals, !!own.pals, c.id); assert.ok(!(c.race && c.pals), c.id); }
 });
 
 // ---------- the race ----------
@@ -91,4 +91,29 @@ test('the Hoos wait for him less with every fall, where the course says so; neve
   const wait = (patience, falls, guests = null) => Object.assign(Object.create(Race.prototype), { L: { course: { race: { patience } } }, chuck: { falls }, guests }).wait;
   assert.ok(wait(6, 0) > wait(6, 3) && wait(6, 3) > 0); assert.equal(wait(6, 6), 0); assert.equal(wait(6, 20), 0);
   assert.equal(wait(undefined, 20), wait(6, 0)); assert.equal(wait(6, 20, {}), wait(6, 0));
+});
+
+// ---------- The Bad Idea, with friends ----------
+const big = JSON.parse(readFileSync(new URL('../courses/the-bad-idea.json', import.meta.url))), M = buildMountain({ ...big, race: { ...big.pals, only: true } });
+const onFace = () => ({ L: M, player: nobody(), puffs: { burst() {}, spawn() {} }, trail: null, sound: null, toast() {} }), four = [0, 1, 2, 3].map((slot) => ({ slot, name: `N${slot}`, time: null, out: false, here: true }));
+
+test('on a course that’s only for friends there are no Hoos, before they come or after; and all of them stand level at the gate', () => {
+  const race = new Race(onFace(), chuck()); race.line(); race.update(1 / 60); assert.equal(race.racers.length, 0); assert.equal(race.all.length, 1);
+  const guests = new Guests(race, () => 0); guests.begin({ n: 1, at: 3000, racers: four }, 1); race.line(); assert.deepEqual(race.racers.map((r) => r.name), ['N0', 'N2', 'N3']); assert.equal(guests.hoos.length, 0);
+  const z = race.racers.map((r) => r.z); assert.ok(Math.max(...z) - Math.min(...z) < 0.5, `${z}`);
+});
+test('a friend who falls there is seen to walk to their skis, and go on; and one gone over an edge isn’t drawn down the rock', () => {
+  let now = 3000; const race = new Race(onFace(), chuck()), said = [], guests = new Guests(race, () => now, () => {}, (b) => said.push(b)); guests.begin({ n: 1, at: 0, racers: four }, 1); race.line(); race.hold(false);
+  const r = race.racers[0], R = M.run, at = (s, w, on) => { const [x, y] = R.at(s, R.centre(s) + w); return { slot: 0, on, air: false, lost: null, t: guests.time(), x, y, z: M.terrainHeight(x, y), vx: 0, vy: 0, vz: 0, h: R.headingAt(s), flip: 0, pitch: 0, roll: 0, steer: 0, tuck: 0, lat: 0, plough: 0, skid: 0, airT: 0, pole: null }; }, seen = new Set();
+  const go = (secs, where) => { for (let i = 0; i < secs * 60; i++) { now += 1000 / 60; if (i % 4 === 0) guests.heard(where(i / 60)); guests.step(r, 1 / 60); seen.add(r.state); } };
+  go(1, () => at(300, 0, true)); assert.equal(r.state, 'ski'); go(7, () => at(305, 0, false)); assert.equal(r.state, 'sit');
+  go(6, (t) => at(305 - t * 1.5, 0, false)); assert.equal(r.state, 'walk'); assert.ok(Math.hypot(r.x - at(296, 0).x, r.y - at(296, 0).y) < 1.5); go(1, () => at(296, 0, true)); assert.equal(r.state, 'ski'); assert.ok(seen.has('hop'));
+  // (No Hoos to tell of: nobody's to say anything about them.)
+  guests.update(); assert.equal(said.length, 0);
+  // (6 m of cliff between where he was and where he'd be by now.)
+  const f = new Follow((x) => (x > 1 ? -30 : 0)); f.heard({ ...at(300, 0, true), t: 0, x: 0, y: 0, z: 0, vx: 20 }, 0); assert.ok(f.at(0.1).z > -5);
+});
+test('whoever sets the slope off there, sets it off for all of them', () => {
+  let heard = null; const a = new Guests(new Race(onFace(), chuck()), () => 9000, () => {}, (b) => { heard = b; }), c = onFace(), b = new Guests(new Race(c, chuck()), () => 9000); let by = null; c.onSlab = (r) => { by = r; };
+  a.begin({ n: 3, at: 0, racers: four }, 2); b.begin({ n: 3, at: 0, racers: four }, 0); heard = null; a.slab(); assert.ok(heard); new Uint8Array(heard)[0] = 2; b.hear(told(heard)); assert.equal(by?.name, 'N2');
 });
