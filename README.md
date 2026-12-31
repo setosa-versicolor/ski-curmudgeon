@@ -56,10 +56,12 @@ snowman to be skied through, whose head comes off and rolls after him all the wa
 or poles; any one will do, and then he can clip in. There's a marker over the nearest, and the arrow at the top points to it, with how far it is. The clock doesn't wait. If there's no
 getting to any of it, something slides down after him. (`search` in the course file, and `src/search.js`.)
 
-**The Bad Idea:** a huge face at 40° and thereabouts (50° in the couloir), with cliffs right across it. It starts from across the valley: look it over (drag, zoom), and plant up to six flags, for from above all
-there is to see of a cliff is where the snow stops. Then ski it. Two bands of cliffs, each with a slot through it, a drop that goes at any speed and one that goes only fast; everything else comes down on
-bare rock, and that's that. Between them, a couloir with a bend in it, then a gap: carry enough speed round the bend to clear it (55 to 85 km/h or so), but no more; or creep across on a fin of snow. Below that,
-ribs, and the slope above them letting go: stay up on a rib, or outrun it. Eight ways down have names, told once skied, and kept. V (or the binoculars) looks it over again.
+**The Bad Idea:** a whole mountain, nearly a mile of it and 1,300 m from top to bottom, at 40° and thereabouts (50° in the couloir). It starts from across the valley: look it over (drag, zoom), and plant up to ten flags, for from
+above all there is to see of a cliff is where the snow stops. Then ski it. First two bands of cliffs, each with a slot through it, a drop that goes at any speed and one that goes only fast; everything else comes down on
+bare rock, and that's that. Between them, a couloir with a bend in it, then a gap: carry enough speed round the bend to clear it (55 to 85 km/h or so), but no more; or creep across on a fin of snow. Then
+ribs, and the slope above them letting go: stay up on a rib, or outrun it. Below that a glacier, three rows of crevasses across it: jump them all at 60 km/h or more, or find the snow between them. Three chutes: one bends, one
+has a step in it that won't be rushed, and the wide one down the middle ends in the air, over rocks. Last a knife-edge, and off the end of it; or a slot beside it, or a way round for whoever saw it. Which chute he takes
+says which of those he can get to. Fallen, he's put back above what he fell at. Sixteen ways down have names, told once skied, and kept. V (or the binoculars) looks it over again.
 
 **Last Light:** pitch dark, but for the lamp on his head and a line of torches. The lamp burns down, and its light draws in; ski
 close by a torch to light it afresh. Let it go out, and he has four seconds to get to one before it's back to the top. Read the ice by its glint, and listen: the wind howls over a drop. Where the torches come to

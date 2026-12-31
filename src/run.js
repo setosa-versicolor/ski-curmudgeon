@@ -33,7 +33,8 @@ const CRASHES = {
   edge: ['Caught an edge!', 'Caught an edge'],
 };
 const crashOf = (c) => CRASHES[c.pit ? 'pit' : c.ice ? 'ice' : c.why] ?? CRASHES[c.air?.crash] ?? CRASHES.edge;
-export const records = () => { try { return JSON.parse(localStorage.getItem(RECORDS) ?? '{}') ?? {}; } catch { return {}; } };
+// (The Bad Idea was half as long once: his best time down that is kept, but it's not one to beat now.)
+export const records = () => { try { const r = JSON.parse(localStorage.getItem(RECORDS) ?? '{}') ?? {}, id = 'time.the-bad-idea', was = r[id]; if (was < 70) { delete r[id]; r[`${id}.short`] = was; localStorage.setItem(RECORDS, JSON.stringify(r)); } return r; } catch { return {}; } };
 export const clock = (t, digits = 1) => `${Math.floor(t / 60)}:${(t % 60).toFixed(digits).padStart(digits ? 3 + digits : 2, '0')}`;
 
 export class SkiRun {
@@ -101,7 +102,7 @@ export class SkiRun {
   }
   putBack() {
     const { player, L, toast } = this.ctx, R = L.run, { race } = this, me = race?.chuck; if (this.wipe && !this.wipe.told) this.tellWipe(true); player.cutTumble();
-    const { s } = R.frame(player.pos.x, player.pos.y), kept = L.ravine?.face ? s : R.track || !race ? this.kept : me.kept, hole = [...(L.ravine?.gaps ?? []), ...(L.ravine?.face?.chasms ?? [])].find((g) => s > g.at - 8 && s < g.at + g.wide + 3), from = clamp(Math.min(s, kept, hole ? hole.at - (hole.back ?? 8) : Infinity), R.top, R.finish - 2), at = race?.traps?.clear(from) ?? from, mid = R.track ? 0 : R.centre?.(at) ?? 0;
+    const { s } = R.frame(player.pos.x, player.pos.y), zone = L.ravine?.face?.backs.find((b) => s > b.from && s < b.to), kept = L.ravine?.face ? s : R.track || !race ? this.kept : me.kept, hole = [...(L.ravine?.gaps ?? []), ...(L.ravine?.face?.chasms ?? [])].find((g) => s > g.at - 8 && s < g.at + g.wide + 3), from = clamp(Math.min(s, kept, zone ? zone.at : Infinity, hole ? hole.at - (hole.back ?? 8) : Infinity), R.top, R.finish - 2), at = race?.traps?.clear(from) ?? from, mid = R.track ? 0 : (R.centre?.(at) ?? 0) + (zone?.across ?? 0);
     // (Not into a tree: where it's clear, as near the middle as can be.)
     let w = mid; for (let i = 0; i < 24; i++) { const c = mid + Math.ceil(i / 2) * (i % 2 ? 1 : -1), [x, y] = R.at(at, c); if (L.obstaclesNear(x, y).every((o) => Math.hypot(o.x - x, o.y - y) > o.r + 1.2)) { w = c; break; } if (R.track && i > 6) break; }
     const [x, y] = R.at(at, w), h = R.headingAt(at) + (R.track ? 0 : Math.atan((R.centre(at + 3) - R.centre(at - 3)) / 6));
@@ -190,6 +191,8 @@ export class SkiRun {
     }
     // Too far off, or at the foot of the mountain: back up he goes.
     // (In a ravine, over its rim and out of it is off the run too.)
+    // (Stood down in a hole on his skis, there's no way on: back above it.)
+    if (this.lines && this.skis?.on && !this.putting) { const v = this.skis.s; this.stuck = Math.hypot(v.vx, v.vy) < 2 && L.ravine.face.pit(s, w - R.centre(s)) ? (this.stuck ?? 0) + 1 : 0; if (this.stuck > 50) { this.stuck = 0; this.putting = true; this.ctx.fade(() => { this.putting = false; this.putBack(); }); } }
     const stay = R.bounds.stay, out = stay && s > stay.from && s < stay.to && Math.abs(w - R.centre(s)) > stay.side;
     if ((s > R.bounds.bottom || Math.abs(w) > R.bounds.side || out) && !player.tumble && performance.now() > (this.sentAt ?? 0) + 1500) {
       this.sentAt = performance.now(); if (this.end) { this.results(); return; }

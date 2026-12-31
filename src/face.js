@@ -7,10 +7,16 @@
 //   bands   cliffs right across: { at, lip: [[a, m]] how much farther down its edge is there, high: [[a, m]] how high it stands there (0: a
 //           way through), run: over how many metres above the edge the ground rises to it, bow: how much of that is near the edge }.
 //           The ground stands up to the edge and is back where it was below it: so from above all he sees is the edge
-//   belt    a broad belt of buttresses, with one crack through it from top to bottom, along the path: { from, to, high,
-//           half: [[s, m]] how wide the crack is (each way), floor: [[s, m]] how much lower (or higher) than the open slope its floor is }
+//           (out: how far across it begins to break up, if not two thirds of the way along it)
+//   belts   broad belts of buttresses, each with a crack or more through it from top to bottom: { from, to, high, cracks: [{
+//           across: [[s, a]] where it goes, half: [[s, m]] how wide it is (each way), floor: [[s, m]] how much lower (or higher) than the open slope its floor is }] }
 //   chasms  { at, wide, deep, up: how far the snow curls up to the near side, over `run` metres, side: how far it goes each way,
+//           across: where its middle is, if not on the path; ice: it's a crevasse, in a glacier: blue inside, and pinched out at its ends;
+//           bend, slant: how much farther down it is out at its ends, and at its left end than its right (m);
 //           plank: { across, half }, a fin of snow left standing across it (there's a dip in the edge at its head: it can be found from above), back: how far above it he's put back }
+//   aretes  knife-edges, running down it: { from, to, across: [[s, a]], high: [[s, m]], half: how wide the snow along the top is (each way) }
+//   clear   where no lesser cliffs are to stand, off to the sides: [[from, to, a, a]]
+//   backs   if he falls between from and to, where he's put back: { from, to, at, across }
 //   ribs    of snow, running down between hollows: [[a, high, from, to]]
 //   rubble  bare rock and boulders: { from, to, across: [a, a] }. Land on it and that's that
 //   drifts  deep snow to land in: { from, to, across: [a, a], deep }
@@ -28,9 +34,13 @@ const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (a, b, v) => { cons
 export const bends = (P) => (a) => { if (a <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (a < P[i][0]) { const [a0, v0] = P[i - 1], [a1, v1] = P[i]; return v0 + (v1 - v0) * ((a - a0) / (a1 - a0)); } return P.at(-1)[1]; };
 
 // noise: (x, y) to 0…1. side: how far out it all goes; by there it's back to the open slope.
-export function buildFace(F, id, noise, side) {
+export function buildFace(F, id, noise, side, end) {
   const n0 = (x, y) => noise(x, y) - 0.5, rough2 = (x, y) => n0(x, y) + 0.5 * n0(x * 2.1 + 17, y * 2.1 + 5), spur = (x, y) => 1 - Math.abs(2 * noise(x, y) - 1);
-  const bands = (F.bands ?? []).map((b) => ({ bow: 1.7, ...b, lip: bends(b.lip ?? [[0, 0]]), high: bends(b.high), out: Math.max(...b.high.map(([a]) => Math.abs(a))) })), chasms = F.chasms ?? [], rubble = F.rubble ?? [], drifts = F.drifts ?? [], ribs = F.ribs ?? [], belt = F.belt ? { ...F.belt, half: bends(F.belt.half), floor: bends(F.belt.floor) } : null, mid = F.mid ?? (() => 0);
+  const bands = (F.bands ?? []).map((b) => ({ bow: 1.7, ...b, lip: bends(b.lip ?? [[0, 0]]), high: bends(b.high), out: b.out ? b.out * 1.6 : Math.max(...b.high.map(([a]) => Math.abs(a))) })), chasms = (F.chasms ?? []).map((g) => ({ across: 0, bend: 0, slant: 0, ...g, lo: g.at - g.run - 6 - Math.abs(g.bend ?? 0) - Math.abs(g.slant ?? 0), hi: g.at + g.wide + 6 + Math.abs(g.bend ?? 0) + Math.abs(g.slant ?? 0) })), rubble = F.rubble ?? [], drifts = F.drifts ?? [], ribs = F.ribs ?? [], belts = (F.belts ?? []).map((b) => ({ ...b, cracks: b.cracks.map((c) => ({ across: bends(c.across ?? [[0, 0]]), half: bends(c.half), floor: bends(c.floor) })) })), aretes = (F.aretes ?? []).map((r) => ({ ...r, across: bends(r.across), high: bends(r.high) })), mid = F.mid ?? (() => 0);
+  // (What lies within how far down, so that the rest needn't be asked.)
+  for (const b of bands) { const l = Array.from({ length: 2 * side + 1 }, (_, i) => b.lip(i - side)); b.lo = b.at + Math.min(...l) - b.run - 4; b.hi = b.at + Math.max(...l) + 8; }
+  for (const z of rubble) { const b = z.of == null ? null : bands[z.of]; z.lo = b ? b.lo + b.run + z.from - 6 : z.from - 4; z.hi = b ? b.hi + z.to * 1.35 + 3 : z.to * 1.35 + 3; }
+  const ribbed = [Math.min(...ribs.map((r) => r[2])), Math.max(...ribs.map((r) => r[3]))];
   // How far past its edge a place is.
   // (The edge at each a is wanted over and over: worked out once, every 0.25 m, and kept.)
   for (const b of bands) { const n = Math.ceil((side + 40) * 8), lip = new Float32Array(n + 2).fill(NaN); b.edge = (a) => { const u = Math.max(0, Math.min(n, (a + side + 40) * 4)), i = Math.floor(u), at = (j) => { if (lip[j] !== lip[j]) { const q = j / 4 - side - 40; lip[j] = b.at + b.lip(q) + 3 * n0(q / 6.5 + b.at, 3.7) + 1.3 * n0(q / 2.1 + b.at, 8.1); } return lip[j]; }; return at(i) + (at(i + 1) - at(i)) * (u - i); }; }
@@ -43,53 +53,59 @@ export function buildFace(F, id, noise, side) {
   const scree = (s, a) => {
     let k = 0;
     for (const z of rubble) {
-      if (a < z.across[0] - 4 || a > z.across[1] + 4) continue;
+      if (s < z.lo || s > z.hi || a < z.across[0] - 4 || a > z.across[1] + 4) continue;
       const p = z.of == null ? s : past(bands[z.of], s, a); if (p < z.from - 3 || p > z.to * 1.35) continue; const u = (p - z.from) / (z.to - z.from);
       const q = a + 2.4 * smooth(0.15, 0.7, u) * n0(p / 5, z.across[0]) * 2, reach = 0.72 + 1.1 * n0(a / 5.5 + z.across[0], 4.4) + 0.5 * n0(a / 1.9, 9.2), v = u / Math.max(0.42, reach + 0.18), wide = Math.min(q - z.across[0], z.across[1] - q);
       k = Math.max(k, smooth(0, 0.05, u) * smooth(-0.8, 0.8, wide) * smooth(0.36, 0.5, 1.2 - v + 0.75 * rough2(a / 2.6, s / 4.4)));
     }
     return k;
   };
-  const crack = (s, a) => Math.abs(a) - belt.half(s) - 2.6 * n0(s / 8.5, a > 0 ? 3 : 60) - 1.2 * n0(s / 2.8, a > 0 ? 9 : 70);   // (m out from its side)
-  const edges = (g, s, a) => { const from = g.at + 5 * n0(a / 7.5 + g.at, 1.3) + 1.6 * n0(a / 2.2, 6.1), to = g.at + g.wide + 4 * n0(a / 6.5 + g.at, 21.3) + 1.6 * n0(a / 2, 16.1); return { u: s - from, v: to - s }; };
+  // (m out from the side of one of a belt's cracks, or the nearest of them)
+  const beside = (c, i, s, a) => { const d = a - c.across(s); return Math.abs(d) - c.half(s) - 2.6 * n0(s / 8.5, (d > 0 ? 3 : 60) + i * 31) - 1.2 * n0(s / 2.8, (d > 0 ? 9 : 70) + i * 31); };
+  const crack = (b, s, a) => { let m = 1e9; for (let i = 0; i < b.cracks.length; i++) m = Math.min(m, beside(b.cracks[i], i, s, a)); return m; };
+  const edges = (g, s, a) => {
+    if (g.ice) { const d = (a - g.across) / g.side, k = 1 - Math.abs(d) ** 3, at = g.at + g.bend * d * d + g.slant * d + 3 * n0(a / 9 + g.at, 1.3) + 1.2 * n0(a / 2.6, g.at); return k <= 0 ? { u: -1e3, v: -1e3 } : { u: s - at, v: at + g.wide * k + 1.6 * n0(a / 5, g.at + 4) - s, k }; }
+    const from = g.at + 5 * n0(a / 7.5 + g.at, 1.3) + 1.6 * n0(a / 2.2, 6.1), to = g.at + g.wide + 4 * n0(a / 6.5 + g.at, 21.3) + 1.6 * n0(a / 2, 16.1); return { u: s - from, v: to - s }; };
   const face = {
-    loose: F.loose ?? null, lines: F.lines ?? [], marks: F.marks ?? [], bands, chasms, rubble: rough, past, belt,
+    loose: F.loose ?? null, lines: F.lines ?? [], marks: F.marks ?? [], backs: F.backs ?? [], bands, chasms, rubble: rough, past,
     // How much higher the ground stands there than the open slope would.
     lift(s, a) {
       const w = a + mid(s), far = Math.abs(w); let up = 0, plain = 1, stands = 0;
-      if (belt && s > belt.from - 75 && s < belt.to + 90) { const c = crack(s, a), open = smooth(-2, 14, c), on = smooth(belt.from - 40, belt.from + 10, s) * (1 - smooth(belt.to + 10, belt.to + 60, s)); plain = 1 - on * (1 - open); up += belt.floor(s) * (1 - smooth(0, 16, c)); if (s > belt.from - 70 && s < belt.to + 60 && c > 0) stands = buttress(s, w, c); }
+      for (const belt of belts) if (s > belt.from - 75 && s < belt.to + 90) { const c = crack(belt, s, a), open = smooth(-2, 14, c), on = smooth(belt.from - 40, belt.from + 10, s) * (1 - smooth(belt.to + 10, belt.to + 60, s)); plain *= 1 - on * (1 - open); belt.cracks.forEach((q, i) => { up += q.floor(s) * (1 - smooth(0, 16, beside(q, i, s, a))); }); if (s > belt.from - 70 && s < belt.to + 60 && c > 0) stands = buttress(belt, s, w, c); }
       // The lie of the land: broad spurs and gullies, and lesser ones on them.
       up += plain * (9 * n0(w / 58 + 3, s / 150) + 3.4 * n0(w / 21 + 9, s / 52) * smooth(18, 60, far));
       for (const b of bands) {
-        const h0 = past(b, s, a); if (h0 < -b.run || h0 > 3) continue; const u = h0, q = strays(b, u, a), out = smooth(b.out * 0.62, b.out, far);
+        if (s < b.lo || s > b.hi) continue; const h0 = past(b, s, a); if (h0 < -b.run || h0 > 3) continue; const u = h0, q = strays(b, u, a), out = smooth(b.out * 0.62, b.out, far);
         const h = b.high(q) * (1 - out * smooth(0.35, 0.6, noise(w / 13 + b.at, 2.2))) * (1 + 0.5 * out * n0(w / 5, 7)); if (h <= 0) continue;
         // (Its face isn't sheer all the way down: here and there it stands on a foot.)
         const foot = smooth(0.52, 0.7, noise(a / 4.4 + b.at, 31)) * 0.35, len = 1 + 1.8 * foot; up += h * (u <= 0 ? ((u + b.run) / b.run) ** b.bow : u < 1 ? 1 - u * (1 - foot) : Math.max(0, foot * (1 - (u - 1) / len)));
       }
-      for (const g of chasms) { if (s < g.at - g.run - 5 || s > g.at + g.wide + 5) continue; const { u, v } = edges(g, s, a); if (u > -g.run && v > 0) up += g.up * (g.plank ? 0.2 + 0.8 * smooth(g.plank.half * 0.6, g.plank.half + 2.4, Math.abs(a - g.plank.across)) : 1) * (1 - smooth(g.side - 4, g.side + 6, Math.abs(a))) * (u <= 0 ? ((u + g.run) / g.run) ** 2 : 1 - u / Math.max(1, u + v)); }
-      up += rib(s, w);
+      for (const g of chasms) { if (s < g.lo || s > g.hi) continue; const { u, v, k } = edges(g, s, a); if (u > -g.run && v > 0) up += g.up * (g.plank ? 0.2 + 0.8 * smooth(g.plank.half * 0.6, g.plank.half + 2.4, Math.abs(a - g.plank.across)) : 1) * (g.ice ? smooth(0, 0.5, k) : 1 - smooth(g.side - 4, g.side + 6, Math.abs(a - g.across))) * (u <= 0 ? ((u + g.run) / g.run) ** 2 : 1 - u / Math.max(1, u + v)); }
+      up += rib(s, w) + arete(s, a);
       for (const o of near(s)) { const d = Math.abs(w - o.w) / o.wide; if (d >= 1) continue; const u = s - o.s - o.lean * (w - o.w) - o.wide * 0.35 * n0(w / 4.5, o.s) - 1.4 * n0(w / 1.6, o.s), h = o.high * (1 - d * d) * (0.75 + 0.5 * noise(w / 3.4, o.s + 9)); if (u > -o.run && u < o.steep) up += h * (u <= 0 ? ((u + o.run) / o.run) ** 2 : 1 - u / o.steep); }
       up += stands; const r = rough(s, a); if (r) up += r * (1.5 * noise(s / 2.1, a / 2.1) + 0.8 * noise(s / 0.9 + 7, a / 0.9) - 0.7);
       return up * (1 - smooth(side - 34, side - 5, far + 16 * n0(s / 24, 5)));
     },
     // And how far down it goes, in a chasm.
-    cut(s, a) { let d = 0; for (const g of chasms) { if (s < g.at - 5 || s > g.at + g.wide + 5) continue; const { u, v } = edges(g, s, a); if (u > 0 && v > 0) { const p = g.plank; d = Math.max(d, g.deep * smooth(0, 0.8, u) * smooth(0, 0.9, v) * (1 - smooth(g.side - 3, g.side + 4, Math.abs(a) + 3 * n0(s / 4, 2))) * (p ? smooth(p.half, p.half + 1.1, Math.abs(a - p.across - 1.6 * (noise(u / 6, 40) - 0.5)) + 0.7 * n0(u / 1.7, 44)) : 1)); } } return d; },
+    cut(s, a) { let d = 0; for (const g of chasms) { if (s < g.lo || s > g.hi) continue; const { u, v } = edges(g, s, a); if (u > 0 && v > 0) { const p = g.plank; d = Math.max(d, g.deep * smooth(0, 0.8, u) * smooth(0, 0.9, v) * (g.ice ? 1 : 1 - smooth(g.side - 3, g.side + 4, Math.abs(a - g.across) + 3 * n0(s / 4, 2))) * (p ? smooth(p.half, p.half + 1.1, Math.abs(a - p.across - 1.6 * (noise(u / 6, 40) - 0.5)) + 0.7 * n0(u / 1.7, 44)) : 1)); } } return d; },
     drift(s, a) { let d = 0; for (const z of drifts) d = Math.max(d, z.deep * inside(z, s, a, 3)); return d; },
     // Where it's bare rock though it isn't steep: the crests of the buttresses. (0 to 1)
-    stony(s, a) { if (!belt || s < belt.from - 60 || s > belt.to + 60) return 0; const c = crack(s, a), w = a + mid(s); if (c < 2) return 0; const q = w + 9 * n0(s / 26, w / 30); return smooth(3, 9, buttress(s, w, c)) * smooth(0.5, 0.68, spur(q / 8.5, s / 30) * 0.55 + noise(w / 3.6, s / 5.5) * 0.35 + 0.2 * noise(w / 1.3, s / 1.7)); },
+    stony(s, a) { const belt = belts.find((b) => s > b.from - 60 && s < b.to + 60); if (!belt) return 0; const c = crack(belt, s, a), w = a + mid(s); if (c < 2) return 0; const q = w + 9 * n0(s / 26, w / 30); return smooth(3, 9, buttress(belt, s, w, c)) * smooth(0.5, 0.68, spur(q / 8.5, s / 30) * 0.55 + noise(w / 3.6, s / 5.5) * 0.35 + 0.2 * noise(w / 1.3, s / 1.7)); },
     // How far snow clings where it's too steep for it (0 to 1): on the ribs.
     clings: (s, a) => smooth(0.4, 1.4, rib(s, a + mid(s))),
+    // Where the rock's ice instead: in a crevasse. (0 to 1)
+    icy(s, a) { let k = 0; for (const g of chasms) if (g.ice && s > g.lo && s < g.hi) { const { u, v } = edges(g, s, a); k = Math.max(k, smooth(-1.6, -0.6, u) * smooth(-1.6, -0.6, v)); } return k; },
     rubbly: ({ s, w }) => rough(s, w - mid(s)),
     // Is that down a chasm? (Which one.)
     pit: (s, a) => chasms.find((g) => { const { u, v } = edges(g, s, a); return u > 0 && v > 0 && face.cut(s, a) > 4; }) ?? null,
   };
   // Lesser cliffs all about, off to the sides, where the rock breaks through: each flush with the snow above it, and sheer below.
   const lone = [], pick = rng(`${id} rocks`), rows = [];
-  for (let i = 0; i < 400 && lone.length < 74; i++) { const s = 34 + pick() * 800, w = (pick() < 0.5 ? -1 : 1) * (47 + pick() ** 0.8 * 74), high = 2.5 + pick() ** 2 * 9, wide = high * (1.1 + pick() * 1.6) + 3; if (Math.abs(w) - wide < 41 || (belt && s > belt.from - 20 && s < belt.to + 25)) continue; lone.push({ s, w, high, wide, run: high * 2.2 + 3, steep: 1 + high * 0.3, lean: (pick() - 0.5) * 1.1 }); }
+  for (let i = 0; i < 1200 && lone.length < (end - 60) * 0.092; i++) { const s = 34 + pick() * (end - 66), w = (pick() < 0.5 ? -1 : 1) * (47 + pick() ** 0.8 * 74), high = 2.5 + pick() ** 2 * 9, wide = high * (1.1 + pick() * 1.6) + 3; if (Math.abs(w) - wide < 41 || belts.some((b) => s > b.from - 20 && s < b.to + 25) || (F.clear ?? []).some(([s0, s1, a0, a1]) => s > s0 && s < s1 && w + wide > a0 && w - wide < a1)) continue; lone.push({ s, w, high, wide, run: high * 2.2 + 3, steep: 1 + high * 0.3, lean: (pick() - 0.5) * 1.1 }); }
   for (const o of lone) for (let k = Math.floor((o.s - o.run - o.wide * 1.2) / 16); k <= (o.s + o.steep + o.wide * 1.2) / 16; k++) (rows[k] ??= []).push(o);
   const none = [], near = (s) => rows[Math.floor(s / 16)] ?? none;
   // The buttresses: a jumble of spurs and gullies, up out of the slope in steps, and off again lower down in others. c: m from the crack.
-  function buttress(s, w, c) {
+  function buttress(belt, s, w, c) {
     const near = smooth(26, 8, c), q = w + 9 * n0(s / 26, w / 30), r = spur(q / 21 + 4, s / 95) * 0.7 + spur(q / 8.5, s / 42) * 0.3, top = belt.from + 60 * n0(q / 27, 1.1) + 20 * n0(q / 6.5, 2.7) - 14 * near;
     const tall = belt.high * (0.42 + 0.75 * r) * (1 - near) + belt.high * (0.8 + 0.35 * r) * near; let h = 0;
     for (const [i, part] of [0.3, 0.42, 0.28].entries()) { const foot = belt.to + (i - 1) * 17 + 34 * n0(q / 23 + i * 7, 11 + i) + 14 * n0(q / 6 + i * 5, 13 + i) + 8 * near, head = top + i * 15; if (foot > head) h += tall * part * smooth(head, head + 24, s) * (1 - smooth(foot, foot + 5 + 5 * noise(q / 9, i * 9), s)); }
@@ -97,11 +113,19 @@ export function buildFace(F, id, noise, side) {
   }
   // The ribs: each its own height and length, none dead straight, sharp along the top.
   function rib(s, w) {
-    let top = 0; for (const [i, [a, high, from, to]] of ribs.entries()) {
+    if (s < ribbed[0] || s > ribbed[1]) return 0; let top = 0; for (let i = 0; i < ribs.length; i++) { const [a, high, from, to] = ribs[i];
       if (s < from || s > to) continue; const c = a + 11 * n0(s / 34, i * 3.3) + 2.5 * n0(s / 9, i * 5.7) + (s - 575) * (a * 0.0016 + 0.28 * n0(i * 1.7, 8)), d = Math.abs(w - c) / ((4.6 + high * 0.62) * (0.7 + 0.6 * smooth(from, to, s))); if (d >= 1) continue;
       top = Math.max(top, high * (1 - d) ** 1.2 * smooth(from, from + 26, s) * (1 - smooth(to - 28, to, s)) * (0.85 + 0.4 * n0(s / 12, i * 5.1)));
     }
     return top;
+  }
+  // A knife-edge: rounded snow along the top, falling away to rock either side.
+  function arete(s, a) {
+    let top = 0; for (const [i, r] of aretes.entries()) {
+      if (s < r.from || s > r.to + 12) continue; const h = r.high(s) * (1 + 0.16 * n0(s / 17, i * 7)), c = r.across(s), d = Math.abs(a - c) - r.half - (0.8 + r.half * 0.25) * n0(s / 6.5, i * 9 + (a > c ? 2 : 5)); if (h <= 0 || d > h * 1.2) continue;
+      top = Math.max(top, h * (d <= 0 ? 1 : Math.max(0, 1 - (d * 1.95 * (1 - 0.2 * smooth(0.5, 5, d) * smooth(0.3, 0.75, spur(s / 27 + i * 5 + (a > c ? 7 : 0), 3 + d / 40)))  + 0.9 * smooth(0, 3, d) * n0(s / 3.1, d / 2.6 + i * 3)) / h) ** 1.12) - 0.05 * Math.min(Math.abs(a - c), r.half + 1) ** 2 * smooth(0, 4, h));
+    }
+    return Math.max(0, top);
   }
   // The boulders lying in the rubble: [s, a, radius], the same every time.
   const rand = rng(`${id} rubble`); face.boulders = [];

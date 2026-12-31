@@ -1,15 +1,15 @@
 // Looking the face over from across the valley, before going down it: drag to look about, zoom in, and plant flags where they'll be
 // wanted. From above, all there is to see of a cliff is where the snow stops, so they're what he steers by: tall, and there all the
-// way down. (On a course with a `ravine.face`: face.js. The flags are kept on this device.)
+// way down. (On a course with a `ravine.face`: face.js. The flags are kept on this device, for as long as the mountain's the same size.)
 import * as THREE from 'three';
 
-const MOST = 6, TALL = 5.5, COLOURS = ['#e8252f', '#2468d8', '#f5a81c', '#7a2fb5', '#159a54', '#f0489b'], WORDS = ['red', 'blue', 'yellow', 'purple', 'green', 'pink'];
+const MOST = 10, TALL = 5.5, COLOURS = ['#e8252f', '#2468d8', '#f5a81c', '#7a2fb5', '#159a54', '#f0489b', '#f26a1b', '#17a9b8', '#7b4a2a', '#23202b'], WORDS = ['red', 'blue', 'yellow', 'purple', 'green', 'pink', 'orange', 'turquoise', 'brown', 'black'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // His flags on the mountain.
 export class Flags {
   constructor(L, scene) {
-    this.L = L; this.key = `skicurmudgeon.flags.${L.course.id}`; this.group = new THREE.Group(); this.group.name = 'flags'; scene.add(this.group);
+    this.L = L; this.key = `skicurmudgeon.flags.${L.course.id}.${L.run.finish}`; this.group = new THREE.Group(); this.group.name = 'flags'; scene.add(this.group);
     const pole = new THREE.CylinderGeometry(0.06, 0.08, TALL, 6).translate(0, TALL / 2, 0), dark = new THREE.MeshStandardMaterial({ color: '#241a2b', roughness: 0.7 });
     const s = new THREE.Shape([[0, 0], [2.3, -0.75], [0, -1.5]].map(([x, y]) => new THREE.Vector2(x, y))), cloth = new THREE.ShapeGeometry(s).translate(0.05, TALL - 0.05, 0);
     // (As many as there can be, always there: where there's none, it's down under the snow.)
@@ -29,7 +29,7 @@ export class Flags {
 }
 
 // Where a ray from (x, y, z) going (dx, dy, dz) comes down on the mountain (layout), or null.
-export function strike(L, x, y, z, dx, dy, dz, far = 2600) {
+export function strike(L, x, y, z, dx, dy, dz, far = 5000) {
   const over = (d) => z + dz * d - L.terrainHeight(x + dx * d, y + dy * d); let a = 0;
   for (let d = 5; d < far; d += 5) { if (over(d) < 0) { let b = d; for (let i = 0; i < 14; i++) { const m = (a + b) / 2; if (over(m) < 0) b = m; else a = m; } return [x + dx * b, y + dy * b]; } a = d; }
   return null;
@@ -38,7 +38,7 @@ export function strike(L, x, y, z, dx, dy, dz, far = 2600) {
 // ways: [[name, found]]. onStart: he's off. Like startFlyover's (flyover.js): main.js draws, and nothing else goes on, till then.
 export function startScout(L, camera, flags, { touch, ways, onStart }) {
   const R = L.run, canvas = document.querySelector('canvas'), eye = new THREE.Vector3(), target = new THREE.Vector3(), panel = document.createElement('div'), keys = new Set(), was = { fov: camera.fov, big: 1 };
-  { const [x, y] = R.at(1480, -40); eye.set(x, L.landHeight(...R.at(400, 0)) + 40, -y); }
+  { const [x, y] = R.at(R.finish * 1.85, -40); eye.set(x, L.landHeight(...R.at(R.finish * 0.5, 0)) + 40, -y); }
   const toward = (s) => { const [x, y] = R.at(s, R.centre(s) * 0.5), v = new THREE.Vector3(x, L.terrainHeight(x, y), -y).sub(eye); return { yaw: Math.atan2(v.x, -v.z), pitch: Math.atan2(v.y, Math.hypot(v.x, v.z)) }; };
   const top = toward(R.top - 25), foot = toward(R.finish + 25), whole = ((top.pitch - foot.pitch) * 180) / Math.PI, view = { yaw: (top.yaw + foot.yaw) / 2, pitch: (top.pitch + foot.pitch) / 2, fov: whole };
   const found = ways.filter(([, on]) => on).length, esc = (t) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -66,15 +66,17 @@ export function startScout(L, camera, flags, { touch, ways, onStart }) {
     <div class="row"><button data-do="clear">Pull up flags</button><button class="primary" data-do="go">Drop in</button></div></section>`;
   document.body.append(panel);
   const $ = (q) => panel.querySelector(q), go = $('[data-do=go]'), aim = $('i'), left = () => { const n = MOST - flags.count; $('[data-is=left]').textContent = n ? `${n} flag${n > 1 ? 's' : ''} left.` : 'No flags left.'; $('[data-do=clear]').disabled = n === MOST; };
+  // (Held upright, a phone's screen is a third covered by the panel: the whole mountain's to be seen above that.)
+  const under = innerHeight > innerWidth ? Math.min(0.45, (innerHeight - $('section').getBoundingClientRect().top) / innerHeight) : 0, full = whole / (1 - under); view.fov = full; view.pitch -= (((full - whole) / 2) * Math.PI) / 180;
   left(); go.focus({ preventScroll: true });
   function look() {
-    view.fov = clamp(view.fov, 3.5, Math.max(whole, 20)); view.pitch = clamp(view.pitch, foot.pitch, top.pitch); view.yaw = clamp(view.yaw, top.yaw - 0.3, top.yaw + 0.3);
+    view.fov = clamp(view.fov, 3.5, Math.max(full, 20)); view.pitch = clamp(view.pitch, foot.pitch, top.pitch); view.yaw = clamp(view.yaw, top.yaw - 0.3, top.yaw + 0.3);
     camera.position.copy(eye); target.set(eye.x + Math.sin(view.yaw) * Math.cos(view.pitch) * 1000, eye.y + Math.sin(view.pitch) * 1000, eye.z - Math.cos(view.yaw) * Math.cos(view.pitch) * 1000); camera.lookAt(target);
     if (camera.fov !== view.fov) { camera.fov = view.fov; camera.updateProjectionMatrix(); } const big = clamp(view.fov / 9, 1, 3.4); if (Math.abs(big - flags.big) > 0.02) flags.place(big); camera.updateMatrixWorld();
   }
   const per = () => (view.fov * Math.PI) / 180 / innerHeight, turn = (dx, dy) => { view.yaw -= dx * per(); view.pitch += dy * per(); look(); };
   // (Zooming keeps what's under the pointer where it is.)
-  function zoom(k, x = innerWidth / 2, y = innerHeight / 2) { const a = per(), dx = x - innerWidth / 2, dy = y - innerHeight / 2; view.fov = clamp(view.fov * k, 3.5, Math.max(whole, 20)); const d = a - per(); view.yaw += dx * d; view.pitch -= dy * d; look(); }
+  function zoom(k, x = innerWidth / 2, y = innerHeight / 2) { const a = per(), dx = x - innerWidth / 2, dy = y - innerHeight / 2; view.fov = clamp(view.fov * k, 3.5, Math.max(full, 20)); const d = a - per(); view.yaw += dx * d; view.pitch -= dy * d; look(); }
   function tap(x, y) {
     const p = new THREE.Vector3(), near = flags.at.map((q, i) => { if (!q) return 1e9; p.set(q[0], flags.poles[i].position.y + TALL * flags.big * 0.6, -q[1]).project(camera); return Math.hypot(((p.x + 1) / 2) * innerWidth - x, ((1 - p.y) / 2) * innerHeight - y); }), i = near.indexOf(Math.min(...near));
     if (near[i] < 20) { flags.pull(i); left(); return; }

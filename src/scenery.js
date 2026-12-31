@@ -32,7 +32,8 @@ export function buildScenery(L, { lite }) {
 
 // The ground, coarsely, out to the far peaks. (Close by, the snow cover is drawn over it: gpusnow.js.)
 function ground(L, snow, lite) {
-  const SIZE = 4600, N = lite ? 300 : 460, plane = new THREE.PlaneGeometry(SIZE, SIZE, N, N).rotateX(-Math.PI / 2), P = plane.attributes.position;
+  // (Farther out behind a mountain that stands farther back.)
+  const SIZE = 4600, N = lite ? 300 : 460, back = Math.max(0, Math.ceil(((L.course.mountain.peak[1] - 1400) * N) / SIZE)) * (L.course.mountain.ridges ? 1 : 0), plane = new THREE.PlaneGeometry(SIZE, SIZE + (back * SIZE) / N, N, N + back).rotateX(-Math.PI / 2).translate(0, 0, (-back * SIZE) / N / 2), P = plane.attributes.position;
   for (let i = 0; i < P.count; i++) P.setY(i, L.landHeight(P.getX(i), -P.getZ(i)));
   const packed = L.run.track || L.run.park, g = packed ? finer(L, plane, SIZE / N, lite ? 9 : 8) : plane;
   g.computeVertexNormals();
@@ -107,9 +108,10 @@ const ravineBox = (L) => { const B = L.ravine.band; return { from: B.from - 22, 
 
 // Its walls and floor. (Close by, the snow cover is drawn over this.)
 function cliffs(L, lite) {
-  const R = L.run, B = L.ravine.band, b = ravineBox(L), st = lite ? 2 : 1, nw = Math.round((2 * b.side) / st), ns = Math.round((b.to - b.from) / st), pos = [], rock = [], idx = [];
+  const R = L.run, B = L.ravine.band, b = ravineBox(L), st = lite ? 2 : 1, out0 = L.ravine.face ? 66 : b.side, cols = [], ns = Math.round((b.to - b.from) / st), pos = [], rock = [], idx = [];
+  for (let w = -b.side; w < b.side - 0.01; w += st * (Math.abs(w + st) > out0 ? 2 : 1)) cols.push(w); cols.push(b.side); const nw = cols.length - 1;   // (coarser far out on a face)
   for (let j = 0; j <= ns; j++) for (let i = 0; i <= nw; i++) {
-    const w = -b.side + i * st, [x, y] = R.at(b.from + j * st, w), out = Math.max(0, Math.min(1, (Math.abs(w) - B.side + 40) / 30)), k = Math.max(L.rockAt(x, y), L.ravine.face && out ? L.cragAt(x, y) * out : 0);
+    const w = cols[i], [x, y] = R.at(b.from + j * st, w), out = Math.max(0, Math.min(1, (Math.abs(w) - B.side + 40) / 30)), k = Math.max(L.rockAt(x, y), L.ravine.face && out ? L.cragAt(x, y) * out : 0);
     pos.push(x, L.terrainHeight(x, y) - 0.03 - 0.25 * k, -y); rock.push(k * (1 + L.bareAt(x, y)) - L.iceAt(x, y));   // (its rock sunk a little, or it would show in patches through the finer cover)
   }
   for (let j = 0; j < ns; j++) for (let i = 0; i < nw; i++) { const q = j * (nw + 1) + i; idx.push(q, q + nw + 1, q + 1, q + 1, q + nw + 1, q + nw + 2); }
@@ -340,7 +342,8 @@ function crags(L, rand, lite) {
     const t = (rand() - 0.5) * 5.4, d = 25 + rand() ** 1.25 * M.radius * 0.62, x = M.peak[0] + Math.sin(t) * d, y = M.peak[1] - Math.cos(t) * d, { s, w } = R.frame(x, y), r = (3 + rand() ** 3 * 17) * (d < 90 ? 0.5 : 1);
     if (s > -8 && s < R.finish + 90 && Math.abs(w - R.centre(s)) < (s < 26 ? 14 : 66) + r * 1.4) continue;
     const e = 9, up = (a, b) => L.landHeight(x + a, y + b), hollow = (up(e, 0) + up(-e, 0) + up(0, e) + up(0, -e)) / 4 - up(0, 0); if (hollow > 0.25) continue;   // (on the spurs, not in the gullies)
-    lists[i % 3].push([x, y, L.terrainHeight(x, y) - r * 0.42, r, 0.75 + rand() * 0.9, t]); if (Math.abs(w) < 110) L.addObstacle({ x, y, z: L.terrainHeight(x, y), r: r * 0.8, h: r, trunk: r * 0.6, rock: true });
+    const g = lite ? 15 : 10, z = Math.min(L.terrainHeight(x, y), (L.landHeight(x + g, y) + L.landHeight(x - g, y) + L.landHeight(x, y + g) + L.landHeight(x, y - g)) / 4);   // (as the ground's drawn, from so far off, a sharp ridge is lower)
+    lists[i % 3].push([x, y, z - r * 0.42, r, 0.75 + rand() * 0.9, t]); if (Math.abs(w) < 110) L.addObstacle({ x, y, z: L.terrainHeight(x, y), r: r * 0.8, h: r, trunk: r * 0.6, rock: true });
   }
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.95, userData: { rock: 'all' } }), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
   for (const l of lists) { if (!l.length) continue; const mesh = new THREE.InstancedMesh(chunkGeometry(rand, { cuts: 24, near: 0.5, far: 0.85, hard: 40, rough: 1.4, fine: lite ? 4 : 6 }), mat, l.length); l.forEach(([x, y, z, r, tall, t], i) => { q.setFromEuler(e.set(0.35, -t + (rand() - 0.5) * 0.8, (rand() - 0.5) * 0.4)); mesh.setMatrixAt(i, m.compose(V(x, y, z), q, new THREE.Vector3(r * 0.8, r * tall, r * 1.5))); }); mesh.castShadow = mesh.receiveShadow = true; out.add(chunkInstanced(mesh, { maxPer: 60 })); }

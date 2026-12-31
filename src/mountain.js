@@ -114,7 +114,7 @@ const noise = (x, y) => {
 const CELL = 0.5, BANK = 3, BANK_UP = 0.2, CLIFF = 2.6;
 function carve(V, R, land, logs, id) {
   const depth = through(V.depth), half = through(V.half), B = V.band, rolls = through(V.rolls ?? [[0, 0]]), lies = through(V.snow ?? [[0, 0.4]]);
-  const face = V.face ? buildFace({ ...V.face, mid: (s) => R.centre(s) }, id, noise, B.side) : null;
+  const face = V.face ? buildFace({ ...V.face, mid: (s) => R.centre(s) }, id, noise, B.side, B.to) : null;
   const drops = V.drops.map((d) => {
     const w = R.centre(d.at), t = (R.centre(d.at + 0.5) - R.centre(d.at - 0.5)), n = Math.hypot(1, t);
     return { ...d, high: typeof d.height === 'number' ? () => d.height : through(d.height), u: (s, a) => ((s - d.at) + (a - w) * t) / n };   // (metres past its lip, which lies square across the way down)
@@ -138,7 +138,7 @@ function carve(V, R, land, logs, id) {
   const smoothBy = (x, y) => { let k = 1; for (const r of calm) { const u = (x - r.x) * r.dx + (y - r.y) * r.dy, a = Math.abs((y - r.y) * r.dx - (x - r.x) * r.dy); if (a < 6 && u > -24 && u < r.len + 14) k = Math.min(k, Math.max(smooth(2, 6, a), 1 - smooth(-24, -14, u) * (1 - smooth(r.len + 4, r.len + 14, u)))); } return k; };
   // How icy it is, 0 to 1.
   const frozen = (x, y, s, a, w) => {
-    let k = 0, sheet = 0;
+    if (!V.ice) return 0; let k = 0, sheet = 0;
     for (const z of V.ice ?? []) { const here = smooth(z.from, z.from + 12, s) * (1 - smooth(z.to - 10, z.to, s)); if (z.sheet) sheet = Math.max(sheet, here * (1 - smooth(z.sheet - 3, z.sheet + 1.5, Math.abs(w - z.across) + 3 * (noise(x / 7 + 5, y / 7) - 0.5)))); else k = Math.max(k, here); }
     return Math.max(sheet, k && k * (1 - smooth(half(s) - 1, half(s) + 2, a)) * smooth(0.18, 0.42, 0.7 * noise(x / 4.5, y / 11) + 0.3 * noise(x / 1.6 + 9, y / 4)));
   };
@@ -165,7 +165,7 @@ function carve(V, R, land, logs, id) {
   const ends = [B.from, B.to].flatMap((s) => [-B.side, B.side].map((w) => R.at(s, w)));
   const lo = (k) => Math.floor(Math.min(...ends.map((p) => p[k]))), hi = (k) => Math.ceil(Math.max(...ends.map((p) => p[k])));
   const x0 = lo(0), y0 = lo(1), nx = (hi(0) - x0) / CELL + 1, ny = (hi(1) - y0) / CELL + 1;
-  const H = new Float32Array(nx * ny), D = new Float32Array(nx * ny), K = new Float32Array(nx * ny), I = new Float32Array(nx * ny), W = V.glacier ? new Float32Array(nx * ny) : null;   // (W: a crevasse's sheer sides)
+  const H = new Float32Array(nx * ny), D = new Float32Array(nx * ny), K = new Float32Array(nx * ny), I = new Float32Array(nx * ny), W = V.glacier || V.face?.chasms?.some((g) => g.ice) ? new Float32Array(nx * ny) : null;   // (W: a crevasse's sheer sides)
   // (On a face, off to the sides, every other point will do, and what's between them is halfway between: nobody skis there, and there's a lot of it.)
   const FINE = 62, fine = (i, j) => !face || (!(i & 1) && !(j & 1)) || i === nx - 1 || j === ny - 1 || Math.abs(R.frame(x0 + i * CELL, y0 + j * CELL).w) < FINE;
   const between = (A, i, j) => { const a = i & 1, b = j & 1, q = j * nx + i; return a && b ? (A[q - nx - 1] + A[q - nx + 1] + A[q + nx - 1] + A[q + nx + 1]) / 4 : a ? (A[q - 1] + A[q + 1]) / 2 : (A[q - nx] + A[q + nx]) / 2; };
@@ -190,6 +190,7 @@ function carve(V, R, land, logs, id) {
     I[k] = depth(s) > 0.01 ? frozen(x, y, s, a, w - R.centre(s)) * (1 - K[k]) : 0;
     if (under) I[k] = Math.max(I[k], under * smooth(half(s) - 0.5, half(s) + 1.5, a));
     // (The sides of a crevasse are the glacier's own ice.)
+    if (W && face) { const k1 = face.icy(s, w - R.centre(s)); if (k1) { W[k] = k1 * K[k]; I[k] = Math.max(I[k], k1 * K[k]); K[k] *= 1 - k1; } }
     if (W) for (const g of gaps) { const u = g.u(s, w), k1 = smooth(-1.5, -0.5, u) * (1 - smooth(g.wide + 0.5, g.wide + 1.5, u)); if (k1 && a < half(s) + 8) { W[k] = Math.max(W[k], k1 * K[k]); I[k] = Math.max(I[k], k1 * K[k]); K[k] *= 1 - k1; } }
     D[k] = (deep + (0.14 - deep) * I[k]) * (1 - K[k]);
   }
@@ -211,13 +212,17 @@ function carve(V, R, land, logs, id) {
 
 export function buildMountain(course) {
   const M = course.mountain, [px, py] = M.peak, S = M.shelf;
-  const L = { course };
+  const L = { course }, lie = M.lie ? through(M.lie) : null;
 
   // The bare mountain, before anything's built on it.
   const bare = (x, y) => {
     let h = M.height * Math.pow(Math.max(0, 1 - Math.hypot(x - px, y - py) / M.radius), M.steepness);
     // (ridges: spurs and gullies running down it from the top, `high` m, but none within `clear` m of the run.)
-    if (M.ridges) { const d = Math.hypot(x - px, y - py), t = Math.atan2(x - px, y - py) + 0.3 * (noise(d / 95, 3.3) - 0.5) + 0.12 * (noise(x / 48, y / 48) - 0.5), n = 1.1 - Math.hypot(2 * noise(t * 4.5 + 40, d / 420) - 1, 0.18), m = 1.1 - Math.hypot(2 * noise(t * 11 + 90, d / 170) - 1, 0.25); h += M.ridges.high * (n * n - 0.35 + 0.4 * (m - 0.5)) * smooth(8, 150, d) * (1 - smooth(M.radius * 0.6, M.radius * 0.95, d)) * Math.max(smooth(M.ridges.clear, M.ridges.clear + 150, Math.abs(x - px)), smooth(-6, 70, y - py)); }
+    if (M.ridges && (Math.abs(x - px) > M.ridges.clear || y > py - 6)) { const d = Math.hypot(x - px, y - py), t = Math.atan2(x - px, y - py) + 0.3 * (noise(d / 95, 3.3) - 0.5) + 0.12 * (noise(x / 48, y / 48) - 0.5), n = 1.1 - Math.hypot(2 * noise(t * 4.5 + 40, d / 420) - 1, 0.18), m = 1.1 - Math.hypot(2 * noise(t * 11 + 90, d / 170) - 1, 0.25); h += M.ridges.high * (n * n - 0.35 + 0.4 * (m - 0.5)) * smooth(8, 150, d) * (1 - smooth(M.radius * 0.6, M.radius * 0.95, d)) * Math.max(smooth(M.ridges.clear, M.ridges.clear + 150, Math.abs(x - px)), smooth(-6, 70, y - py)); }
+    // (lie: where it bulges, or stands back: [how far from the peak, metres higher], for some way each side of the run.)
+    if (lie) h += lie(Math.hypot(x - px, y - py) + 26 * (noise(x / 130, 8.2) - 0.5)) * (1 - smooth(170, 520, Math.abs(x - px)));
+    // (steps: cliffs on the mountainside at large, going on where those on the run leave off: [how far from the peak, how high], here and there, and none quite level.)
+    if (M.steps) { const q = Math.abs(x - px), near = smooth(112, 150, q) * (1 - smooth(430, 640, q)); if (near) { const d = Math.hypot(x - px, y - py); M.steps.forEach(([at, high], i) => { const u = d - at - 90 * (noise(x / 120 + i * 9, 5.5) - 0.5) - 30 * (noise(x / 34 + i * 5, 7.7) - 0.5) - 0.05 * q; if (u > -110 && u < 22) h += high * near * smooth(0.34, 0.56, noise(x / 95 + i * 13, 2.2)) * (u < 0 ? smooth(-110, 0, u) : 1 - u / 22); }); } }
     if (S) { const d = Math.hypot(x - S.at[0], y - S.at[1]); if (d < S.outer) { const u = smooth(S.inner, S.outer, d); h = S.z * (1 - u) + h * u; } }
     return h;
   };
