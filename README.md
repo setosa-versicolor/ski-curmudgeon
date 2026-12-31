@@ -32,7 +32,7 @@ he's back in his skis as soon as he's stopped sliding (or sooner, with E or Skis
 **Playing with friends:** *Play with friends*, where you pick a course, opens a lobby. Send them the link: whoever opens it is in, up to seven, each on their own screen, and you all stay together
 from one course to the next. *Pick a course* (or *Change*, or the courses after a race) takes everybody there; whoever's still on their way down follows when they're down. Any of them can be
 gone down together: anyone there can start it, and everyone's off at once. On the trick courses (Candy Cane Park, Neon Gully and Apex Line) it goes by points, not by who's first (`points`, in the course's `pals`): the plate says how he stands as he goes, nobody's won till everybody's
-down, and nobody can be bumped into. (As many points as each other: whoever was down first.) And any of them can be skied alone, with the lobby still there: the gold
+down. There they're off three seconds apart (`APART`, in `src/guests.js`), somebody else first each time, for a clear run at the first jump. (As many points as each other: whoever was quicker down.) And any of them can be skied alone, with the lobby still there: the gold
 button at the top goes back to it, wherever they've got to. Nobody's out of it till they press *Leave*, or haven't been heard of for a quarter of an hour (`AWAY`, in `relay/rules.js` and `src/lobby.js`):
 a locked phone or a closed tab only shows them as away, and the game opened again on that device offers the way back.
 Hoos fill the places that are left. Friends are as solid as anyone: shove them, bowl them over, land on them. Walls, baubles, doors and the avalanche do the same on

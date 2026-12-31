@@ -117,6 +117,10 @@ test('where it goes by points the most of them wins, whoever’s down first; and
   Object.assign(list[1], { time: 45, points: 2000 }); list[2].out = true; assert.deepEqual(guests.told({ racers: list }), ['B is down, with 2,000 points!']); run.settle(); assert.deepEqual(end.notes, ['D is still at it.', 'B is in front so far.']);
   Object.assign(list[3], { time: 60, points: 800 }); guests.told({ racers: list }); run.settle(); assert.equal(end.title, '2nd of 4'); assert.deepEqual(end.notes.filter(Boolean), ['B won it by 1,200 points.']); assert.deepEqual(end.board.map((r) => r.slice(0, 2)), [['1  B', '2000'], ['2  You', '800'], ['3  D', '800'], ['4  C', 'gave up']]);
 });
+test('where it goes by points they’re off one after another, somebody else first the next time; elsewhere all at once', () => {
+  const off = (conf, n) => [0, 2, 5].map((slot) => { let now = 1000; const P = conf ? Object.assign(Object.create(L), { course: { ...L.course, race: { ...L.course.race, ...conf } } }) : L, race = new Race({ ...ctx(), L: P }, chuck()), guests = new Guests(race, () => now); guests.begin({ n, at: 5000, racers: [0, 2, 5].map((s) => ({ slot: s, name: '', time: null, out: false, here: true })) }, slot); race.line(); assert.ok(race.held); while (race.held && now < 60000) { now += 50; race.update(0.05); } assert.ok(race.t < 0.06); return Math.round((now - 5000) / 1000); });
+  assert.deepEqual(off(null, 1), [0, 0, 0]); assert.deepEqual(off({ points: true, only: true }, 1), [3, 6, 0]); assert.deepEqual(off({ points: true, only: true }, 2), [6, 0, 3]);
+});
 test('friends are whoever they said, or Chuck if this game doesn’t know them; and the Hoos are themselves again after', () => {
   const worn = new Map(), race = new Race(ctx(), chuck()), guests = new Guests(race, () => 0, (r, id) => worn.set(r.i, id)), list = ['', 'gert', 'somebodynew', 'chuck'].map((w, slot) => ({ slot, who: w, name: '', time: null, out: false, here: true }));
   guests.begin({ n: 1, at: 1000, racers: list }, 3); assert.deepEqual([...worn].filter(([, w]) => w), [[0, 'chuck'], [1, 'gert'], [2, 'chuck']]); assert.deepEqual(guests.pals.map((r) => r.name), ['Chuck', 'Gert', 'Chuck']);

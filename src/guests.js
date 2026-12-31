@@ -18,6 +18,7 @@ const HOP = 0.45;        // back into their skis (s)
 const PULL = 2.5;        // knocked down, they tumble here as they will; but over toward where they've got to on their own screen
 const TELLS = 12;        // how often the Hoos are told of (a second)
 const SILENT = 0.8, NEXT = 0.35;   // nothing heard of them for so long (s): somebody else has them; and how much longer each waits than the one before
+const APART = 3;         // where it goes by points they're off one after another, so many seconds between them: everybody has a clear run at the first jump
 const FAR = 90;          // (whoever's so far behind isn't waited for (m))
 const TOPPLE = 4.2;      // (race.js's)
 const SLAB = 1 << 15;    // (among the walls and trees that have gone: it's the snow itself. No course has so many of them)
@@ -51,11 +52,11 @@ export class Guests {
   }
 
   // They're off in a moment. room: the race, as the relay tells it; slot: which of them is him.
-  begin({ n, at, racers }, slot) { this.seat(racers, slot, `${n} ${at}`); this.n = n; this.at = at; if (this.order[0] === slot) this.take(); }
+  begin({ n, at, racers }, slot) { this.seat(racers, slot, `${n} ${at}`); this.n = n; this.at = at; this.lag = this.race.points ? APART * this.turnOf(slot, n) : 0; if (this.order[0] === slot) this.take(); }
   // Nobody's off anywhere yet: who's there so far, at the gate. (Drawn for the first time now, and not as they set off: that can take seconds.)
   gather(racers, slot) { this.seat(racers, slot, 'waiting'); this.at = null; for (const r of this.race.racers) r.skis.pose(0.016); }
   seat(racers, slot, chance) {
-    this.lend(); this.slot = slot; this.fresh = true; const rand = this.rand = rng(chance), place = (i) => (i - (racers.length - 1) / 2) * SPACE; this.gate = place(racers.findIndex((r) => r.slot === slot));
+    this.lend(); this.lag = 0; this.slot = slot; this.fresh = true; const rand = this.rand = rng(chance), place = (i) => (i - (racers.length - 1) / 2) * SPACE; this.gate = place(racers.findIndex((r) => r.slot === slot));
     const { race } = this, them = racers.map((o, i) => ({ o, w: place(i) })).filter(({ o }) => o.slot !== slot && race.bots[o.slot]);
     this.turn = Math.floor(rand() * 7); this.order = racers.map((r) => r.slot);
     for (const { o, w } of them) this.ready(race.bots[o.slot], o, w);
@@ -76,10 +77,14 @@ export class Guests {
   line() {
     const { race } = this, R = race.L.run; Object.assign(race.chuck, { wobble: 0, s: R.top, kept: R.top, finished: null, rank: null, score: 0, downed: 0, cool: 0, out: null, outT: 0 });
     if (this.fresh) { this.fresh = false; race.world({ rand: this.rand ?? Math.random, clock: () => Math.max(0, race.t), prey: this.prey }); race.yodeller = race.slide ? this.yodeller ?? race.chuck : null; }
-    race.late = race.slide ? 1.5 : 0; race.done = 0; race.t = this.time(); race.lit = race.t > 0 ? 3 : 0; race.place = race.all.length; race.hold(race.t < 0);
+    race.late = race.slide ? 1.5 : 0; race.done = 0; race.t = this.own; race.lit = race.t > 0 ? 3 : 0; race.place = race.all.length; race.hold(race.t < 0);
   }
   // Since the off (s). (No race: as if it were for ever about to start.)
   time() { return this.at === null ? -99 : (this.clock() - this.at) / 1000; }
+  // Since he was off himself: that's what counts for him. (time() is the same for all of them.)
+  get own() { return this.at === null ? -99 : this.time() - this.lag; }
+  // Whose turn it is to go, 0 first. (Somebody else goes first the next time.)
+  turnOf(slot, n) { return (this.order.indexOf(slot) + n) % this.order.length; }
   // How far down they are, taking one with another; and who's nearest to s.
   middle() { const all = [this.race.chuck, ...this.pals].filter((r) => !r.out); return all.length ? all.reduce((a, r) => a + r.s, 0) / all.length : this.race.chuck.s; }
   nearest(s) { return [this.race.chuck, ...this.pals].filter((r) => !r.out).reduce((a, r) => (Math.abs(r.s - s) < Math.abs(a.s - s) ? r : a), this.race.chuck); }

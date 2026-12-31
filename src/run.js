@@ -285,7 +285,7 @@ export class SkiRun {
   // Where it goes by points, nobody's won till everybody's down.
   tally(q) {
     const { end, race } = this, n = q.place, them = race.awaited, who = them.map((r) => r.name), was = end.waiting, why = this.challenge?.failure; end.waiting = who.length; end.place = n; end.board = this.board();
-    const by = q.winner && (q.by ? `${q.winner.name} won it by ${num(q.by)} points.` : `${q.winner.name} got just as many, and was down first.`);
+    const by = q.winner && (q.by ? `${q.winner.name} won it by ${num(q.by)} points.` : `${q.winner.name} got just as many, and was quicker about it.`);
     if (who.length) Object.assign(end, { medal: 0, title: why || 'Down!', say: 'Let’s see them beat that.', notes: [`${who.length > 2 ? `${who.length} of them are` : `${who.join(' and ')} ${who.length > 1 ? 'are' : 'is'}`} still at it.`, q.winner && (n === 1 ? 'You’re in front so far.' : `${q.winner.name} is in front so far.`)] });
     else Object.assign(end, { medal: n < q.of && n < 4 ? 4 - n : 0, title: n === 1 ? 'You win!' : `${ordinal(n)} of ${q.of}`, say: n === 1 ? 'And they say I’ve no style.' : 'The judges are blind.', notes: [n > 1 && by, why] });
     if (was && !who.length) this.ctx.sound?.finish(end.medal);
@@ -388,7 +388,7 @@ export class SkiRun {
   meter() {
     const s = this.skis.s, { L, player } = this.ctx, timed = this.time !== null ? `${this.race ? `${ordinal(this.race.place)} of ${this.race.all.length}` : clock(this.time, 0)} · ` : '';
     // (How near it is, on the bar.)
-    if (this.race?.points && this.race.held) return { label: 'On your marks…', value: 0, warn: false };
+    if (this.race?.points && this.race.held) { const t = -this.race.t; return { label: t > 3.5 && t < 60 ? `You’re off in ${Math.ceil(t)} s` : 'On your marks…', value: 0, warn: false }; }
     if (this.challenge) {
       const c = this.challenge, gate = c.gates[c.cleared];
       const delta = gate ? gate.across - c.w : 0;

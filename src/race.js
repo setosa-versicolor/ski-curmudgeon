@@ -88,7 +88,7 @@ export class Race {
       return r;
     });
     // (only: friends, and nobody else. Till they're there he's by himself.)
-    this.only = !!ctx.L.course.race.only; this.points = !!ctx.L.course.race.points;   // (points: the most of them wins, however long it takes; and nobody's in anybody's way)
+    this.only = !!ctx.L.course.race.only; this.points = !!ctx.L.course.race.points;   // (points: the most of them wins, however long it takes. They're off one after another: guests.js)
      this.bots = this.racers; if (this.only) { for (const r of this.bots) this.hide(r); this.racers = []; } this.guests = null;   // (guests: friends, in place of the Hoos: guests.js)
     this.all = [this.chuck, ...this.racers];
     this.slide = ctx.L.course.avalanche ? new Avalanche(ctx.L, ctx.L.course.avalanche) : null;
@@ -131,7 +131,7 @@ export class Race {
   update(dt) {
     const { ctx } = this, R = this.L.run;
     // Three, two, one…
-    this.t = this.guests ? this.guests.time() : this.t + dt; this.guests?.update(dt);
+    this.t = this.guests ? this.guests.own : this.t + dt; this.guests?.update(dt);
     if (this.t < 0) { const k = Math.min(3, Math.floor((this.t + this.late + COUNT * 3) / COUNT) + 1); if (k > this.lit && this.t + this.late > -COUNT * 3) { this.lit = k; if (this.slide) this.yodel(k); else ctx.sound?.light(false); ctx.onLight?.(4 - k); } }
     else if (this.held) { this.hold(false); if (this.slide) { for (const r of this.racers) if (r.hoo) r.hoo.yodel = 0; } else ctx.sound?.light(true); ctx.onLight?.(0); }
     // Where everyone is.
@@ -147,7 +147,7 @@ export class Race {
     for (const r of this.racers) if (r.far) this.guests.step(r, dt); else this.racer(r, dt);
     if (this.falls && this.t > 0) this.falls.update(dt, this.all, me);
     if (this.traps && this.t > 0) this.traps.update(dt, this.all, me);
-    if (!this.held && !this.points) this.collide();
+    if (!this.held) this.collide();
     this.mark();
     // Who's over the line, and who's in front.
     // (Friends say so themselves: only their own screen knows to the hundredth.)
@@ -511,7 +511,7 @@ export class Race {
 
   // He's down, with so many points.
   home(score) { const me = this.chuck; me.finished = Math.max(this.t, 0.01); me.score = score; this.rank(); }
-  // Who's ahead of whom, of those who are down. (As many points: whoever was down first.)
+  // Who's ahead of whom, of those who are down. (As many points: whoever was quicker down.)
   order(a, b) { return (this.points ? (b.score ?? 0) - (a.score ?? 0) : 0) || a.finished - b.finished; }
   rank() { this.all.filter((r) => r.finished).sort((a, b) => this.order(a, b)).forEach((r, i) => { r.rank = i + 1; }); }
   // Whoever's still to come.
