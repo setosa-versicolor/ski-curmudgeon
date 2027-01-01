@@ -430,6 +430,8 @@ export class Skis {
       if (this.ctx.L.layers && s.bent < -AIR_G * 1.1 && Math.abs(s.side) < 0.4 && sp > 10) { s.z = Math.max(g, s.z + was * dt); s.vz = was; this.takeOff(); }
       else if ((g < fall - 0.04 && g < s.z - 0.02) || (edge && g < fall)) { s.z = fall; s.vz -= AIR_G * dt; this.takeOff(); }
       else { if (!edge) s.vz = (s.vz * 0.5 + ((g - s.z) / dt) * 0.5); s.z = g; }
+      // (Or he comes down short of a great pile of snow, and goes tearing into it.)
+      if (!s.blown && sp > 12) { const k = this.ctx.L.ravine?.face?.piled?.(this.ctx.L.run.frame(s.x, s.y)) ?? 0; if (k > 0.5) { this.explode(Math.min(1, sp / 22), g); this.onPile?.(); } }
       if (this.park && this.ctx.L.run.rails.length && this.grind.blocks(s, x0, y0)) this.crash('rail');
     }
   }
@@ -584,6 +586,7 @@ export class Skis {
     const crooked = this.expert ? across > 0.4 : across > (s.quick && !this.easygoing && !pipe ? CROOKED_HOP : CROOKED) + tolerance && !letOff;
     // (On bare rock, under a cliff (face.js), there's no coming down at all, but off the least little hop.)
     const F = this.ctx.L.ravine?.face, rocky = F && into < -STONY && this.ctx.L.rockAt(s.x, s.y) > 0.5 && F.rubbly(this.ctx.L.run.frame(s.x, s.y)) > 0.5;
+    { const k = F?.piled && into < -4 ? (F.piled(this.ctx.L.run.frame(s.x, s.y)) > 0.2) * clamp((-into - 4) / 9, 0, 1) : 0; if (k > 0.2) { this.lastAir.pile = k; this.explode(k, g); } }   // (on his feet or not)
     if (rocky) { this.lastAir.crash = 'scree'; this.crash('scree', s.vz); return; }
     if (into < -hardest || (sp > 4 && crooked) || flipOff > flipLimit) {
       this.lastAir.crash = into < -hardest ? 'hard' : flipOff > flipLimit ? 'flip' : 'across';
@@ -613,6 +616,17 @@ export class Skis {
     s.flip = wrap(s.flip); s.square = false;
     this.noteAir(); this.lastAir.line = s.line; s.line = [];
     this.onLand?.(this.lastAir);
+  }
+
+  // Into a great pile of snow (a drift with `pile`: face.js), and up it goes: a column of it straight up, and a skirt of it out all round and on ahead of him. k: 0 to 1.
+  explode(k, g) {
+    const s = this.s, { puffs, sound, player } = this.ctx; s.blown = true;   // (once is enough)
+    const n = Math.round(Math.min(700, (puffs.max ?? 0) * 0.14) * k);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283, tall = i % 3 === 0, o = (tall ? 2.5 : 9) * Math.sqrt(Math.random()) * k, on = 0.25 + Math.random() * 0.7, r = Math.random() * 1.6;
+      puffs.spawn(s.x + Math.cos(a) * r, g + 0.3, -s.y - Math.sin(a) * r, s.vx * on + Math.cos(a) * o, (tall ? 7 + Math.random() * 9 : 2 + Math.random() * 6) * k, -s.vy * on - Math.sin(a) * o, 1.6 + Math.random() * 2.2, 0.25 + Math.random() * 0.6, 0.6, 3.2, 1.3);
+    }
+    sound?.whumph(1.6 * k); sound?.crump?.(k); player.camShake = Math.max(player.camShake ?? 0, k);
   }
 
   // Into a tree (or a marker pole): at any speed worth the name, he's stopped dead and over.

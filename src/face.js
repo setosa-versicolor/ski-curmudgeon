@@ -24,7 +24,7 @@
 //           a hollow: that's where he'll go if he lets it) }
 //   ribs    of snow, running down between hollows: [[a, high, from, to]]
 //   rubble  bare rock and boulders: { from, to, across: [a, a], solid: with no tongues of snow up into it, to be lucky on }. Land on it and that's that
-//   drifts  deep snow to land in: { from, to, across: [a, a], deep }
+//   drifts  deep snow to land in: { from, to, across: [a, a], deep, pile: it goes up like a bomb when he lands in it (0 to 1: how much) }
 //           (either: with `of`, a band's number, from and to are how far below its edge)
 //   loose   where the snow he cuts loose comes down after him: { from, to, much: m³ a second, at 15 m/s };
 //           and slab: { at: once he's this far down, the whole slope above goes; from: where it breaks, much: m³ a second down each
@@ -113,6 +113,8 @@ export function buildFace(F, id, noise, side, end) {
     litter(s, a) { const w = a + mid(s); let k = 0; for (const g of rifts) if (s > g.lo && s < g.hi && rift(g, s, a) > 0.2) return -1; for (const b of bands) if (b.wide) { const p = past(b, s, a); if (p > 0 && p < 60) k = Math.max(k, smooth(5, 12, wider(b, w)) * smooth(0.42, 0.56, 1.05 - p / (14 + 50 * noise(w / 17 + b.at, 4)) + 0.5 * n0(w / 6, s / 11))); } return k * open(s + zero, w) * ends(w); },
     // And how far down it goes, in a chasm.
     cut: (s, a) => cut(s, a),
+    // A great pile of it, to go off when he lands in it. (0 to 1)
+    piled: ({ s, w }) => { const a = w - mid(s - zero), t = down(s, a); let k = 0; for (const z of drifts) if (z.pile) k = Math.max(k, z.pile * inside(z, t, a, 3)); return k; },
     drift(s, a) { let d = 0; for (const z of drifts) d = Math.max(d, z.deep * inside(z, s, a, 3)); return d; },
     // Where it's bare rock though it isn't steep: the crests of the buttresses. (0 to 1)
     stony(s, a) { const belt = belts.find((b) => s > b.from - 60 && s < b.to + 60); if (!belt) return 0; const c = crack(belt, s, a), w = a + mid(s); if (c < 2) return 0; const q = w + 9 * n0(s / 26, w / 30); return smooth(3, 9, buttress(belt, s, w, c) * belt.tall(a)) * smooth(0.5, 0.68, spur(q / 8.5, s / 30) * 0.55 + noise(w / 3.6, s / 5.5) * 0.35 + 0.2 * noise(w / 1.3, s / 1.7)); },

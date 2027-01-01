@@ -15,12 +15,13 @@ const L = buildMountain(JSON.parse(readFileSync(new URL('../courses/the-bad-idea
 for (const [s, a, r] of L.ravine.rocks) { const [x, y] = R.at(s, R.centre(s) + a); L.addObstacle({ x, y, z: L.terrainHeight(x, y), r: r * 0.86, h: r * 1.3, trunk: r * 0.7, rock: true }); }
 treePlan(L, rng(L.course.trees.seed), false);
 
+// (leap: { at: how far down he presses Jump, hold: and keeps it pressed }.)
 // Down it (as if it weren't tipped: face.js) by way of [how far down, how far across, how fast (km/h; null: as fast as it goes)], from the first of them, at that speed, till `until`.
 let wild = null;
-function ski(down, until = R.finish, loose = false) {
+function ski(down, until = R.finish, loose = false, leap = null) {
   const way = down.map(([s, a, v]) => [face.up(s, a), a, v]), [[s0, a0, v0]] = way, player = { pos: {}, keys: new Set(), stick: { x: 0, y: 0 }, hv: {}, surf: L.surfaces, rig: { land() {} }, jumpHeld: false }, got = { made: [], crash: null, deep: 0 };
   const [x, y] = R.at(s0, R.centre(s0) + a0), h = R.headingAt(s0) + Math.atan((R.centre(s0 + 1) - R.centre(s0 - 1)) / 2); player.pos.z = L.terrainHeight(x, y);
-  const k = Object.assign(Object.create(Skis.prototype), { ctx: { player, L, puffs: { burst() {}, spawn() {} } }, skis: [], poles: [], loose: [], pose() {}, effects() {}, crash(why) { got.crash = why; this.on = false; } }), lines = new Lines(face, (l) => got.made.push(l.name));
+  const k = Object.assign(Object.create(Skis.prototype), { ctx: { player, L, puffs: { burst() {}, spawn() {} } }, skis: [], poles: [], loose: [], pose() {}, effects() {}, crash(why) { got.crash = why; this.on = false; }, onLand(l) { got.pile = Math.max(got.pile ?? 0, l.pile ?? 0); }, onPile() { got.ran = true; } }), lines = new Lines(face, (l) => got.made.push(l.name));
   k.equip(x, y, h); const sl = k.slopeAt(x, y, k.s.z); k.s.vx = (Math.cos(h) * v0) / 3.6; k.s.vy = (Math.sin(h) * v0) / 3.6; k.s.vz = sl.x * k.s.vx + sl.y * k.s.vy;
   if (loose) { const ctx = { L, player, sound: null, toast() {}, puffs: { burst() {} } }; wild ??= new Wild(ctx, { skis: k }); wild.ctx = ctx; wild.run = { skis: k }; wild.reset(); }
   for (let t = 0, i = 1; t < 120 && k.on; t += 1 / 60) {
@@ -28,6 +29,7 @@ function ski(down, until = R.finish, loose = false) {
     while (i < way.length - 1 && f.s > way[i][0]) i++; const [ts, ta, kmh] = way[i], [ps, pa] = way[i - 1], look = f.s + Math.max(6, v * 0.55), next = way[i + 1];
     const a = look >= ts && next ? ta + (next[1] - ta) * Math.min(1, (look - ts) / (next[0] - ts)) : pa + (ta - pa) * Math.max(0, Math.min(1, (look - ps) / (ts - ps))), [tx, ty] = R.at(look, R.centre(look) + a), d = Math.atan2(ty - s.y, tx - s.x) - s.h;
     player.stick.x = s.air ? 0 : -Math.max(-1, Math.min(1, 3 * Math.atan2(Math.sin(d), Math.cos(d)))); player.keys.clear(); if (!s.air) { if (kmh !== null && v * 3.6 > kmh + 4) player.keys.add('KeyS'); else if (kmh === null || v * 3.6 < kmh - 4) player.keys.add('KeyW'); }
+    if (leap && !s.air && !player.jumpHeld && !k.leapt && face.down(f.s, f.w - R.centre(f.s)) > leap.at) { k.leapt = k.popReq = true; player.jumpHeld = leap.hold; }
     k.step(1 / 60); if (loose && k.on) { player.pos = { x: k.s.x, y: k.s.y, z: k.s.z }; wild.update(1 / 60); got.deep = Math.max(got.deep, L.flowAt(k.s.x, k.s.y).h); }
   }
   const f = R.frame(k.s.x, k.s.y); return Object.assign(got, { s: face.down(f.s, f.w - R.centre(f.s)) });
@@ -68,6 +70,12 @@ test('the woods: two ways through the trees, and a cliff in the middle of them; 
 test('the last of it: a gorge right across, wide in the middle, narrower where he’s least likely to have any speed', () => {
   for (const v of [82, 90]) goes('The Last Laugh', ski(WOODS['The Last Laugh'](v), 1845)); for (const v of [40, 50, 60]) doesnt(`The Last Laugh at ${v}`, ski(WOODS['The Last Laugh'](v), 1845));
   for (const v of [50, 60]) goes('The Narrows', ski(WOODS['The Narrows'](v), 1845)); for (const v of [20, 30]) doesnt(`The Narrows at ${v}`, ski(WOODS['The Narrows'](v), 1845));
+});
+test('and jumping it, as anyone would, he lands it: in the great pile of snow across from the middle, with speed enough, and up it goes; there’s none to either side', () => {
+  const jump = (a, v, hold) => { let edge = 1725; while (!face.pit(face.up(edge, a), a)) edge += 0.25; return ski([[1712, a, v], [1750, a, v], [1850, a, 50]], 1845, false, { at: edge - v / 36, hold }); };
+  for (const hold of [false, true]) { for (const a of [-8, 0, 8]) for (const v of [78, 90]) { const r = jump(a, v, hold); goes('The Last Laugh', r); assert.ok(r.pile > 0.5, `${a} across at ${v}: ${r.pile}`); }
+    for (const v of [40, 50]) doesnt(`jumping it at ${v}`, jump(0, v, hold)); for (const a of [-30, -20]) for (const v of [70, 85]) doesnt(`jumping it ${a} across at ${v}`, jump(a, v, hold)); }
+  { const r = ski([[1712, 0, 74], [1750, 0, 74], [1850, 0, 50]], 1845); goes('The Last Laugh', r); assert.ok(r.ran && !r.pile, 'just over, and into it'); }   // (not jumped: he comes down short of it)
 });
 test('from the summit to the finish without stopping, through the new parts', () => {
   const a = ski([[-660, 0, 0], ...TOP['The Front Door'](50).slice(1, 3), [-515, 16, 48], [-490, -4, 50], ...TOP['The Staircase'](55).slice(1, 6), [-300, -12, 45], [-277, -24, 45], [-170, -27, null], [-140, -18, null], ...TOP['Stepping Stone'](80).slice(1), [60, -10, 45]], 55, true); for (const n of ['The Front Door', 'The Staircase', 'Black Ice', 'Stepping Stone']) goes(n, a);

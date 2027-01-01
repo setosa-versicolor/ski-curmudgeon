@@ -78,7 +78,7 @@ flags mark the edges. Past those he's off the mountain, and sent back up.
 - **Three chutes:** one bends, one has a step in it that won't be rushed, and the wide one down the middle ends in the air, over rocks. Which he takes says what he can get to after it.
 - **The knife-edge,** and off the end of it; or a way round it on each side, for whoever saw them in time.
 - **The woods:** two ways through the trees, and a cliff in the middle of them. (A third way in stops at it.)
-- **The last gorge:** right across. 30 m wide where he comes to it with any speed (70 km/h and more), and half that where he doesn't.
+- **The last gorge:** right across. 30 m wide where he comes to it with any speed (70 km/h and more), and half that where he doesn't. Jump it and he comes down hard, but for a great pile of snow across from the middle, which goes up like a bomb when he lands in it.
 
 Fallen, he's put back above what he fell at. Twenty-nine ways down have names, told once skied, and kept. V (or the binoculars) looks it over again. (The face's own places are counted from `zero`, not from the summit: see `src/face.js`.)
 

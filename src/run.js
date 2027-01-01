@@ -83,7 +83,8 @@ export class SkiRun {
       this.skis.onShove = (dt, load) => B.kicked(dt, this.skis.s, load);
       B.on.hit = (b, sp) => { if (sp < 3) return; ctx.sound?.bump(Math.min(0.7, b.r * sp / 9)); const s = this.skis.s; if (this.skis.on) { const k = Math.min(0.2, b.r * b.r * 0.5); s.vx += (b.vx - s.vx) * k; s.vy += (b.vy - s.vy) * k; } if (b.r > 0.3) ctx.player.camShake = Math.max(ctx.player.camShake ?? 0, Math.min(0.5, b.r * sp / 16)); B.burst(b); };
     }
-    this.skis.onLand = (a) => { this.wild?.landed(a); if (a.into < -4) this.balls?.landed(this.skis.s, Math.min(1, (-a.into - 4) / 11)); this.landed(a); };
+    this.skis.onLand = (a) => { this.wild?.landed(a); if (a.into < -4) this.balls?.landed(this.skis.s, Math.min(1, (-a.into - 4) / 11) + 1.2 * (a.pile ?? 0)); this.landed(a); };
+    this.skis.onPile = () => this.balls?.landed(this.skis.s, 1.6);
     this.skis.grind.onLeave = (g) => { ctx.onRail?.(false); this.tricks?.rail(g); };
     this.skis.grind.onCatch = (r) => { ctx.onRail?.(true, r); if (!this.railed) { this.railed = true; ctx.toast('Steer to turn, but it tips you over: steer back before you fall!'); } };
     this.skis.onCrash = (c) => {
