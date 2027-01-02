@@ -33,17 +33,23 @@
 //           by: 'air', only if he's jumping there, or 'snow', only if he isn't; for at least `far` m (or 2) of the next 11 }
 //   rifts   crevasses, as in chasms, out where he doesn't go; and a band with `far` is only there
 //   marks   things to steer by, standing at an edge where they can be seen from above: { at, across, kind: 'snag' or 'cairn' }
-import { rng } from './util3d.js';
+import { rng } from './rng.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v)), smooth = (a, b, v) => { const k = clamp01((v - a) / (b - a)); return k * k * (3 - 2 * k); };
 // Straight from each [a, value] to the next: a way through has to have sides to it.
-export const bends = (P) => (a) => { if (a <= P[0][0]) return P[0][1]; for (let i = 1; i < P.length; i++) if (a < P[i][0]) { const [a0, v0] = P[i - 1], [a1, v1] = P[i]; return v0 + (v1 - v0) * ((a - a0) / (a1 - a0)); } return P.at(-1)[1]; };
+// (Asked for millions of times as the mountain's worked out, mostly near where it was last asked: so it looks there first.)
+export const bends = (P) => {
+  const n = P.length, X = Float64Array.from(P, (p) => p[0]), Y = Float64Array.from(P, (p) => p[1]); let i = 1;
+  return (a) => { if (a <= X[0]) return Y[0]; if (!(a < X[n - 1])) return Y[n - 1]; while (a < X[i - 1]) i--; while (a >= X[i]) i++; return Y[i - 1] + (Y[i] - Y[i - 1]) * ((a - X[i - 1]) / (X[i] - X[i - 1])); };
+};
 
 // noise: (x, y) to 0…1. side: how far out it all goes; by there it's back to the open slope.
 export function buildFace(F, id, noise, side, end) {
   // Nothing lies square across it: it's all tipped, one way here and another there. (F.tilt.) down: how far down it the place really at s counts as; up: and back.
   // (arm: out past where he goes it's tipped no farther, or it'd fold over on itself.)
-  const zero = F.zero ?? 0, tilt = bends(F.tilt ?? [[0, 0]]), arm = (a) => { const m = Math.abs(a) - 120; return m <= 0 ? a : Math.sign(a) * (120 + 60 * (1 - Math.exp(-m / 60))); }, down = (s, a) => s - zero + tilt(s - zero) * arm(a), up = (t, a) => { let s = t; for (let i = 0; i < 24; i++) s = t - tilt(s) * arm(a); return s + zero; };
+  const zero = F.zero ?? 0, tilt = bends(F.tilt ?? [[0, 0]]), arm = (a) => { const m = Math.abs(a) - 120; return m <= 0 ? a : Math.sign(a) * (120 + 60 * (1 - Math.exp(-m / 60))); }, down0 = (s, a) => s - zero + tilt(s - zero) * arm(a), up = (t, a) => { let s = t; for (let i = 0; i < 24; i++) s = t - tilt(s) * arm(a); return s + zero; };
+  // (Several things are asked of each place, one after another: it's worked out the once.)
+  let ds = NaN, da = NaN, dt = 0; const down = (s, a) => (s === ds && a === da ? dt : (ds = s, da = a, dt = down0(s, a)));
   // reach: how far out from the middle of the mountain it goes on, if it does (F.open: (s, w) how far it's still the same face there, 0 to 1): past where he goes, in the same way
   // but by chance: cliffs that carry on, wander, and break off; more buttresses, and lesser cliffs.
   const open = F.open ?? null, reach = open ? 660 : side, past0 = (a) => smooth(122, 200, Math.abs(a)), ends = (w) => 1 - smooth(reach - 170, reach - 20, Math.abs(w));
@@ -52,6 +58,8 @@ export function buildFace(F, id, noise, side, end) {
   // (What lies within how far down, so that the rest needn't be asked.)
   for (const b of bands) { const l = Array.from({ length: 2 * side + 1 }, (_, i) => b.lip(i - side)); b.lo = b.at + Math.min(...l) - b.run - 4; b.hi = b.at + Math.max(...l) + 8; b.wide = open && (b.far || b.high(-1e4) + b.high(1e4) > 0) && b.at + zero > 200; }   // (wide: it goes on past there)
   for (const z of rubble) { const b = z.of == null ? null : bands[z.of]; z.lo = b ? b.lo + b.run + z.from - 6 : z.from - 4; z.hi = b ? b.hi + z.to * 1.35 + 3 : z.to * 1.35 + 3; }
+  // (A band's edge strays by no more than 5 m from where it's put, where he can go; and past there nothing drifts.)
+  for (const z of drifts) { const b = z.of == null ? null : bands[z.of]; z.lo = b ? b.lo + b.run + z.from - 12 : z.from - 4; z.hi = b ? b.hi + z.to + 12 : z.to + 4; }
   const ribbed = [Math.min(...ribs.map((r) => r[2])), Math.max(...ribs.map((r) => r[3]))];
   // How far past its edge a place is.
   // (The edge at each a is wanted over and over: worked out once, every 0.25 m, and kept.)
@@ -61,10 +69,11 @@ export function buildFace(F, id, noise, side, end) {
   const strays = (b, u, a) => a + 7 * (noise(u / 19 + 50, b.at) - noise(50, b.at)) * smooth(0, 9, -u);
   const inside = (z, s0, a, soft) => { if (a < z.across[0] - soft || a > z.across[1] + soft) return 0; const s = z.of == null ? s0 : past(bands[z.of], s0, a); return smooth(z.from - soft, z.from + soft, s) * (1 - smooth(z.to - soft, z.to + soft, s)) * smooth(z.across[0] - soft, z.across[0] + soft, a) * (1 - smooth(z.across[1] - soft, z.across[1] + soft, a)); };
   // (Scree: solid under the cliff, straggling out in tongues below it, and in from its sides.)
+  const rubbleAt = []; for (const z of rubble) for (let k = Math.max(0, Math.floor((z.lo + zero) / 16)); k <= (z.hi + zero) / 16; k++) (rubbleAt[k] ??= []).push(z);   // (which of it lies where, by 16 m: the rest needn't be asked)
   let rs = NaN, ra = NaN, rk = 0; const rough = (s, a) => (s === rs && a === ra ? rk : (rs = s, ra = a, rk = scree(s, a)));
   const scree = (s, a) => {
     let k = 0;
-    for (const z of rubble) {
+    for (const z of rubbleAt[Math.floor((s + zero) / 16)] ?? []) {
       if (s < z.lo || s > z.hi || a < z.across[0] - 4 || a > z.across[1] + 4) continue;
       if (z.of == null) { const x = (2 * a - z.across[0] - z.across[1]) / (z.across[1] - z.across[0]), y = (2 * s - z.from - z.to) / (z.to - z.from), n = Math.min(1, 9 / (z.across[1] - z.across[0])); k = Math.max(k, smooth(1.08, 0.9, (Math.abs(x) ** 2.4 + Math.abs(y) ** 2.4) ** (1 / 2.4) + (0.35 + 0.5 * n) * n0(a / 6 + z.from, s / 9) + 0.45 * n0(a / 2.4, s / 3.3 + z.to))); continue; }
       const p = past(bands[z.of], s, a); if (p < z.from - 3 || p > z.to * 1.35) continue; const u = (p - z.from) / (z.to - z.from);
@@ -115,7 +124,7 @@ export function buildFace(F, id, noise, side, end) {
     cut: (s, a) => cut(s, a),
     // A great pile of it, to go off when he lands in it. (0 to 1)
     piled: ({ s, w }) => { const a = w - mid(s - zero), t = down(s, a); let k = 0; for (const z of drifts) if (z.pile) k = Math.max(k, z.pile * inside(z, t, a, 3)); return k; },
-    drift(s, a) { let d = 0; for (const z of drifts) d = Math.max(d, z.deep * inside(z, s, a, 3)); return d; },
+    drift(s, a) { let d = 0; for (const z of drifts) if (s > z.lo && s < z.hi) d = Math.max(d, z.deep * inside(z, s, a, 3)); return d; },
     // Where it's bare rock though it isn't steep: the crests of the buttresses. (0 to 1)
     stony(s, a) { const belt = belts.find((b) => s > b.from - 60 && s < b.to + 60); if (!belt) return 0; const c = crack(belt, s, a), w = a + mid(s); if (c < 2) return 0; const q = w + 9 * n0(s / 26, w / 30); return smooth(3, 9, buttress(belt, s, w, c) * belt.tall(a)) * smooth(0.5, 0.68, spur(q / 8.5, s / 30) * 0.55 + noise(w / 3.6, s / 5.5) * 0.35 + 0.2 * noise(w / 1.3, s / 1.7)); },
     // How far snow clings where it's too steep for it (0 to 1): on the ribs.

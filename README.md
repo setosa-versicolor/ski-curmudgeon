@@ -111,6 +111,8 @@ copy of your own. To try a change first, `npx wrangler dev` there, and open the 
 | `courses/*.json` | A course: the mountain's shape, the line down it, berms, jumps, rails, a ravine, powder, trees, banner. `src/mountain.js` explains each part. `courses/index.json` lists them for the picker. |
 | `src/main.js` | The entry point: sets everything up and runs the loop. |
 | `src/mountain.js` | Turns a course into ground: heights, snow depth, slopes, what's in the way. |
+| `src/dig.js` | Works out a ravine's or a face's ground in several workers at once while the graphics start, and hands it to `mountain.js`. If they can't, `mountain.js` does it itself. `node --test tools/dig.test.mjs` checks it's the same ground. |
+| `src/rng.js` | Random numbers from a seed (apart from `util3d.js`, so that the ground needs no three.js). |
 | `src/scenery.js` | Trees, jump markings and poles, rails, cliffs and boulders, the banner, far peaks, sky. |
 | `src/hud.js` | What the game says while he skis: messages (shouts, notes, tricks, wipeouts, the finish, each with a look of its own) and the plate along the top with his speed. |
 | `src/story.js` | What happened on the way down: his line, his best jump, his worst falls; what it was worth (medals: `medals` in `courses/index.json`, three times, three scores or three counts of gates, gold first; a race's go to its first three); and what he has to say about it. |

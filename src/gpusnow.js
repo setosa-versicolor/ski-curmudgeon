@@ -25,12 +25,24 @@ import { settleSnow, layOut } from './snow/settle.js';
 // patch (0.5 m) over each jump, so its lip stays sharp, and over a ravine. All in one texture, one above
 // the other (a very long ravine in two halves, side by side: 4096 is as high as some phones go): ground height, snow depth, and in a ravine, bare rock (0 to 1; to 2, with no snow lying on it) or ice (0 to -1).
 function bake(L, { x0, y0, s, nx, ny, row0, col0 }, data, W) {
+  const V = L.ravine, G = V?.grids, plain = !L.layers && !L.run.features.length;
+  // (Over a ravine it's the ravine's own grid, so there it's only to be copied.)
+  if (G && plain && x0 === V.x0 && y0 === V.y0 && s === V.s && nx === V.nx && ny === V.ny) {
+    for (let j = 0, q = 0; j < ny; j++) for (let i = 0, k = ((row0 + j) * W + col0) * 4; i < nx; i++, q++, k += 4) { data[k] = G.H[q]; data[k + 1] = G.D[q]; data[k + 2] = G.K[q] * (1 + (G.U ? G.U[q] : 0)) - G.I[q]; data[k + 3] = 1; }
+    // (But for where a slab hangs over it, lips.js: that's snow, not the rock below. Only the squares with a slab in them need looking at.)
+    for (const c of L.lips?.cells.keys() ?? []) {
+      const [cx, cy] = c.split(',').map(Number), from = (c, o) => Math.max(0, Math.ceil((c * 4 - o) / s)), to = (c, o, n) => Math.min(n, Math.ceil(((c + 1) * 4 - o) / s));
+      for (let j = from(cy, y0); j < to(cy, y0, ny); j++) for (let i = from(cx, x0); i < to(cx, x0, nx); i++) { const q = j * nx + i; if (G.K[q] && !L.rockAt(x0 + i * s, y0 + j * s)) data[((row0 + j) * W + col0 + i) * 4 + 2] = 0 - G.I[q]; }
+    }
+    return { x0, y0, s, nx, ny, row0, col0 };
+  }
+  const C = L.coarse, known = plain && V && x0 === C.x0 && y0 === C.y0 && s === C.s ? C.known : null;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = x0 + i * s, y = y0 + j * s, k = ((row0 + j) * W + col0 + i) * 4;
-    data[k] = L.groundSurface(x, y);
+    data[k] = known && !V.inside(x, y) ? known[j * nx + i] : L.groundSurface(x, y);
     data[k + 1] = L.snowDepthAt(x, y);
     if (L.layers) { const f = L.run.frame(x, y); data[k + 2] = f.s; data[k + 3] = f.w; }   // (where that is along the run, for looking up its layers)
-    else { data[k + 2] = L.rockAt(x, y) * (1 + L.bareAt(x, y)) - L.iceAt(x, y); data[k + 3] = L.ravine?.inside(x, y) ? 1 : 0; }   // (a ravine's snow lies as it is: see settle.js)
+    else { const rock = L.rockAt(x, y); data[k + 2] = (rock && rock * (1 + L.bareAt(x, y))) - L.iceAt(x, y); data[k + 3] = L.ravine?.inside(x, y) ? 1 : 0; }   // (a ravine's snow lies as it is: see settle.js)
   }
   return { x0, y0, s, nx, ny, row0, col0 };
 }
@@ -41,13 +53,7 @@ function parkPatch(R) {
   return { x0: lo(0), y0: lo(1), s: S, nx: (hi(0) - lo(0)) / S + 1, ny: (hi(1) - lo(1)) / S + 1 };
 }
 export function bakeSnowMap(L) {
-  // (From above the start to past where he's turned back, and as far out to the sides, with a
-  // margin for how far the cover reaches.)
-  const R = L.run, B = R.bounds, M = 110, S = R.track ? 1 : 2, ends = [];
-  for (let s = -60; s < B.bottom + M; s += 20) for (const w of [-B.side - M, B.side + M]) ends.push(R.at(s, w));
-  for (const w of [-B.side - M, B.side + M]) ends.push(R.at(B.bottom + M, w));
-  const span = (k) => { const v = ends.map((p) => p[k]), a = Math.floor(Math.min(...v) / S) * S; return [a, Math.ceil((Math.max(...v) - a) / S) + 1]; };
-  const [x0, nx] = span(0), [y0, ny] = span(1), PATCH = 77;
+  const R = L.run, { x0, y0, s: S, nx, ny } = L.coarse, PATCH = 77;
   const parts = [{ x0, y0, s: S, nx, ny }, ...(R.park ? [parkPatch(R)] : R.kickers.map((k) => ({ x0: Math.round(k.x) - 16, y0: Math.round(k.y) - 16, s: 0.5, nx: PATCH, ny: PATCH }))), ...(L.ravine ? [(({ x0, y0, s, nx, ny }) => ({ x0, y0, s, nx, ny }))(L.ravine)] : [])];
   const [W, H] = layOut(parts), data = new Float32Array(W * H * 4);
   // (On a mountain steeper than loose snow would lie on, it's stuck there all the same, or it would all come down.)
@@ -59,6 +65,7 @@ export function bakeSnowMap(L) {
     return sec;
   });
   console.log(`snow settled: ${ms} ms`);
+  L.coarse.known = null; if (L.ravine) L.ravine.grids = null;   // (done with)
   const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter;
   tex.needsUpdate = true;

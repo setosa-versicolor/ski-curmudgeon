@@ -14,7 +14,7 @@
 // as he skis: his own line is polished, run after run.
 //
 // Kept on a grid along the run: 1 m of s by 0.25 m of w.
-import { rng } from '../util3d.js';
+import { rng } from '../rng.js';
 
 const DW = 0.25, STORMS = 3, SKIERS = 40, FRESH = 0.01, SLAB_DEEP = 0.12;
 const clamp01 = (v) => Math.max(0, Math.min(1, v));

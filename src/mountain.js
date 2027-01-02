@@ -70,9 +70,9 @@ const through = (pts) => {
 };
 // Smooth noise, 0 to 1.
 // (Its sines are the slow part, and the same few corners are asked for over and over: the latest are kept.)
-const HI = new Int32Array(4096).fill(0x7fffffff), HJ = new Int32Array(4096), HV = new Float64Array(4096);
+const KEPT = 1 << 14, HI = new Int32Array(KEPT).fill(0x7fffffff), HJ = new Int32Array(KEPT), HV = new Float64Array(KEPT);
 const h2 = (i, j) => {
-  const k = (Math.imul(i, 73) + Math.imul(j, 1181)) & 4095; if (HI[k] === i && HJ[k] === j) return HV[k];
+  const k = (Math.imul(i, 73) + Math.imul(j, 1181)) & (KEPT - 1); if (HI[k] === i && HJ[k] === j) return HV[k];
   const s = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; HI[k] = i; HJ[k] = j; return (HV[k] = s - Math.floor(s));
 };
 const noise = (x, y) => {
@@ -115,7 +115,8 @@ const noise = (x, y) => {
 // what he skis on is exactly what the snow map (gpusnow.js) draws. Returns { inside, height, snow, rock, ice }.
 const CELL = 0.5, BANK = 3, BANK_UP = 0.2, CLIFF = 2.6;
 // (open: how far a place beyond its sides is still on the same face, 0 to 1; there it goes on as it does here, but isn't cut into it, nor kept.)
-function carve(V, R, land, logs, id, open = null) {
+// dug: those grids, if they've been worked out already (dig.js); false: leave them be, they're wanted a few rows at a time (`dig`).
+function carve(V, R, land, logs, id, open = null, dug = null) {
   const depth = through(V.depth), half = through(V.half), B = V.band, rolls = through(V.rolls ?? [[0, 0]]), lies = through(V.snow ?? [[0, 0.4]]);
   const face = V.face ? buildFace({ ...V.face, mid: (s) => R.centre(s), open: open && ((s, w) => open(...R.at(s, w))) }, id, noise, B.side, B.to) : null;
   const drops = V.drops.map((d) => {
@@ -169,37 +170,46 @@ function carve(V, R, land, logs, id, open = null) {
   const ends = [B.from, B.to].flatMap((s) => [-B.side, B.side].map((w) => R.at(s, w)));
   const lo = (k) => Math.floor(Math.min(...ends.map((p) => p[k]))), hi = (k) => Math.ceil(Math.max(...ends.map((p) => p[k])));
   const x0 = lo(0), y0 = lo(1), nx = (hi(0) - x0) / CELL + 1, ny = (hi(1) - y0) / CELL + 1;
-  const H = new Float32Array(nx * ny), D = new Float32Array(nx * ny), K = new Float32Array(nx * ny), I = new Float32Array(nx * ny), W = V.glacier || V.face?.chasms?.some((g) => g.ice) ? new Float32Array(nx * ny) : null;   // (W: a crevasse's sheer sides)
+  const icy = !!(V.glacier || V.face?.chasms?.some((g) => g.ice));   // (then there's a crevasse's sheer sides to know of as well)
   // (On a face, off to the sides, every other point will do, and what's between them is halfway between: nobody skis there, and there's a lot of it.)
-  const offMiddle = (x, y) => { const f = R.frame(x, y); return f.w - R.centre(f.s); };
-  const FINE = 62, fine = (i, j) => !face || (!(i & 1) && !(j & 1)) || i === nx - 1 || j === ny - 1 || Math.abs(offMiddle(x0 + i * CELL, y0 + j * CELL)) < FINE;
-  const between = (A, i, j) => { const a = i & 1, b = j & 1, q = j * nx + i; return a && b ? (A[q - nx - 1] + A[q - nx + 1] + A[q + nx - 1] + A[q + nx + 1]) / 4 : a ? (A[q - 1] + A[q + 1]) / 2 : (A[q - nx] + A[q + nx]) / 2; };
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (fine(i, j)) H[j * nx + i] = shape(x0 + i * CELL, y0 + j * CELL);
-  if (face) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!fine(i, j)) H[j * nx + i] = between(H, i, j);
-  // Snow lies where it isn't too steep to (deep below each drop, where it has drifted; thin at its
-  // lip); the rest is bare rock.
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
-    if (!fine(i, j)) continue; const k = j * nx + i, x = x0 + i * CELL, y = y0 + j * CELL, { s, w } = R.frame(x, y);
-    const at = (a, b) => H[Math.min(ny - 1, Math.max(0, j + b)) * nx + Math.min(nx - 1, Math.max(0, i + a))];
-    const steep = Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1)) / (2 * CELL);
-    K[k] = depth(s) > 0.01 ? smooth(1.25, 1.7, steep + (noise(x / 1.7, y / 1.7) - 0.5) * 0.3) : 0;
-    const a = Math.abs(w - R.centre(s));
-    if (V.spines && a < half(s)) K[k] *= 1 - 0.95 * smooth(0, 1, ribs(s));   // (the snow clings to them)
-    let deep = 0.4 + (lies(face ? face.down(s, w - R.centre(s)) : s) - 0.4) * (1 - smooth(half(s) + 1, half(s) + 5, a));
-    for (const d of drops) { const u = d.u(s, w); if (a < half(s) + 4) deep += (d.deep ?? 0.55) * smooth(2, 7, u) * (1 - smooth(34, 48, u)); }
-    if (face) { const r = face.rubble(s, w - R.centre(s)); deep += face.drift(s, w - R.centre(s)); K[k] = Math.max(K[k] * (1 - 0.9 * face.clings(s, w - R.centre(s))), r, face.stony(s, w - R.centre(s))); }
-    { const F = crest(s); if (F > 2) deep = Math.max(deep, 1.5 * smooth(half(s) + F * 0.25, half(s) + F * 0.5, a)); }   // (down in the chasms, drifts to land in)
-    for (const l of ledges) { const u = s - l.at; if (Math.abs(w - l.w) < l.half + 2) deep += 0.4 * smooth(1, 4, u) * (1 - smooth(14, 22, u)) - (deep - 0.35) * smooth(-4, -1, u) * (1 - smooth(0, 1, u)); }
-    const under = V.roof ? smooth(V.roof.from - 6, V.roof.from + 4, s) * (1 - smooth(V.roof.to - 1, V.roof.to + 3, s)) : 0;   // (in the tunnel the walls are ice too)
-    if (under) K[k] *= 1 - under;
-    I[k] = depth(s) > 0.01 ? frozen(x, y, s, a, w - R.centre(s)) * (1 - K[k]) : 0;
-    if (under) I[k] = Math.max(I[k], under * smooth(half(s) - 0.5, half(s) + 1.5, a));
-    // (The sides of a crevasse are the glacier's own ice.)
-    if (W && face) { const k1 = face.icy(s, w - R.centre(s)); if (k1) { W[k] = k1 * K[k]; I[k] = Math.max(I[k], k1 * K[k]); K[k] *= 1 - k1; } }
-    if (W) for (const g of gaps) { const u = g.u(s, w), k1 = smooth(-1.5, -0.5, u) * (1 - smooth(g.wide + 0.5, g.wide + 1.5, u)); if (k1 && a < half(s) + 8) { W[k] = Math.max(W[k], k1 * K[k]); I[k] = Math.max(I[k], k1 * K[k]); K[k] *= 1 - k1; } }
-    D[k] = (deep + (0.14 - deep) * I[k]) * (1 - K[k]);
-  }
-  if (face) for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!fine(i, j)) for (const A of [K, D]) A[j * nx + i] = between(A, i, j);
+  const offMiddle = (x, y) => { const f = R.frame(x, y); return f.w - R.centre(f.s); }, FINE = 62;
+  // Rows `from` up to `to` of the grid: { H: how high, D: how deep in snow, K: bare rock, I: ice, W: sheer ice, U: rubble }. Each row comes out the same whoever works it out, and with whichever others.
+  const dig = (from, to) => {
+    // (To know how steep a row is takes the ones next to it; and some are only halfway between those.)
+    const j0 = Math.max(0, from - 3), j1 = Math.min(ny, to + 3), lo = (k) => Math.max(0, from - k), hi = (k) => Math.min(ny, to + k), N = (j1 - j0) * nx, new32 = () => new Float32Array(N);
+    const H = new32(), D = new32(), K = new32(), I = new32(), W = icy ? new32() : null, U = face ? new32() : null, near = face ? new Uint8Array(N) : null;
+    if (face) for (let j = j0, q = 0; j < j1; j++) for (let i = 0; i < nx; i++, q++) near[q] = (!(i & 1) && !(j & 1)) || i === nx - 1 || j === ny - 1 || Math.abs(offMiddle(x0 + i * CELL, y0 + j * CELL)) < FINE ? 1 : 0;
+    const fine = (i, j) => !face || near[(j - j0) * nx + i] === 1;
+    const between = (A, i, j) => { const a = i & 1, b = j & 1, q = (j - j0) * nx + i; return a && b ? (A[q - nx - 1] + A[q - nx + 1] + A[q + nx - 1] + A[q + nx + 1]) / 4 : a ? (A[q - 1] + A[q + 1]) / 2 : (A[q - nx] + A[q + nx]) / 2; };
+    for (let j = j0; j < j1; j++) for (let i = 0; i < nx; i++) if (fine(i, j)) H[(j - j0) * nx + i] = shape(x0 + i * CELL, y0 + j * CELL);
+    if (face) for (let j = lo(2); j < hi(2); j++) for (let i = 0; i < nx; i++) if (!fine(i, j)) H[(j - j0) * nx + i] = between(H, i, j);
+    // Snow lies where it isn't too steep to (deep below each drop, where it has drifted; thin at its
+    // lip); the rest is bare rock.
+    for (let j = lo(1); j < hi(1); j++) for (let i = 0; i < nx; i++) {
+      if (!fine(i, j)) continue; const k = (j - j0) * nx + i, x = x0 + i * CELL, y = y0 + j * CELL, { s, w } = R.frame(x, y);
+      const at = (a, b) => H[(Math.min(ny - 1, Math.max(0, j + b)) - j0) * nx + Math.min(nx - 1, Math.max(0, i + a))];
+      const steep = Math.hypot(at(1, 0) - at(-1, 0), at(0, 1) - at(0, -1)) / (2 * CELL);
+      K[k] = depth(s) > 0.01 ? smooth(1.25, 1.7, steep + (noise(x / 1.7, y / 1.7) - 0.5) * 0.3) : 0;
+      const a = Math.abs(w - R.centre(s));
+      if (V.spines && a < half(s)) K[k] *= 1 - 0.95 * smooth(0, 1, ribs(s));   // (the snow clings to them)
+      let deep = 0.4 + (lies(face ? face.down(s, w - R.centre(s)) : s) - 0.4) * (1 - smooth(half(s) + 1, half(s) + 5, a));
+      for (const d of drops) { const u = d.u(s, w); if (a < half(s) + 4) deep += (d.deep ?? 0.55) * smooth(2, 7, u) * (1 - smooth(34, 48, u)); }
+      if (face) { const r = U[k] = face.rubble(s, w - R.centre(s)); deep += face.drift(s, w - R.centre(s)); K[k] = Math.max(K[k] * (1 - 0.9 * face.clings(s, w - R.centre(s))), r, face.stony(s, w - R.centre(s))); }
+      { const F = crest(s); if (F > 2) deep = Math.max(deep, 1.5 * smooth(half(s) + F * 0.25, half(s) + F * 0.5, a)); }   // (down in the chasms, drifts to land in)
+      for (const l of ledges) { const u = s - l.at; if (Math.abs(w - l.w) < l.half + 2) deep += 0.4 * smooth(1, 4, u) * (1 - smooth(14, 22, u)) - (deep - 0.35) * smooth(-4, -1, u) * (1 - smooth(0, 1, u)); }
+      const under = V.roof ? smooth(V.roof.from - 6, V.roof.from + 4, s) * (1 - smooth(V.roof.to - 1, V.roof.to + 3, s)) : 0;   // (in the tunnel the walls are ice too)
+      if (under) K[k] *= 1 - under;
+      I[k] = depth(s) > 0.01 ? frozen(x, y, s, a, w - R.centre(s)) * (1 - K[k]) : 0;
+      if (under) I[k] = Math.max(I[k], under * smooth(half(s) - 0.5, half(s) + 1.5, a));
+      // (The sides of a crevasse are the glacier's own ice.)
+      if (W && face) { const k1 = face.icy(s, w - R.centre(s)); if (k1) { W[k] = k1 * K[k]; I[k] = Math.max(I[k], k1 * K[k]); K[k] *= 1 - k1; } }
+      if (W) for (const g of gaps) { const u = g.u(s, w), k1 = smooth(-1.5, -0.5, u) * (1 - smooth(g.wide + 0.5, g.wide + 1.5, u)); if (k1 && a < half(s) + 8) { W[k] = Math.max(W[k], k1 * K[k]); I[k] = Math.max(I[k], k1 * K[k]); K[k] *= 1 - k1; } }
+      D[k] = (deep + (0.14 - deep) * I[k]) * (1 - K[k]);
+    }
+    if (face) for (let j = from; j < to; j++) for (let i = 0; i < nx; i++) if (!fine(i, j)) { const k = (j - j0) * nx + i; K[k] = between(K, i, j); D[k] = between(D, i, j); if (K[k]) { const { s, w } = R.frame(x0 + i * CELL, y0 + j * CELL); U[k] = face.rubble(s, w - R.centre(s)); } }
+    const out = {}; for (const [k, A] of Object.entries({ H, D, K, I, W, U })) out[k] = A && (N === (to - from) * nx ? A : A.slice((from - j0) * nx, (to - j0) * nx)); return out;
+  };
+  const { H, D, K, I, W, U } = dug ?? (dug === false ? {} : dig(0, ny));
   const read = (A) => (x, y) => {
     const u = (x - x0) / CELL, v = (y - y0) / CELL, i = Math.min(nx - 2, Math.floor(u)), j = Math.min(ny - 2, Math.floor(v)), a = u - i, b = v - j, q = j * nx + i;
     return (A[q] * (1 - a) + A[q + 1] * a) * (1 - b) + (A[q + nx] * (1 - a) + A[q + nx + 1] * a) * b;
@@ -212,10 +222,11 @@ function carve(V, R, land, logs, id, open = null) {
     const a = (w - R.centre(s)) / (half(s) + 5); if (Math.abs(a) > 1.6) return null;
     return mid(s) + T.high * (1 - 0.3 * a * a) + 1.5 * (noise(x / 5.5 + 3, y / 5.5) - 0.5) + 0.7 * (noise(x / 1.9, y / 1.9 + 8) - 0.5);
   } : () => null;
-  return { face, roofOver, crest, x0, y0, s: CELL, nx, ny, half, depth, inside: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1, height: read(H), snow: read(D), rock: read(K), ice: read(I), sheer: W ? read(W) : () => 0 };
+  return { dig, grids: { H, D, K, I, U }, face, roofOver, crest, x0, y0, s: CELL, nx, ny, half, depth, inside: (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1, height: read(H), snow: read(D), rock: read(K), ice: read(I), sheer: W ? read(W) : () => 0 };
 }
 
-export function buildMountain(course) {
+// (dug: its ravine's grids, if they're ready: dig.js)
+export function buildMountain(course, dug = null) {
   const M = course.mountain, [px, py] = M.peak, S = M.shelf;
   const L = { course }, lie = M.lie ? through(M.lie) : null;
   const massif = M.massif ? buildMassif(M, noise, course.ravine ? through(course.ravine.path) : () => 0, through(M.massif.run), M.massif.open && { left: through(M.massif.open.left), right: through(M.massif.open.right) }) : null;   // (a mountain with ridges, and lesser summits: massif.js)
@@ -289,7 +300,7 @@ export function buildMountain(course) {
 
   // ---------- what everything else asks of it ----------
   L.landHeight = land;                                           // (without the jumps, or the ravine)
-  const cut = L.ravine = V ? { ...V, ...carve(V, R, land, L.course.rails ?? [], course.id, massif && M.massif.open ? massif.open : null) } : null;
+  const cut = L.ravine = V ? { ...V, ...carve(V, R, land, L.course.rails ?? [], course.id, massif && M.massif.open ? massif.open : null, dug) } : null;
   // (The face a run's on goes on past the sides of what's worked out finely: its cliffs, its buttresses. Only to look at.)
   L.beyond = () => false; if (massif && M.massif.open) L.streaks = (x, y) => 0.55 * massif.streaks(x, y, land(x, y));
   if (cut?.face && massif && M.massif.open) {
@@ -297,6 +308,14 @@ export function buildMountain(course) {
     L.landHeight = (x, y) => { const { s, w } = R.frame(x, y); return L.beyond(s, w) ? land(x, y) + cut.face.lift(s, w - R.centre(s)) * smooth(B.from, B.from + 30, s) * (1 - smooth(B.to - 45, B.to, s)) : land(x, y); };
   }
   if (cut?.face) { const { up } = cut.face, put = ([s, a, r]) => [up(s, a), a, r]; cut.rocks = [...cut.rocks.map(put), ...cut.face.boulders]; if (cut.seracs) cut.seracs = cut.seracs.map(put); }
+  // The snow map's coarse grid (gpusnow.js): from above the start to past where he's turned back, and as far out to the sides, with a margin for how far
+  // the snow cover reaches. land: how high the mountainside is at each point of some of its rows, outside the ravine. (That's slow on a big one: dig.js.)
+  {
+    const B = R.bounds, M = 110, S = R.track ? 1 : 2, ends = []; for (let s = -60; s < B.bottom + M; s += 20) for (const w of [-B.side - M, B.side + M]) ends.push(R.at(s, w)); for (const w of [-B.side - M, B.side + M]) ends.push(R.at(B.bottom + M, w));
+    const span = (k) => { const v = ends.map((p) => p[k]), a = Math.floor(Math.min(...v) / S) * S; return [a, Math.ceil((Math.max(...v) - a) / S) + 1]; }, [x0, nx] = span(0), [y0, ny] = span(1);
+    L.coarse = { x0, y0, s: S, nx, ny, known: dug ? dug.land : null, land(from, to) { const A = new Float32Array((to - from) * nx); for (let j = from, q = 0; j < to; j++) for (let i = 0; i < nx; i++, q++) { const x = x0 + i * S, y = y0 + j * S; if (!cut?.inside(x, y)) A[q] = L.landHeight(x, y); } return A; } };
+  }
+  if (dug === false) return L;   // (one of dig.js's workers: that's all it needs, and the rest would ask for what isn't dug yet)
   L.packedAt = packed ? (x, y) => { const { s, w } = R.frame(x, y); return packed(s, w); } : () => 0;
   // How far he's in a banked track (0 to 1): there the wall itself turns him (skis.js).
   L.bermAt = track ? (x, y) => { const { s, w } = R.frame(x, y); return track.packed(s, w); } : () => 0;

@@ -4,6 +4,7 @@ import { sector } from './freestyle.js';
 import { num } from './tricks.js';
 import * as THREE from 'three';
 import { buildMountain } from './mountain.js';
+import { dig } from './dig.js';
 import { buildScenery } from './scenery.js';
 import { buildTown } from './town.js';
 import { makeGpuRenderer, makeGpuPost, sendOnce, convertMaterials, gpuSnow } from './gpu.js';
@@ -52,21 +53,23 @@ await loadStep('Reading the trail map…', 0.05);
 const COURSE = 'skicurmudgeon.course';
 const courses = await getJson(versioned('courses/index.json'));
 let chosen = params.get('course'); if (!chosen) try { chosen = localStorage.getItem(COURSE); } catch { /* private mode */ }
+let dugTo = 0;
 const course = await getJson(versioned(`courses/${(courses.find((c) => c.id === chosen) ?? courses[0]).id}.json`));
 // (Some are raced with friends, and never by himself. With them it's a race like any other, but for the Hoos: they've more sense. only: race.js.)
 // (alone: he's in a lobby, but down this one by himself.)
 const { Lobby, lately, alone } = await import('./lobby.js'), byself = alone(params.get('room'), course.id);
 if (course.pals && params.get('room') && !byself) course.race = { ...course.pals, only: true };
-const L = buildMountain(course);
+const digging = dig(course, { lite, on: (k) => { const t = Math.floor(k * 10) / 10; if (t > dugTo) loadStep('Heaping up the mountain…', 0.05 + 0.15 * (dugTo = t)); } });   // (a big one, done off to one side meanwhile)
 
 const canvas = $('game');
 const renderer = await makeGpuRenderer(canvas, { lite });
 // Chuck's realistic look (chuckrealize.js: sculpted, hair-card fur, knitted scarf) wherever WebGPU
 // runs, phones too; where the browser has none and the renderer falls back to WebGL 2, his simpler
 // model. ?chuck=game for the simpler one anywhere, ?chuck=real for the realistic one even there.
-const realMod = params.get('chuck') === 'real' || (params.get('chuck') !== 'game' && (renderer.backend?.isWebGPUBackend || (L.run.pipe && !lite))) ? await import('./chuckrealize.js') : null;
+const realMod = params.get('chuck') === 'real' || (params.get('chuck') !== 'game' && (renderer.backend?.isWebGPUBackend || (course.pipe && !lite))) ? await import('./chuckrealize.js') : null;
 let me = castOf(params.get('who') ?? saidWho());   // (who he is. Changed: become(), below)
 const sculpted = realMod?.startSculpting(me.id);   // (a second or two of sums, done off to one side meanwhile: sdf.js)
+const L = buildMountain(course, await digging);
 renderer.setPixelRatio(Math.min(devicePixelRatio, lite ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -76,7 +79,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.3, 9000);
 
 // ---------- the mountain ----------
-await loadStep('Heaping up the mountain…', 0.15);
+await loadStep('Heaping up the mountain…', 0.2);
 const scenery = buildScenery(L, { lite });
 await loadStep('Lighting Hooville’s windows…', 0.35);
 const town = await buildTown(versioned);

@@ -40,18 +40,19 @@ function ground(L, snow, lite) {
   const packed = L.run.track || L.run.park, g = packed ? finer(L, plane, SIZE / N, lite ? 9 : 8) : plane;
   g.computeVertexNormals();
   // (Left open over a ravine, which cliffs() draws: this would lie across the top of it like a lid.)
+  let shown = null;
   if (L.ravine) {
     const R = L.run, b = ravineBox(L), F = L.course.mountain.massif && flankBox(L), hole = (i) => { const x = P.getX(i), y = -P.getZ(i), { s, w } = R.frame(x, y); return (s > b.from && s < b.to && Math.abs(w) < b.side) || (F && x > F.x0 && x < F.x1 && y > F.y0 && y < F.y1); };
     const I = g.index.array, keep = [];
     for (let t = 0; t < I.length; t += 3) if (!(hole(I[t]) && hole(I[t + 1]) && hole(I[t + 2]))) keep.push(I[t], I[t + 1], I[t + 2]);
-    g.setIndex(keep);
+    g.setIndex(keep); shown = new Uint8Array(P.count); for (const i of keep) shown[i] = 1;
   }
   // (The ice shows from up the run.)
   let mat = snow;
   // (A mountain with ridges is bare rock where they're steepest.)
   if (L.course.mountain.massif) {
     const q = g.attributes.position, r = new Float32Array(q.count);
-    for (let i = 0; i < q.count; i++) r[i] = L.cragAt(q.getX(i), -q.getZ(i));
+    for (let i = 0; i < q.count; i++) if (!shown || shown[i]) r[i] = L.cragAt(q.getX(i), -q.getZ(i));
     g.setAttribute('aRock', new THREE.BufferAttribute(r, 1)); mat = new THREE.MeshStandardMaterial({ roughness: 0.95, userData: { rock: 'ground' } });
   }
   if (packed) {
